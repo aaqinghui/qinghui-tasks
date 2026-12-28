@@ -10,6 +10,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../application/agent_controller.dart';
+import '../../application/desktop_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
@@ -42,8 +43,24 @@ bool _isDestructiveTool(String name) {
   }.contains(name);
 }
 
+/// The desktop shortcut can read local history before runtime initialization.
+final desktopAssistantBootProvider = Provider<bool>((ref) => false);
+final desktopDraftReturnProvider = Provider<ValueNotifier<int>>(_pageSignal);
+final desktopComposerFocusProvider = Provider<ValueNotifier<int>>(_pageSignal);
+ValueNotifier<int> _pageSignal(Ref ref) {
+  final value = ValueNotifier(0);
+  ref.onDispose(value.dispose);
+  return value;
+}
+
+final _composerMemory = Provider<Map<String, TextEditingValue>>((ref) {
+  ref.watch(desktopControllerProvider.select((s) => s.scope));
+  return {};
+});
+
 class AssistantPage extends ConsumerStatefulWidget {
-  const AssistantPage({super.key});
+  const AssistantPage({super.key, this.fromDesktop = false});
+  final bool fromDesktop;
 
   @override
   ConsumerState<AssistantPage> createState() => _AssistantPageState();
@@ -54,7 +71,27 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
   final _composerController = TextEditingController();
   final _composerFocusNode = FocusNode();
   final _scrollController = ScrollController();
-  final Map<String, String> _draftsByConversation = {};
+  late Map<String, TextEditingValue> _draftsByConversation;
+  late final ValueNotifier<int> _pageRequests;
+  void _onPageRequest() {
+    if (!mounted) return;
+    if (!widget.fromDesktop) {
+      _loadCurrentDraft();
+    } else if (ModalRoute.of(context)?.isCurrent == true) {
+      // Re-enter the existing composer without stealing focus from an editor.
+      _composerFocusNode.requestFocus();
+    }
+  }
+
+  bool _waitingToStart = false;
+  bool get _lazy =>
+      widget.fromDesktop || ref.read(desktopAssistantBootProvider);
+  void _rememberInput() {
+    if (_conversation != null) {
+      _draftsByConversation[_conversation!] = _composerController.value;
+    }
+  }
+
   String _draft = '';
   String? _conversation;
   bool _scrollScheduled = false;
@@ -68,16 +105,32 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _draftsByConversation = ref.read(_composerMemory);
+    _conversation = ref.read(agentHostControllerProvider).conversationId;
+    _composerController.value =
+        _draftsByConversation[_conversation] ?? TextEditingValue.empty;
+    _draft = _composerController.text;
+    _composerController.addListener(_rememberInput);
+    _pageRequests = ref.read(
+      widget.fromDesktop
+          ? desktopComposerFocusProvider
+          : desktopDraftReturnProvider,
+    );
+    _pageRequests.addListener(_onPageRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (!mounted) return;
+      if (!_lazy) {
         ref.read(agentHostControllerProvider.notifier).ensureStarted();
       }
+      if (widget.fromDesktop) _composerFocusNode.requestFocus();
     });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pageRequests.removeListener(_onPageRequest);
+    _composerController.removeListener(_rememberInput);
     _composerController.dispose();
     _composerFocusNode.dispose();
     _scrollController.dispose();
@@ -88,17 +141,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
     _draftsByConversation[ref
             .read(agentHostControllerProvider)
             .conversationId] =
-        _composerController.text;
+        _composerController.value;
   }
 
   void _loadCurrentDraft() {
     final conversationId = ref.read(agentHostControllerProvider).conversationId;
-    final draft = _draftsByConversation[conversationId] ?? '';
-    _composerController.text = draft;
-    _composerController.selection = TextSelection.collapsed(
-      offset: draft.length,
-    );
-    if (mounted) setState(() => _draft = draft);
+    _conversation = conversationId;
+    _composerController.value =
+        _draftsByConversation[conversationId] ?? TextEditingValue.empty;
+    if (mounted) setState(() => _draft = _composerController.text);
   }
 
   @override
@@ -124,13 +175,34 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
     final text = submitted.trim();
     if (text.isEmpty || ref.read(agentHostControllerProvider).awaiting) return;
     final controller = ref.read(agentHostControllerProvider.notifier);
-    await controller.send(text);
+    if (_waitingToStart) return;
+    if (_lazy) {
+      final owner = _draftsByConversation;
+      final selected = ref.read(agentHostControllerProvider).conversationId;
+      final scope = ref.read(desktopControllerProvider.notifier).scope;
+      _waitingToStart = true;
+      try {
+        await controller.sendFromDesktop(
+          text,
+          selected,
+          () =>
+              mounted &&
+              identical(owner, _draftsByConversation) &&
+              _composerController.text == submitted &&
+              scope == ref.read(desktopControllerProvider.notifier).scope,
+        );
+      } finally {
+        _waitingToStart = false;
+      }
+    } else {
+      await controller.send(text);
+    }
     if (!mounted || _composerController.text != submitted) return;
     if (ref.read(agentHostControllerProvider).awaiting) {
       _draftsByConversation[ref
               .read(agentHostControllerProvider)
               .conversationId] =
-          '';
+          TextEditingValue.empty;
       _composerController.clear();
       setState(() => _draft = '');
       _followLatest = true;
@@ -179,12 +251,16 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
 
   Future<void> _openHistory() async {
     _saveCurrentDraft();
-    await ref.read(agentHostControllerProvider.notifier).requestHistory();
+    final controller = ref.read(agentHostControllerProvider.notifier);
+    if (_lazy) {
+      await controller.browseLocalHistory();
+    } else {
+      await controller.requestHistory();
+    }
     if (!mounted) return;
-    await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<void>(MaterialPageRoute(builder: (_) => const _AgentHistoryPage()));
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(builder: (_) => _AgentHistoryPage(local: _lazy)),
+    );
     if (!mounted) return;
     _loadCurrentDraft();
   }
@@ -196,12 +272,21 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
     final approval = state.approval;
     final configured =
         state.settings.hasApiKey && state.settings.model.trim().isNotEmpty;
-    final connecting = configured && !state.ready && state.error.isEmpty;
+    final memory = ref.watch(_composerMemory);
+    if (!identical(memory, _draftsByConversation)) {
+      _draftsByConversation = memory;
+      _composerController.clear();
+      _draft = '';
+    }
+    final deferred = _lazy && !state.started;
+    final connecting =
+        !deferred && configured && !state.ready && state.error.isEmpty;
     final canSend =
         configured &&
         state.online &&
         _draft.trim().isNotEmpty &&
-        ref.read(agentHostControllerProvider.notifier).canSubmitMessage;
+        (_lazy ||
+            ref.read(agentHostControllerProvider.notifier).canSubmitMessage);
     if (_conversation != state.conversationId) {
       _conversation = state.conversationId;
       _followLatest = true;
@@ -526,6 +611,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                             child: const Text('重试'),
                           ),
                         if (configured &&
+                            !deferred &&
                             !state.awaiting &&
                             (!state.ready || !state.agentReady) &&
                             state.error != '无法读取安全凭据，请重试')
@@ -654,7 +740,7 @@ class _AgentRuntimeSurfaceState extends ConsumerState<AgentRuntimeSurface> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && !ref.read(desktopAssistantBootProvider)) {
         ref.read(agentHostControllerProvider.notifier).ensureStarted();
       }
     });

@@ -59,6 +59,7 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
         )
         surfaceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        DesktopBackground.attach(surfaceChannel!!)
         surfaceChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "supportsHabitReminders" -> result.success(true)
@@ -95,13 +96,14 @@ class MainActivity : FlutterActivity() {
                         result.error("bad_command", "Missing commandId", null)
                     } else {
                         NativeCommandInbox.ack(this, commandId)
-                        WidgetSnapshotStore.clearPending(this, commandId)
+                        // Legacy receipts can still drain after upgrading to per-card snapshots.
                         result.success(null)
                     }
                 }
-                "syncWidgetSnapshot" -> {
-                    val snapshot = call.argument<String>("snapshot") ?: "{}"
-                    result.success(WidgetSnapshotStore.save(this, snapshot))
+                "syncWidgetSnapshot" -> result.success(false)
+                "desktopWidgets" -> {
+                    val response = runCatching { DesktopHosts.call(this,call.argument<String>("payload") ?: "{}") }
+                    response.onSuccess { result.success(it) }.onFailure { result.error("desktop_failed","桌面操作失败",null) }
                 }
                 "consumeLaunchAction" -> {
                     result.success(LaunchActionInbox.peek(this))
@@ -250,10 +252,17 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        DesktopBackground.detach(surfaceChannel)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     private fun captureLaunchAction(intent: Intent?): Boolean {
         if (intent == null) return false
         val fromView = intent.action == Intent.ACTION_VIEW
-        val payload = if (fromView) {
+        val payload = if (intent.action == DesktopHosts.OPEN) {
+            runCatching { DesktopHosts.capture(this,intent) }.getOrNull() ?: return false
+        } else if (fromView) {
             parseLaunchUri(intent.data) ?: return false
         } else {
             val value = JSONObject()

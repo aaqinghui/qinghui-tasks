@@ -3,6 +3,7 @@
 // config through AppPreferences; oversized or invalid text never applies.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -494,11 +495,24 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                       onTap: () => _chooseValue<String?>(
                         title: '作用范围',
                         current: _selectedPage,
-                        choices: {null: '全局', ..._appearanceCatalog.pages},
-                        onSelected: (value) => setState(() {
-                          _selectedPage = value;
-                          _sceneKey = _firstOrderableScene(value);
-                        }),
+                        choices: {
+                          null: '全局',
+                          for (final e in _appearanceCatalog.pages.entries)
+                            if (e.key != 'widget' ||
+                                Theme.of(context).platform !=
+                                    TargetPlatform.iOS)
+                              e.key: e.value,
+                        },
+                        onSelected: (value) {
+                          if (value == 'widget') {
+                            context.push('/settings/widgets');
+                            return;
+                          }
+                          setState(() {
+                            _selectedPage = value;
+                            _sceneKey = _firstOrderableScene(value);
+                          });
+                        },
                       ),
                     ),
                     QhSettingsActionRow(
@@ -511,7 +525,11 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                       onTap: () => _chooseValue<String?>(
                         title: '控件类型',
                         current: _selectedRole,
-                        choices: {null: '所有控件', ..._appearanceCatalog.roles},
+                        choices: {
+                          null: '所有控件',
+                          for (final e in _appearanceCatalog.roles.entries)
+                            if (e.key != 'widget') e.key: e.value,
+                        },
                         onSelected: (value) =>
                             setState(() => _selectedRole = value),
                       ),

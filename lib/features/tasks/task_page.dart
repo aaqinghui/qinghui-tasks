@@ -17,6 +17,7 @@ import '../../application/habit_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../data/repositories/task_repository.dart' show TaskHistory;
+import '../../application/desktop_controller.dart';
 import '../../application/sync_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';

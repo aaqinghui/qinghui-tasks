@@ -6,6 +6,8 @@ import 'dart:io';
 import 'habit_smoke.dart';
 import 'statistics_roundtrip.dart';
 
+import 'desktop_roundtrip.dart';
+
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
@@ -414,6 +416,11 @@ Future<void> main(List<String> args) async {
     stdout.writeln('Legacy tag rename, deletion and later completion passed');
     stdout.writeln('Inbox board, tag and saved filter round-trip passed');
     await habitSmoke(client, serverUrl, session.token, sessionB.token);
+
+    await desktopRoundTrip(deviceA, deviceB, syncA, syncB);
+    stdout.writeln(
+      'Desktop quick add, repeat completion, undo and backup passed',
+    );
     stdout.writeln('Two-device project folder sync passed');
     if (Uri.parse(serverUrl).host == '127.0.0.1') {
       final email =

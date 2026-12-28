@@ -194,6 +194,8 @@ class NativeSurfaces {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'launchActionAvailable') {
         _onLaunchActionAvailable?.call();
+      } else if (call.method == 'desktopRefresh') {
+        onDesktopRefresh?.call();
       } else if (call.method == 'surfaceSyncRequested') {
         _onSurfaceSyncRequested?.call();
       } else if (call.method == 'systemDynamicSchemeChanged') {
@@ -206,6 +208,7 @@ class NativeSurfaces {
   final MethodChannel _channel;
   void Function()? _onLaunchActionAvailable;
   void Function()? _onSurfaceSyncRequested;
+  void Function()? onDesktopRefresh;
   void Function()? _onSystemDynamicSchemeChanged;
 
   void setLaunchActionListener(void Function()? listener) {

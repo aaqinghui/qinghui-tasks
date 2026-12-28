@@ -64,7 +64,8 @@ enum _CalendarMode { month, week, threeDay, day, year, agenda }
 enum _CalendarMonthStyle { compact, schedule }
 
 class CalendarPage extends ConsumerStatefulWidget {
-  const CalendarPage({super.key});
+  const CalendarPage({super.key, this.desktopFocus});
+  final CalendarFocus? desktopFocus;
 
   @override
   ConsumerState<CalendarPage> createState() => _CalendarPageState();
@@ -74,6 +75,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   void _updateState(VoidCallback change) => setState(change);
 
   bool _hasEnteredCalendar = false;
+  AppPreferences? _desktopPreferences;
   late DateTime _selectedDate;
   late DateTime _visibleMonth;
   _CalendarMode _mode = _CalendarMode.month;
@@ -129,6 +131,21 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       orElse: () => _CalendarMonthStyle.schedule,
     );
     _weekGrid = preferences.getBool('calendar.week_grid') ?? true;
+    final target = widget.desktopFocus;
+    if (target != null) {
+      _hasEnteredCalendar = true;
+      _selectedDate = dateOnly(target.date);
+      _visibleMonth = DateTime(target.date.year, target.date.month);
+      _mode = _CalendarMode.values.byName(target.view.name);
+      _desktopPreferences = ref
+          .read(appPreferencesProvider)
+          .copyWith(
+            calendarCategoryIds: const [],
+            calendarProjectId: '全部',
+            calendarTagId: '全部',
+            calendarPriority: '全部',
+          );
+    }
   }
 
   @override
@@ -159,17 +176,19 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   @override
   Widget build(BuildContext context) {
     ref.listen(searchCloseRequestProvider, (_, _) {
-      if (_searchOpen) _closeSearch();
+      if (widget.desktopFocus == null && _searchOpen) _closeSearch();
     });
     ref.listen(calendarCollapseRequestProvider, (_, _) {
-      if (_expandedDate != null) {
+      if (widget.desktopFocus == null && _expandedDate != null) {
         setState(() {
           _expandedDate = null;
           _monthExpansionAnchor = null;
         });
       }
     });
-    final focused = ref.watch(calendarFocusProvider);
+    final focused = widget.desktopFocus == null
+        ? ref.watch(calendarFocusProvider)
+        : null;
     final active = ref.watch(
       mainTabProvider.select((tab) => tab == MainTab.calendar),
     );
@@ -206,13 +225,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
-    final rawPreferences = ref.watch(appPreferencesProvider);
+    final rawPreferences =
+        _desktopPreferences ??
+        ref.watch<AppPreferences>(appPreferencesProvider);
     final preferences = _normalizeCalendarFilters(
       rawPreferences,
       store,
       organizer,
     );
-    if (!_sameCalendarFilter(rawPreferences, preferences)) {
+    if (widget.desktopFocus == null &&
+        !_sameCalendarFilter(rawPreferences, preferences)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final latest = ref.read(appPreferencesProvider);
@@ -234,7 +256,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     _events = ref.watch(externalEventsProvider).events;
     final today = dateOnly(DateTime.now());
-    if (ref.read(calendarSelectedDateProvider) != dateOnly(_selectedDate)) {
+    if (widget.desktopFocus == null &&
+        ref.read(calendarSelectedDateProvider) != dateOnly(_selectedDate)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref
@@ -282,7 +305,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         (_mode != _CalendarMode.agenda && _mode != _CalendarMode.year) ||
         _searchOpen;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || widget.desktopFocus != null) return;
       ref
           .read(calendarDrawerBlockedProvider.notifier)
           .setBlocked(disableDrawerGesture);
@@ -294,7 +317,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           .setActive(_expandedDate != null);
     });
     final stateKey = '${_mode.name}|${_monthStyle.name}|$_weekGrid';
-    if (stateKey != _lastSavedCalendarState) {
+    if (widget.desktopFocus == null && stateKey != _lastSavedCalendarState) {
       _lastSavedCalendarState = stateKey;
       final preferences = ref.read(sharedPreferencesProvider);
       preferences.setString('calendar.mode', _mode.name);
@@ -440,11 +463,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                   constraints: const BoxConstraints(minHeight: 56),
                   child: Row(
                     children: [
-                      IconButton(
-                        tooltip: '打开清单导航',
-                        onPressed: () => Scaffold.of(context).openDrawer(),
-                        icon: const Icon(Symbols.menu_rounded),
-                      ),
+                      widget.desktopFocus != null
+                          ? const BackButton()
+                          : IconButton(
+                              tooltip: '打开清单导航',
+                              onPressed: () =>
+                                  Scaffold.of(context).openDrawer(),
+                              icon: const Icon(Symbols.menu_rounded),
+                            ),
                       IconButton(
                         tooltip: '上一个时间段',
                         onPressed: _searchOpen ? null : () => _shiftPeriod(-1),
@@ -502,11 +528,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               constraints: const BoxConstraints(minHeight: 64),
               child: Row(
                 children: [
-                  IconButton(
-                    tooltip: '打开清单导航',
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                    icon: const Icon(Symbols.menu_rounded),
-                  ),
+                  widget.desktopFocus != null
+                      ? const BackButton()
+                      : IconButton(
+                          tooltip: '打开清单导航',
+                          onPressed: () => Scaffold.of(context).openDrawer(),
+                          icon: const Icon(Symbols.menu_rounded),
+                        ),
                   IconButton(
                     tooltip: '上一个时间段',
                     onPressed: _searchOpen ? null : () => _shiftPeriod(-1),

@@ -5,7 +5,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/habit_controller.dart';
 import '../../application/task_controller.dart';
+import '../../application/desktop_controller.dart';
 import '../../data/backup/backup_service.dart';
+import '../../data/repositories/task_repository.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import '../../platform/document_gateway.dart';
@@ -133,15 +135,25 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         }
         return;
       }
-      final result = service.importJson(
-        raw,
-        restoreHabitPreferences: restorePreferences,
+      late BackupImportResult result;
+      await ref.read(desktopControllerProvider.notifier).importWithProtection(
+        () {
+          if (!mounted) return false;
+          result = service.importJson(
+            raw,
+            restoreHabitPreferences: restorePreferences,
+          );
+          final changed =
+              result.imported > 0 ||
+              result.importedHabits > 0 ||
+              result.habitSettings > 0;
+          if (changed) {
+            ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
+          }
+          return changed;
+        },
       );
-      if (result.imported > 0 ||
-          result.importedHabits > 0 ||
-          result.habitSettings > 0) {
-        ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
-      }
+      if (!mounted) return;
       ref.read(habitRevisionProvider.notifier).refresh();
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();

@@ -67,7 +67,8 @@ extension _CalendarFilters on _CalendarPageState {
   Future<void> _showCalendarFilterSheet(BuildContext context) async {
     final store = ref.read(taskControllerProvider);
     final organizer = ref.read(organizerControllerProvider);
-    final preferences = ref.read(appPreferencesProvider);
+    final preferences =
+        _desktopPreferences ?? ref.read<AppPreferences>(appPreferencesProvider);
     var selectedCategories = preferences.calendarCategoryIds.toSet();
     var selectedProject = preferences.calendarProjectId;
     var selectedTag = preferences.calendarTagId;
@@ -358,6 +359,17 @@ extension _CalendarFilters on _CalendarPageState {
       ),
     );
     if (result != true || !mounted) return;
+    if (_desktopPreferences != null) {
+      _updateState(
+        () => _desktopPreferences = preferences.copyWith(
+          calendarCategoryIds: selectedCategories.toList(),
+          calendarProjectId: selectedProject,
+          calendarTagId: selectedTag,
+          calendarPriority: selectedPriority,
+        ),
+      );
+      return;
+    }
     ref
         .read(appPreferencesProvider.notifier)
         .setCalendarFilter(

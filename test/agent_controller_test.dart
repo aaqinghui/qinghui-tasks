@@ -186,6 +186,85 @@ ProviderContainer _testContainer({
 
 void main() {
   test(
+    'R11 desktop history is local and a late runtime B must never receive text shown for A',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'agent.provider': 'custom',
+        'agent.api': 'openai-completions',
+        'agent.base_url': 'https://models.example.com/v1',
+        'agent.model': 'test-model',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final repo = TaskRepository(db);
+      Map<String, dynamic> snapshot(String id) => {
+        'type': 'agentSnapshot',
+        'conversationId': id,
+        'status': 'idle',
+        'messages': [
+          {'id': 'm$id', 'role': 'user', 'text': '历史$id'},
+        ],
+      };
+      for (final id in ['B', 'A']) {
+        repo.saveAgentConversation(
+          id: id,
+          workspaceKey: 'local',
+          title: '会话$id',
+          snapshotJson: jsonEncode(snapshot(id)),
+          updatedAt: id == 'A' ? 200 : 100,
+        );
+      }
+      final creds = MemoryAgentCredentialStore();
+      await creds.write('agent.apiKey.custom', 'test-key');
+      final all = <_FakeTransport>[];
+      final container = _testContainer(
+        preferences: prefs,
+        database: db,
+        credentials: creds,
+        transports: all,
+      );
+      final host = container.read(agentHostControllerProvider.notifier);
+      await host.browseLocalHistory();
+      expect(host.openLocalSnapshot('B'), isTrue);
+      expect(host.openLocalSnapshot('A'), isTrue);
+      expect(all, isEmpty);
+      expect(repo.listAgentConversations('local').map((c) => c.updatedAt), [
+        200,
+        100,
+      ]);
+      await host.saveSettings(
+        provider: 'custom',
+        api: 'openai-completions',
+        baseUrl: 'https://models.example.com/v1',
+        model: 'test-model',
+        thinkingLevel: 'medium',
+        promptTemplate: '',
+        apiKey: 'test-key',
+      );
+      expect(
+        container.read(agentHostControllerProvider).settings.hasApiKey,
+        isTrue,
+      );
+      final sending = host.sendFromDesktop('只发到 A', 'A', () => true);
+      await Future<void>.delayed(Duration.zero);
+      final transport = all.single;
+      transport.onEvent(snapshot('B'));
+      transport.onEvent({'type': 'agentReady', 'conversationId': 'B'});
+      await Future<void>.delayed(Duration.zero);
+      expect(transport.sent, isEmpty);
+      expect(container.read(agentHostControllerProvider).conversationId, 'A');
+      expect(transport.opened, ['A']);
+      transport.onEvent(snapshot('A'));
+      transport.onEvent({'type': 'agentReady', 'conversationId': 'A'});
+      await sending;
+      expect(transport.sent.map((p) => p.$1), [
+        '只发到 A',
+      ], reason: container.read(agentHostControllerProvider).error);
+      expect(container.read(agentHostControllerProvider).conversationId, 'A');
+    },
+  );
+  test(
     'configures runtime without leaking the key and restores session',
     () async {
       SharedPreferences.setMockInitialValues({});

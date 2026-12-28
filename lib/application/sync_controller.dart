@@ -21,6 +21,7 @@ import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
 import '../domain/services/generated/qh_control_policy.dart';
 import 'agent_controller.dart';
+import 'desktop_controller.dart';
 import 'organizer_controller.dart';
 import 'sync_session_store.dart';
 import 'task_controller.dart';
@@ -255,6 +256,14 @@ class SyncController extends Notifier<SyncViewState> {
       approved = checked;
     }
     if (!_isCurrentSession(generation)) return false;
+    final previousSpace = _repository.readSyncState();
+    // Changing transport alone keeps the physical card bindings. Invalidate
+    // only after confirmation, before an actual identity change can take effect.
+    if (previousSpace.workspaceId != workspace ||
+        previousSpace.serverUrl != url) {
+      await ref.read(desktopControllerProvider.notifier).resetScope();
+      if (!_isCurrentSession(generation)) return false;
+    }
     _repository.runInTransaction(() {
       _repository.configureSync(serverUrl: url, workspaceId: workspace);
       final lease = ledger.begin(
@@ -399,10 +408,22 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  void signOut() {
+  Future<void> signOut() async {
     _pauseHttp();
     final previousToken = state.token;
-    _sessionGeneration++;
+    final epoch = ++_sessionGeneration;
+    final desktop = ref.read(desktopControllerProvider.notifier);
+    if (desktop.requiresBarrier) {
+      try {
+        await desktop.resetScope();
+      } catch (_) {
+        if (_isCurrentSession(epoch)) {
+          state = state.copyWith(syncing: false, error: '无法确认桌面内容已隐藏，请重试退出');
+        }
+        return;
+      }
+      if (!_isCurrentSession(epoch)) return;
+    }
     _folderSyncSupported = null;
     state = state.copyWith(
       clearToken: true,
@@ -416,10 +437,19 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  void expireSession(String message) {
+  Future<void> expireSession(String message) async {
     _pauseHttp();
     final previousToken = state.token;
-    _sessionGeneration++;
+    final epoch = ++_sessionGeneration;
+    final desktop = ref.read(desktopControllerProvider.notifier);
+    if (desktop.requiresBarrier) {
+      try {
+        await desktop.resetScope();
+      } catch (_) {
+        message = '登录已失效，桌面保护尚未确认，请重试或移除卡片';
+      }
+      if (!_isCurrentSession(epoch)) return;
+    }
     _folderSyncSupported = null;
     _repository.recordSyncError(message);
     state = state.copyWith(
@@ -705,17 +735,16 @@ class SyncController extends Notifier<SyncViewState> {
       _repository.recordSyncError(error.message);
       final clearSession = error.statusCode == 401;
       if (clearSession || error.code == 'SYNC_TARGET_CHANGED') _pauseHttp();
-      if (clearSession) _sessionGeneration++;
+      if (clearSession) {
+        await expireSession(error.message);
+        return;
+      }
       state = state.copyWith(
         syncing: false,
-        clearToken: clearSession,
-        workspaceId: clearSession ? '' : state.workspaceId,
+
         error: error.message,
         syncState: _repository.readSyncState(),
       );
-      if (clearSession) {
-        unawaited(_deleteStoredSession(onlyToken: token));
-      }
     } on Exception catch (error) {
       if (!_isCurrentSession(generation)) return;
       _refreshCommittedData();

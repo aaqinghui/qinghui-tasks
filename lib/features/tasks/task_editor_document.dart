@@ -521,6 +521,9 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
               _enterEdit(title: false);
             },
           );
+    bool expired(String label) =>
+        widget.desktopInput?.isSelection(label) == true &&
+        !tagNames.containsKey(label);
     final tagsRow = _labels.isEmpty
         ? null
         : Padding(
@@ -532,8 +535,13 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                 for (final label in _labels)
                   editing
                       ? InputChip(
+                          deleteButtonTooltipMessage: expired(label)
+                              ? '移除失效标签'
+                              : null,
                           label: Text(
-                            '#${tagNames[label] ?? (isTagReference(label) ? '标签待同步' : label)}',
+                            expired(label)
+                                ? '标签已失效'
+                                : '#${tagNames[label] ?? (isTagReference(label) ? '标签待同步' : label)}',
                           ),
                           selected: true,
                           showCheckmark: false,
@@ -547,6 +555,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                             context,
                           ).textTheme.bodyMedium?.copyWith(color: palette.ink),
                           onDeleted: () => _updateState(() {
+                            if (expired(label)) _error = null;
                             _labels = _labels
                                 .where((item) => item != label)
                                 .toList();

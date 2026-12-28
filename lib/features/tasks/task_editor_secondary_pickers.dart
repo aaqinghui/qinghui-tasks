@@ -224,6 +224,10 @@ extension _TaskEditorSecondaryPickers on _TaskEditorSheetState {
                             onSelected: (value) {
                               setSheetState(() {
                                 if (value) {
+                                  widget.desktopInput?.selectLabel(
+                                    tag.id,
+                                    _projectId,
+                                  );
                                   _labels = [
                                     ..._labels.where(
                                       (label) =>

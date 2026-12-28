@@ -4,7 +4,11 @@
 part of 'agent_controller.dart';
 
 extension _AgentHostConversations on AgentHostController {
-  Future<void> _implSend(String text) async {
+  Future<void> _implSend(
+    String text, {
+    String? expectedId,
+    bool Function()? stillCurrent,
+  }) async {
     final content = text.trim();
     if (content.isEmpty || _hostState.awaiting) return;
     final workspace = _workspaceKey;
@@ -12,6 +16,13 @@ extension _AgentHostConversations on AgentHostController {
     if (!_hostRef.mounted ||
         workspace != _workspaceKey ||
         _hostState.awaiting) {
+      return;
+    }
+    if (expectedId != null &&
+        (stillCurrent?.call() != true ||
+            expectedId != _hostState.conversationId ||
+            expectedId != _runtimeConversationId ||
+            _hostState.showingArchivedSnapshot)) {
       return;
     }
     if (!_hostState.online) {
@@ -93,7 +104,11 @@ extension _AgentHostConversations on AgentHostController {
     try {
       final transport = _transport;
       if (transport == null) throw StateError('助手未启动');
-      await transport.sendPrompt(content, requestId);
+      if (expectedId != null && transport is WebViewAgentRuntime) {
+        await transport.sendBoundPrompt(content, requestId, expectedId);
+      } else {
+        await transport.sendPrompt(content, requestId);
+      }
     } catch (_) {
       if (!_hostRef.mounted ||
           generation != _generation ||

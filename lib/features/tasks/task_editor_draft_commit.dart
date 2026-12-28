@@ -106,45 +106,46 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
     }
     try {
       final repeatConfig = _resolvedRepeatConfig();
-      final persistedLabels = _persistedLabels();
+      final desktop = widget.desktopInput;
+      final persistedLabels = desktop == null ? _persistedLabels() : _labels;
       if (task == null) {
         final dueDate =
             _dueDate ??
             (_repeatKind == TaskRepeatKind.none
                 ? null
                 : dateOnly(DateTime.now()));
-        ref
-            .read(taskControllerProvider.notifier)
-            .createTask(
-              TaskDraft(
-                title: _titleController.text,
-                note: _noteController.text,
-                projectId: _projectId,
-                categoryId: _categoryId,
-                parentId: _parentId,
-                priority: _priority,
-                pinned: _pinned,
-                dueDate: dueDate,
-                dueTimeMinutes: _dueTimeMinutes,
-                endDate: _endDate,
-                endTimeMinutes: _endTimeMinutes,
-                deadlineDate: _deadlineDate,
-                kanbanColumnId: _kanbanColumnId,
-                labels: persistedLabels,
-                checklistItems: _checklist,
-                checkedAt: Map.of(_checkedAt),
-                reminders: _reminders,
-                url: _originalUrl,
-                repeatKind: _repeatKind,
-                repeatInterval: _repeatInterval,
-                repeatConfig: repeatConfig,
-                repeatUntil:
-                    _repeatKind != TaskRepeatKind.none &&
-                        _repeatEndType == 'date'
-                    ? _repeatUntil ?? dueDate
-                    : null,
-              ),
-            );
+        final newDraft = TaskDraft(
+          title: _titleController.text,
+          note: _noteController.text,
+          projectId: _projectId,
+          categoryId: _categoryId,
+          parentId: _parentId,
+          priority: _priority,
+          pinned: _pinned,
+          dueDate: dueDate,
+          dueTimeMinutes: _dueTimeMinutes,
+          endDate: _endDate,
+          endTimeMinutes: _endTimeMinutes,
+          deadlineDate: _deadlineDate,
+          kanbanColumnId: _kanbanColumnId,
+          labels: persistedLabels,
+          checklistItems: _checklist,
+          checkedAt: Map.of(_checkedAt),
+          reminders: _reminders,
+          url: _originalUrl,
+          repeatKind: _repeatKind,
+          repeatInterval: _repeatInterval,
+          repeatConfig: repeatConfig,
+          repeatUntil:
+              _repeatKind != TaskRepeatKind.none && _repeatEndType == 'date'
+              ? _repeatUntil ?? dueDate
+              : null,
+        );
+        if (desktop == null) {
+          ref.read(taskControllerProvider.notifier).createTask(newDraft);
+        } else {
+          desktop.submit(ref, newDraft);
+        }
         Navigator.of(context).pop(true);
         return;
       }
