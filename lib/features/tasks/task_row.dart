@@ -34,6 +34,8 @@ class TaskRow extends StatelessWidget {
     this.onOpenLink,
     this.onMoveColumn,
     this.completing = false,
+    this.restoring = false,
+    this.flightCompleted,
     this.arrived = false,
     this.selecting = false,
     this.selected = false,
@@ -56,6 +58,8 @@ class TaskRow extends StatelessWidget {
   final VoidCallback? onOpenLink;
   final VoidCallback? onMoveColumn;
   final bool completing;
+  final bool restoring;
+  final bool? flightCompleted;
   final bool arrived;
   final bool selecting;
   final bool selected;
@@ -90,7 +94,9 @@ class TaskRow extends StatelessWidget {
         firstTag != null ||
         task.url.trim().isNotEmpty;
     final muted = palette.mutedStrong;
-    final completed = task.completed || completing;
+    final busy = completing || restoring;
+    final completed =
+        flightCompleted ?? (!restoring && (task.completed || completing));
     if (onMoveColumn != null) {
       final facts = [
         if (showSchedule) schedule,
@@ -233,7 +239,7 @@ class TaskRow extends StatelessWidget {
     );
     final row = Semantics(
       selected: selecting ? selected : null,
-      customSemanticsActions: selecting || completing
+      customSemanticsActions: selecting || busy
           ? null
           : {
               const CustomSemanticsAction(label: '更多操作'): ?onLongPress,
@@ -245,13 +251,15 @@ class TaskRow extends StatelessWidget {
         // InkWell still cancels the tap when scrolling wins the gesture.
         splashFactory: selecting ? NoSplash.splashFactory : null,
         highlightColor: selecting ? palette.primarySoft : null,
-        onTap: completing ? null : onTap,
-        onLongPress: completing ? null : onLongPress,
+        onTap: busy ? null : onTap,
+        onLongPress: busy ? null : onLongPress,
         borderRadius: BorderRadius.circular(QhRadii.input),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: QhMotionMs.quickMs),
           decoration: BoxDecoration(
-            color: completing || arrived
+            color: restoring
+                ? palette.primarySoft
+                : completing || arrived
                 ? palette.greenSoft
                 : selecting && selected
                 ? palette.primarySoft
@@ -268,12 +276,14 @@ class TaskRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   QhTaskCheckbox(
-                    completed: selecting && !completing ? selected : completed,
-                    busy: completing,
+                    completed: selecting && !busy ? selected : completed,
+                    busy: busy,
                     color: selecting ? palette.primary : null,
                     selectionMode: selecting,
                     onTap: onToggle,
-                    semanticLabel: completing
+                    semanticLabel: restoring
+                        ? '正在恢复：${task.title}'
+                        : completing
                         ? '${QhInteractionRules.completionBusyLabel}：${task.title}'
                         : selecting
                         ? (selected ? '取消选择：${task.title}' : '选择：${task.title}')
@@ -298,11 +308,16 @@ class TaskRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: completing ? 1 : 0),
+                          tween: Tween(
+                            begin: restoring ? 1 : 0,
+                            end: completing ? 1 : 0,
+                          ),
                           duration: Duration(
                             milliseconds:
-                                MediaQuery.disableAnimationsOf(context)
+                                !busy || MediaQuery.disableAnimationsOf(context)
                                 ? 0
+                                : restoring
+                                ? QhMotionMs.standardMs
                                 : QhMotionMs.emphasizedMs,
                           ),
                           child: Text(
@@ -311,7 +326,7 @@ class TaskRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: titleStyle,
                           ),
-                          builder: (_, v, child) => v == 0 || !completing
+                          builder: (_, v, child) => v == 0 || !busy
                               ? child!
                               : CustomPaint(
                                   foregroundPainter: _Strike(
@@ -428,7 +443,7 @@ class TaskRow extends StatelessWidget {
                                     color: palette.primary,
                                   ),
                                 ),
-                              if (task.url.trim().isNotEmpty && !completing)
+                              if (task.url.trim().isNotEmpty && !busy)
                                 InkWell(
                                   borderRadius: BorderRadius.circular(12),
                                   onTap: onOpenLink ?? () => _showLink(context),
@@ -472,7 +487,7 @@ class TaskRow extends StatelessWidget {
                       ],
                     ),
                   ],
-                  if (onSkipInstance != null && !selecting && !completing)
+                  if (onSkipInstance != null && !selecting && !busy)
                     QhMenuButton<String>(
                       tooltip: '重复任务操作',
                       padding: EdgeInsets.zero,

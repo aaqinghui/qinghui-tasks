@@ -2,6 +2,12 @@
 
 更新时间：2026-12-28。
 
+## 12 月 28 日 第一批任务勾选与归位
+
+- [变更与复现记录](TASK_ROW_MOTION.md)。基线 `ddf7dc4e`。清单和搜索结果中勾选完成、直接恢复和撤销按真实排序移动，途中可折返。折叠组保留折叠，屏外提供主动定位。独立高亮 150 毫秒后用 450 毫秒退净，撤销提示保留 4 秒。
+- 复用既有任务、实例和历史写入路径。无新增持久化字段、同步协议或备份格式变化。撤销恢复普通任务时保留原完成时刻。
+- 官方 Flutter 和鸿蒙 CPF 各通过 1,166 项主机测试，含新增 12 项。静态分析及项目检查通过。未构建安装包，未做真机验收。
+
 ## 12 月 28 日 清辉 UI 设计与组件打磨
 
 - [UI 技能](../.agents/skills/qinghui-ui-parity/SKILL.md)纳入[组件设计手册](../.agents/skills/qinghui-ui-parity/references/component-design.md)和[页面视觉规范](../.agents/skills/qinghui-ui-parity/references/visual-system.md)。补充组件形态、触控与状态、对照方法及逐页改版示例，接入组件目录、评审和验收。仅更新设计资料和技能，不修改 Flutter 运行行为或持久化数据。

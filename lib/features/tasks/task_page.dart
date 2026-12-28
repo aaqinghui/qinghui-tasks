@@ -116,7 +116,9 @@ class _TaskPageState extends ConsumerState<TaskPage>
   TaskFilterCriteria _listCriteria = const TaskFilterCriteria();
   TaskLocation? _lastLocation;
   Object? _completionScope;
-  final _completionTimers = <Timer>{};
+  Timer? _pendingNotice;
+  List<Task> _openRows = const [];
+  List<Task> _doneRows = const [];
   final _transfers = <String, TaskTransfer>{};
   final _completedHeader = GlobalKey();
   final _viewport = GlobalKey();
@@ -142,19 +144,19 @@ class _TaskPageState extends ConsumerState<TaskPage>
     }
   }
 
-  Set<String> _completedKeys = const {};
+  Set<String> _landingKeys = const {};
 
   void _clearTransfers() {
     _cancelLocate(restore: false);
     _recent = null;
+    _completionHolds.clear();
     for (final transfer in _transfers.values) {
       transfer.dispose();
     }
     _transfers.clear();
   }
 
-  final _completionHolds =
-      <String, ({Task row, int index, String? nextKey, Timer timer})>{};
+  final _completionHolds = <String, ({Task row, int index, String? nextKey})>{};
 
   @override
   void initState() {
@@ -173,9 +175,7 @@ class _TaskPageState extends ConsumerState<TaskPage>
 
   @override
   void dispose() {
-    for (final timer in _completionTimers) {
-      timer.cancel();
-    }
+    _pendingNotice?.cancel();
     _clearTransfers();
     _taskScroll.dispose();
     _searchController.dispose();
@@ -362,38 +362,11 @@ class _TaskPageState extends ConsumerState<TaskPage>
     );
     if (_completionScope != scope) {
       // Changing the view drops the old rows, but not an earned undo action.
-      _completionHolds.clear();
       _clearTransfers();
       _completionScope = scope;
     }
-    final completed = scoped
-        .where(
-          (task) =>
-              task.completed &&
-              (!_completionHolds.containsKey(_taskKey(task)) ||
-                  _transfers[_taskKey(task)]?.moving == true),
-        )
-        .toList();
-    final open = scoped
-        .where(
-          (task) =>
-              task.isOpen && !_completionHolds.containsKey(_taskKey(task)),
-        )
-        .toList();
-    // Flutter publishes the new list synchronously. Keep the original row at
-    // its old index until the checked state and success color have been visible.
-    final holds = _completionHolds.values.toList()
-      ..sort((left, right) => left.index.compareTo(right.index));
-    for (final hold in holds) {
-      open.insert(hold.index.clamp(0, open.length), hold.row);
-    }
-    for (final hold in holds.reversed) {
-      final index = open.indexWhere((task) => _taskKey(task) == hold.nextKey);
-      if (index < 0) continue;
-      final oldIndex = open.indexOf(hold.row);
-      open.removeAt(oldIndex);
-      open.insert(index > oldIndex ? index - 1 : index, hold.row);
-    }
+    final completed = _doneRows = _rowsForStatus(scoped, completed: true);
+    final open = _openRows = _rowsForStatus(scoped, completed: false);
     final overdue = location.view == TaskView.today && query.isEmpty
         ? open
               .where((task) => TaskDayLogic.isOverdue(task, today))
@@ -408,9 +381,13 @@ class _TaskPageState extends ConsumerState<TaskPage>
     final showCompleted = _searchOpen && _hasSearchFilters
         ? _searchCriteria.includeCompleted
         : preferences.completedMode != CompletedDisplayMode.hide;
-    _completedKeys = showCompleted && _transfers.isNotEmpty
-        ? completed.map(_taskKey).toSet()
-        : const {};
+    _landingKeys = {
+      if (_transfers.isNotEmpty)
+        for (final task in scoped)
+          if ((task.isOpen || showCompleted && task.completed) &&
+              _transfers[_taskKey(task)]?.toCompleted == task.completed)
+            _taskKey(task),
+    };
     final completedExpanded =
         (_searchOpen && _searchCriteria.includeCompleted) ||
         preferences.completedMode == CompletedDisplayMode.show ||
@@ -701,7 +678,17 @@ class _TaskPageState extends ConsumerState<TaskPage>
                       ),
                       for (final transfer in _transfers.values)
                         if (transfer.moving)
-                          transfer.flight(context, _viewport, _completedHeader),
+                          transfer.flight(
+                            context,
+                            _viewport,
+                            TaskGroupSection.flightRow(
+                              transfer,
+                              store,
+                              organizer,
+                              today,
+                              tagNames,
+                            ),
+                          ),
                     ],
                   ),
           ),

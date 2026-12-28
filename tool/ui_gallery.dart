@@ -306,33 +306,36 @@ class _UiGalleryState extends State<UiGallery> {
 
   void toggle(BuildContext context, int index) {
     if (pending.containsKey(index)) return;
-    if (done.contains(index)) {
-      setState(() => done.remove(index));
-      return;
-    }
-    void finish() {
+    final restoring = done.contains(index);
+    void setDone(bool completed) {
       if (!mounted) return;
       setState(() {
-        pending.remove(index);
-        done.add(index);
+        pending.remove(index)?.cancel();
+        if (completed) {
+          done.add(index);
+        } else {
+          done.remove(index);
+        }
       });
-      if (context.mounted && tab == 1 && index < count) {
-        showCompletion(
-          context,
-          '已完成第 ${index + 1} 项',
-          undo: () => setState(() => done.remove(index)),
-        );
-      }
     }
 
+    showCompletion(
+      context,
+      '${restoring ? '已恢复' : '已完成'}第 ${index + 1} 项',
+      undo: () => setDone(restoring),
+    );
     if (MediaQuery.disableAnimationsOf(context)) {
-      finish();
+      setDone(!restoring);
       return;
     }
     setState(
       () => pending[index] = Timer(
-        Duration(milliseconds: QhInteractionRules.completionHoldMillis),
-        finish,
+        Duration(
+          milliseconds: restoring
+              ? QhMotionMs.standardMs
+              : QhInteractionRules.completionHoldMillis,
+        ),
+        () => setDone(!restoring),
       ),
     );
   }
@@ -395,7 +398,8 @@ class _UiGalleryState extends State<UiGallery> {
               color: '#0F7C83',
               icon: '🌿',
             ),
-            completing: pending.containsKey(id),
+            completing: pending.containsKey(id) && !task.completed,
+            restoring: pending.containsKey(id) && task.completed,
             onToggle: () => toggle(context, id),
             onLongPress: null,
             onTap: () => showDialog<void>(

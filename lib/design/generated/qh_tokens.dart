@@ -163,6 +163,8 @@ abstract final class QhMotionMs {
   static const int sheetMs = 280;
   static const int settleMs = 220;
   static const int arrivalMs = 2100;
+  static const int landingHoldMs = 150;
+  static const int landingFadeMs = 450;
   static const int typingMs = 1200;
 }
 

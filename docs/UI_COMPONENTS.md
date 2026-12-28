@@ -29,7 +29,7 @@ flutter run -t tool/ui_gallery.dart
 | 处理任务与草稿 | [`TaskRow`](../lib/features/tasks/task_row.dart)、[`QhTaskCheckbox`](../lib/design/qh_components.dart)、[`QhDraftCheck`](../lib/design/qh_selection_controls.dart) | 列表和日历即时提交。编辑器的勾选遵守草稿生命周期。看板由 [`ProjectBoard`](../lib/features/tasks/project_board.dart) 处理拖动、移列、重复范围与撤销。 |
 | 习惯打卡与计量 | [`HabitRow`](../lib/features/habits/habit_tiles.dart)、[`HabitSummary`](../lib/features/habits/habit_tiles.dart) | [习惯首页](../lib/features/habits/habit_page.dart)区分开详情、精确录入、打卡与一次加量。日历入口只看当日明细。见[窄屏大字回归](../test/habit_accessibility_test.dart)。 |
 | 日期、时间及重复 | [排期面板](../lib/features/tasks/task_date_time_sheet.dart)、[重复规则](../lib/features/tasks/schedule_repeat_sheet.dart) | 新增和修改共享日程对象。子面板确认只更新草稿，最外层取消不写入。 |
-| 显示结果与恢复 | [`CompletionSurface`](../lib/features/tasks/completion_feedback.dart)、[`TaskCompletionNotice`](../lib/features/tasks/completion_feedback.dart) | 任务完成走 `showCompletion`；普通提示用 [showQhMessage](../lib/design/qh_components.dart)。撤销必须回到发起该操作的任务和实例。 |
+| 显示结果与恢复 | [`CompletionSurface`](../lib/features/tasks/completion_feedback.dart)、[`TaskCompletionNotice`](../lib/features/tasks/completion_feedback.dart) | 列表完成、恢复共用 `showCompletion`，撤销按原任务及实例执行。展示页可试勾选和恢复，双向移动见[真实列表回归](../test/task_row_motion_test.dart)。普通提示用 [showQhMessage](../lib/design/qh_components.dart)。 |
 | 下拉刷新 | [`TaskPullRefresh`](../lib/features/tasks/task_pull_refresh.dart) | 任务列表和空态共用。拖动、手动排序和抽屉手势需要分别核对。 |
 | 基础动作、输入和确认 | [Material 兼容入口](../lib/design/material.dart) | 首选 `FilledButton`、`TextButton`、`TextField`、`AlertDialog`。普通表单用 `showModalBottomSheet` 与 `qhSheetMotion`，不再套一层通用壳。 |
 

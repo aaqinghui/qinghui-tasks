@@ -111,10 +111,12 @@ extension _TaskPageSections on _TaskPageState {
       // When the last visible row leaves, the section chrome or empty state
       // changes height too. Use the last transfer's clock for those pixels.
       Animation<double>? leaving;
-      if (!completionGroup && tasks.isNotEmpty && _transfers.isNotEmpty) {
+      if (tasks.isNotEmpty && _transfers.isNotEmpty) {
         for (final task in tasks) {
           final move = _transfers[_taskKey(task)];
-          if (move == null || !move.moving) {
+          if (move == null ||
+              !move.moving ||
+              move.toCompleted == completionGroup) {
             leaving = null;
             break;
           }
@@ -146,7 +148,7 @@ extension _TaskPageSections on _TaskPageState {
           groupDate: groupDate,
           tagNames: tagNames,
           onOpen: _openTask,
-          onToggle: (task) => _toggleTask(task, open),
+          onToggle: _toggleTask,
           completingKeys: _completionHolds.keys.toSet(),
           onLongPress: _showTaskActions,
           onSkipTask: _skipOccurrenceFromRow,

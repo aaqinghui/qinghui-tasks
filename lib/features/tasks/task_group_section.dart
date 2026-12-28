@@ -102,6 +102,9 @@ class TaskGroupSection extends StatelessWidget {
     Widget rowFor(Task task, {bool handle = false, int? index}) {
       final id = taskSelectionKey(task);
       final transfer = transfers[id];
+      final landing =
+          transfer != null && task.completed == transfer.toCompleted;
+      final atSource = !landing && completingKeys.contains(id);
       final row = TaskRow(
         key: ValueKey('task-row-${task.id}-${task.occurrenceDate ?? ''}'),
         task: task,
@@ -114,8 +117,9 @@ class TaskGroupSection extends StatelessWidget {
             ? null
             : _kanbanColor(organizer, task),
         selecting: selecting,
-        completing: !task.completed && completingKeys.contains(id),
-        arrived: task.completed && recent == id,
+        completing: !task.completed && atSource,
+        restoring: task.completed && atSource,
+        arrived: landing && task.completed && transfer.moving,
         selected: selectedKeys.contains(taskSelectionKey(task)),
         onTap: () => selecting ? onToggleSelection(task) : onOpen(task),
         onToggle: () => selecting ? onToggleSelection(task) : onToggle(task),
@@ -126,16 +130,17 @@ class TaskGroupSection extends StatelessWidget {
             : null,
         showDate: true,
       );
-      if (transfer != null && (task.completed || completingKeys.contains(id))) {
-        return transfer.slot(row, landing: task.completed);
-      }
-      if (!handle || holdingRows || index == null) return row;
+      // A settled row keeps its locator while manual sorting is available.
+      final content = transfer != null && (landing || atSource)
+          ? transfer.slot(context, row, landing: landing)
+          : row;
+      if (!handle || holdingRows || index == null) return content;
       final previous = neighborInGroup(index, -1);
       final next = neighborInGroup(index, 1);
-      if (previous == null && next == null) return row;
+      if (previous == null && next == null) return content;
       return Row(
         children: [
-          Expanded(child: row),
+          Expanded(child: content),
           Semantics(
             button: true,
             label: '拖动排序',
@@ -293,7 +298,33 @@ class TaskGroupSection extends StatelessWidget {
     );
   }
 
-  String _kanbanLabel(OrganizerStoreState organizer, Task task) {
+  /// Paint the real content of the moving row without a second hit target.
+  static Widget flightRow(
+    TaskTransfer move,
+    TaskStoreState store,
+    OrganizerStoreState organizer,
+    DateTime today,
+    Map<String, String> tagNames,
+  ) {
+    final task = move.task;
+    return TaskRow(
+      task: task,
+      today: today,
+      category: store.category(task.categoryId),
+      tagNames: tagNames,
+      kanbanLabel: _kanbanLabel(organizer, task),
+      kanbanColor: task.kanbanColumnId.isEmpty
+          ? null
+          : _kanbanColor(organizer, task),
+      flightCompleted: move.toCompleted,
+      onTap: () {},
+      onLongPress: null,
+      onToggle: () {},
+      onSkipInstance: task.occurrenceDate == null ? null : () {},
+    );
+  }
+
+  static String _kanbanLabel(OrganizerStoreState organizer, Task task) {
     if (task.kanbanColumnId.isEmpty) return '';
     return resolveBoardColumnLabel(
       task.kanbanColumnId,
@@ -301,7 +332,7 @@ class TaskGroupSection extends StatelessWidget {
     );
   }
 
-  Color _kanbanColor(OrganizerStoreState organizer, Task task) {
+  static Color _kanbanColor(OrganizerStoreState organizer, Task task) {
     final columns = organizer.columnsFor(task.projectId);
     final column = columns
         .where((item) => item.id == task.kanbanColumnId)

@@ -688,6 +688,8 @@ abstract final class QhInteractionRulesData {
     "sheetMs": 280,
     "settleMs": 220,
     "arrivalMs": 2100,
+    "landingHoldMs": 150,
+    "landingFadeMs": 450,
     "typingMs": 1200,
   };
   static const Map<String, Object?> opacity = <String, Object?>{

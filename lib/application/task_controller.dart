@@ -161,14 +161,27 @@ class TaskController extends Notifier<TaskStoreState> {
     return saved;
   }
 
-  Task undoCompletion(Task saved, String? date) {
-    final row = _repository.checkedTaskWrite(
-      saved,
-      () => date == null
-          ? _repository.setCompleted(saved.id, false)
-          : _repository.setOccurrenceCompleted(saved.id, date, false),
-      occurrenceDate: date,
-    );
+  /// Invert the captured command only while that task or instance is current.
+  Task undoCompletion(Task saved, String? date, {Task? before}) {
+    final row = _repository.checkedTaskWrite(saved, () {
+      if (date != null) {
+        return _repository.setOccurrenceCompleted(
+          saved.id,
+          date,
+          before?.completed ?? false,
+        );
+      }
+      // Undoing a restore must not move an old completion into today's statistics.
+      if (before != null && before.completed) {
+        return _repository.saveTask(
+          saved.copyWith(
+            status: TaskStatus.completed,
+            completedAt: before.completedAt,
+          ),
+        );
+      }
+      return _repository.setCompleted(saved.id, false);
+    }, occurrenceDate: date);
     state = _read();
     return row;
   }

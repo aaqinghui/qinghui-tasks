@@ -83,6 +83,30 @@ void main() {
       isTrue,
     );
   });
+  testWidgets('展示页可直接恢复并撤销恢复', (t) async {
+    await t.pumpWidget(const UiGallery());
+    await t.pumpAndSettle();
+    await t.tap(find.text('显示已完成'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('任务'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('task-checkbox-false')).first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 420));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('task-checkbox-true')).first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 180));
+    await t.pumpAndSettle();
+    expect(find.text('已恢复第 1 项'), findsOneWidget);
+    await t.tap(find.text('撤销'));
+    await t.pumpAndSettle();
+    expect(
+      t.widget<TaskRow>(find.byType(TaskRow).first).task.completed,
+      isTrue,
+    );
+  });
+
   testWidgets('展示页在窄屏、大字号、深色与不同任务量之间可切换', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 844);
