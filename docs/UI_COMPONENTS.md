@@ -2,6 +2,10 @@
 
 从用户要做的事找组件。表中带链接的类指向当前 Dart 声明，标注的例子可以在真实页面或测试中找到。旧 `design/parity/components.json` 记录迁移时期的角色名，不能当作 Dart 导入清单。组件选型和外部参考见[界面规范](UI_PARITY.md)。
 
+## 改进已有控件
+
+查到相似组件后，对照[组件设计手册](../.agents/skills/qinghui-ui-parity/references/component-design.md)检查控件内部。观察哪些部位可触、按下时什么在动、释放后谁写入、失败怎么恢复。一个控件换到新场景有明显缺口时，在原有基础上优化并回归已有入口。
+
 ## 先试实际效果
 
 ```sh
@@ -23,6 +27,7 @@ flutter run -t tool/ui_gallery.dart
 | 配置筛选条件 | [`QhPriorityChoices`](../lib/design/qh_task_choices.dart)、[`QhDateChoices`](../lib/design/qh_task_choices.dart)、[`QhFilterSection`](../lib/design/qh_filter_menu_components.dart) | [管理页保存](../lib/features/settings/management_editors.dart)与[任务页应用](../lib/features/tasks/task_filter_sheet.dart)共用条件。区分全部、未设置和取消。 |
 | 搜索范围与分组标签 | [`QhSearchScopeControl`](../lib/design/qh_filter_menu_components.dart)、[`QhSearchScopeLayout`](../lib/design/qh_filter_menu_components.dart) | [标签管理](../lib/features/settings/management_tags.dart)按真实清单分组，使用数与标签数分别展示。组内预览按内容宽度计算。 |
 | 处理任务与草稿 | [`TaskRow`](../lib/features/tasks/task_row.dart)、[`QhTaskCheckbox`](../lib/design/qh_components.dart)、[`QhDraftCheck`](../lib/design/qh_selection_controls.dart) | 列表和日历即时提交。编辑器的勾选遵守草稿生命周期。看板由 [`ProjectBoard`](../lib/features/tasks/project_board.dart) 处理拖动、移列、重复范围与撤销。 |
+| 习惯打卡与计量 | [`HabitRow`](../lib/features/habits/habit_tiles.dart)、[`HabitSummary`](../lib/features/habits/habit_tiles.dart) | [习惯首页](../lib/features/habits/habit_page.dart)区分开详情、精确录入、打卡与一次加量。日历入口只看当日明细。见[窄屏大字回归](../test/habit_accessibility_test.dart)。 |
 | 日期、时间及重复 | [排期面板](../lib/features/tasks/task_date_time_sheet.dart)、[重复规则](../lib/features/tasks/schedule_repeat_sheet.dart) | 新增和修改共享日程对象。子面板确认只更新草稿，最外层取消不写入。 |
 | 显示结果与恢复 | [`CompletionSurface`](../lib/features/tasks/completion_feedback.dart)、[`TaskCompletionNotice`](../lib/features/tasks/completion_feedback.dart) | 任务完成走 `showCompletion`；普通提示用 [showQhMessage](../lib/design/qh_components.dart)。撤销必须回到发起该操作的任务和实例。 |
 | 下拉刷新 | [`TaskPullRefresh`](../lib/features/tasks/task_pull_refresh.dart) | 任务列表和空态共用。拖动、手动排序和抽屉手势需要分别核对。 |
