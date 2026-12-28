@@ -14,6 +14,10 @@ extension _TaskPageProjection on _TaskPageState {
     required SavedTaskFilter? activeFilter,
   }) {
     final tasks = store.tasks;
+    final tagProjects = {
+      for (final t in organizer.tags)
+        if (!t.deleted) t.id: t.projectId,
+    };
     switch (location.view) {
       case TaskView.today:
         final todayOccurrences = RecurrenceProjector.projectRange(
@@ -47,12 +51,6 @@ extension _TaskPageProjection on _TaskPageState {
           today,
         ).where((task) => task.status != TaskStatus.cancelled).toList();
       case TaskView.inbox:
-        return TaskFilterProjector.project(
-          tasks,
-          _effectiveCriteria(location),
-          today: today,
-          tagNames: tagNames,
-        );
       case TaskView.project:
         return TaskFilterProjector.project(
           tasks,
@@ -60,6 +58,7 @@ extension _TaskPageProjection on _TaskPageState {
           includeCancelled: !_searchOpen && ref.watch(taskBoardModeProvider),
           today: today,
           tagNames: tagNames,
+          tagProjects: tagProjects,
         );
       case TaskView.category:
         final archivedProjects = store.archivedProjects
@@ -70,6 +69,7 @@ extension _TaskPageProjection on _TaskPageState {
           _effectiveCriteria(location),
           today: today,
           tagNames: tagNames,
+          tagProjects: tagProjects,
         );
       case TaskView.all:
         final archivedProjects = store.archivedProjects
@@ -80,6 +80,7 @@ extension _TaskPageProjection on _TaskPageState {
           _effectiveCriteria(location),
           today: today,
           tagNames: tagNames,
+          tagProjects: tagProjects,
         );
       case TaskView.filter:
         if (activeFilter == null) return const [];
@@ -88,6 +89,7 @@ extension _TaskPageProjection on _TaskPageState {
           activeFilter.criteria,
           today: today,
           tagNames: tagNames,
+          tagProjects: tagProjects,
         );
     }
   }

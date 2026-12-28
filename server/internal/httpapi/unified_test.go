@@ -10,10 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestUnifiedRepository(t *testing.T) {
+	t.Run("FlutterTagLifecycle", testFlutterTagLifecycle)
 	server, closeServer := newTestAPI(t)
 	defer closeServer()
 	for _, path := range []string{"/health", "/admin/", "/device"} {
@@ -52,5 +54,21 @@ func TestUnifiedRepository(t *testing.T) {
 		t.Fatalf("statistics controller: %v %s", err, out)
 	} else {
 		t.Log(string(out))
+	}
+}
+
+func testFlutterTagLifecycle(t *testing.T) {
+	server, finish := newTestAPI(t)
+	defer finish()
+	if !strings.HasPrefix(server.URL, "http://127.0.0.1:") {
+		t.Fatal("expected loopback")
+	}
+	cmd := exec.Command("flutter", "--no-version-check", "test", "--no-pub", "-r", "expanded", "--dart-define=QH_TEST_SERVER="+server.URL, "test/support/http_tag_lifecycle.dart")
+	cmd.Dir = "../../.."
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "NO_PROXY=127.0.0.1", "FLUTTER_SUPPRESS_ANALYTICS=true", "DART_SUPPRESS_ANALYTICS=true", "CI=true", "PUB_HOSTED_URL=https://pub.dev"}
+	out, err := cmd.CombinedOutput()
+	t.Log(string(out))
+	if err != nil {
+		t.Fatal(err)
 	}
 }

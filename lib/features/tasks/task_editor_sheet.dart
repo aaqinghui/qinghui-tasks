@@ -28,6 +28,7 @@ import '../../domain/services/recurrence.dart';
 import '../../domain/services/repeat_config_editor.dart';
 import '../../domain/services/task_editor_merge.dart';
 import '../../domain/services/task_markdown.dart';
+import '../../domain/services/tag_references.dart';
 
 import 'task_note_markdown.dart';
 import 'schedule_repeat_sheet.dart';

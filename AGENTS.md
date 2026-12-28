@@ -21,7 +21,8 @@
 - 优先使用 Flutter Material 3 和合适的成熟组件库；只在视觉、手势、动效或平台语义无法满足契约时自建。不要为了“统一”重新实现按钮、弹层、菜单、输入框和基础图标，也不要为对齐旧外观重写官方组件。候选库须固定版本、通过双 SDK 验证并遵守 [组件选型原则](docs/UI_PARITY.md)。
 - 所有品牌颜色、圆角、间距、字号和动效常量来自 `design/tokens.json` 或其生成物。不得在页面散落裸色值和魔法尺寸。
 - 新页面或交互要同步覆盖：浅/深色、200% 字号、安全区、键盘、返回、空态、加载、错误和读屏语义。滑动手势必须有非手势入口。
-- 开始 UI 工作前加载 [qinghui-ui-parity](.agents/skills/qinghui-ui-parity/SKILL.md)。品牌颜色、圆角、间距、字号和动效常量仍须来自 `design/tokens.json` 或其生成物。
+- 需求即使只写功能，涉及用户可见变化也要先加载 [qinghui-ui-parity](.agents/skills/qinghui-ui-parity/SKILL.md)，按[设计原则](docs/UI_DESIGN_PRINCIPLES.md)走一遍来源、首屏主动作、结果去向、误操作恢复和真实数据规模。查[现行组件和示例](docs/UI_COMPONENTS.md)，涉及位置或时序再查[动效规范](docs/UI_MOTION.md)。小改动在现有计划说明关键决定即可，复杂交互先试可操作原型。
+- 交付前按 [UI 验收](docs/TESTING.md#ui-checks)从真实入口检查受影响场景。新增公共行为时同步示例与回归；只改动本次范围，发现其他问题单独记录。
 
 ## 2.1 代码注释与文件职责
 

@@ -80,3 +80,62 @@ class _QuickToolIcon extends StatelessWidget {
     );
   }
 }
+
+/// Short commands keep the anchor. Larger collections retain the same
+/// selection and secondary action in a searchable bottom sheet.
+class _QuickChoices extends StatelessWidget {
+  const _QuickChoices({
+    required this.label,
+    required this.choices,
+    required this.isSelected,
+    required this.tooltip,
+    required this.itemBuilder,
+    required this.onSelected,
+    required this.child,
+    this.more,
+  });
+  final String label;
+  final String tooltip;
+  final Map<String, String> choices;
+  final bool Function(String) isSelected;
+  final (String, String)? more;
+  final List<PopupMenuEntry<String>> Function(BuildContext) itemBuilder;
+  final ValueChanged<String> onSelected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (choices.length <= 8) {
+      return QhMenuButton<String>(
+        tooltip: tooltip,
+        itemBuilder: itemBuilder,
+        onSelected: onSelected,
+        child: child,
+      );
+    }
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: () async {
+          final result = await showChoiceSheet<String>(
+            context,
+            title: label,
+            selected: '',
+            choices: choices,
+            isSelected: isSelected,
+            extraAction: more == null
+                ? null
+                : Builder(
+                    builder: (sheet) => ListTile(
+                      title: Text(more!.$2),
+                      onTap: () => Navigator.pop(sheet, more!.$1),
+                    ),
+                  ),
+          );
+          if (context.mounted && result != null) onSelected(result);
+        },
+        child: child,
+      ),
+    );
+  }
+}

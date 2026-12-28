@@ -212,6 +212,7 @@ extension _TaskRemoteMetadata on TaskRepository {
       'color': _normalizedColor(entity['color'] as String?, '#4D6EF5'),
       'deleted': entity['deleted'] == true,
     };
+    _reconcileRemoteTag(id, existing, data);
     _db.execute(
       '''
       INSERT INTO organizer_documents(

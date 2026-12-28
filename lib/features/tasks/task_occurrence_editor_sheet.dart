@@ -475,7 +475,7 @@ class _TaskOccurrenceEditorSheetState
                     ),
                     onTap: _scheduleOccurrence,
                   ),
-                  SwitchListTile(
+                  QhSwitchTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('本次已完成'),
                     value: _completed,
@@ -490,6 +490,8 @@ class _TaskOccurrenceEditorSheetState
                     children: [
                       for (final priority in TaskPriority.values)
                         ChoiceChip(
+                          avatar: priorityFlag(context, priority),
+                          showCheckmark: false,
                           label: Text(priority.label),
                           selected: _priority == priority,
                           onSelected: (_) =>
@@ -563,7 +565,8 @@ class _TaskOccurrenceEditorSheetState
                   for (final item in _checklist)
                     Row(
                       children: [
-                        Checkbox(
+                        QhDraftCheck(
+                          key: ValueKey(item.id),
                           value: item.completed,
                           onChanged: (value) => setState(() {
                             _checklist = [

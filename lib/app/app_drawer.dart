@@ -67,6 +67,10 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
         MediaQuery.textScalerOf(context).scale(QhSpacing.md) >= QhSpacing.xl;
 
     final tagNames = {for (final tag in organizer.tags) tag.id: tag.name};
+    final tagProjects = {
+      for (final t in organizer.tags)
+        if (!t.deleted) t.id: t.projectId,
+    };
     final filterCounts = {
       for (final filter in visibleFilters)
         filter.id: TaskFilterProjector.project(
@@ -74,6 +78,7 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
           filter.criteria,
           today: today,
           tagNames: tagNames,
+          tagProjects: tagProjects,
         ).where((task) => !task.completed).length,
     };
 
@@ -348,11 +353,18 @@ class _DrawerCategory extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ExcludeSemantics(
-                    child: Text(
-                      category.icon.isEmpty ? '●' : category.icon,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: color),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: QhControl.settingsIconTile,
+                      ),
+                      child: Text(
+                        category.icon.isEmpty ? '●' : category.icon,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyMedium?.copyWith(color: color),
+                      ),
                     ),
                   ),
                   const SizedBox(width: QhSpacing.xxs),

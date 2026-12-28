@@ -465,7 +465,11 @@ class QinghuiSyncClient {
         'baseVersion': baseVersion,
         'updatedAt': DateTime.now().toUtc().millisecondsSinceEpoch,
         'updatedBy': deviceId,
-        'data': data,
+        // Also handle deletions already queued by previous app versions.
+        // Keep their mutation ID and base version intact on retry.
+        'data': kind == 'tag' && data.containsKey('id')
+            ? (Map<String, dynamic>.of(data)..remove('id'))
+            : data,
       },
       token: token,
       deviceId: deviceId,

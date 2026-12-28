@@ -16,6 +16,7 @@ import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/data/backup/backup_service.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
+import '../tool/task_interaction_roundtrip.dart';
 import 'webdav_transport_test.dart' as dav;
 
 class DavCloud {
@@ -140,6 +141,20 @@ void main() {
       b.db.close();
       dir.deleteSync(recursive: true);
     });
+  });
+  test('收集箱看板、标签及筛选 WebDAV 双向与个人备份', () async {
+    await a.confirm(c);
+    await b.confirm(c);
+    await checkInteractionRoundTrip(
+      a.repo,
+      b.repo,
+      () async {
+        await a.service.sync();
+      },
+      () async {
+        await b.service.sync();
+      },
+    );
   });
   test(
     'all portable families survive two SQLite restarts, return edits and backup',

@@ -1,5 +1,7 @@
 # 清辉清单 Flutter 体验修复与组件选型执行书
 
+> 历史记录。以下任务、旧原生参照和包版本只对应当时实验。新功能从[现行 Flutter 规范](UI_PARITY.md)进入，组件调用查[组件目录](UI_COMPONENTS.md)。
+
 2026-12-23 · 三轮调研合并版 · 6 条原始反馈，7 项验收
 
 **实施状态（2026-12-23 更新）**　本批修复已在 `fix/flutter-experience` 实现并通过主机门禁，源码、测试与待设备验收项见 [MIGRATION_STATUS.md](MIGRATION_STATUS.md)。下文为冻结的调研与执行要求，原文保留。

@@ -161,6 +161,18 @@ class TaskController extends Notifier<TaskStoreState> {
     return saved;
   }
 
+  Task undoCompletion(Task saved, String? date) {
+    final row = _repository.checkedTaskWrite(
+      saved,
+      () => date == null
+          ? _repository.setCompleted(saved.id, false)
+          : _repository.setOccurrenceCompleted(saved.id, date, false),
+      occurrenceDate: date,
+    );
+    state = _read();
+    return row;
+  }
+
   Task setCompleted(String id, bool completed) {
     final task = _repository.setCompleted(id, completed);
     state = _read();
@@ -181,33 +193,54 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  Task _boardWrite(
+    String id,
+    Task? expected,
+    String? date,
+    String? projectId,
+    Task Function() write,
+  ) {
+    if (expected != null && expected.id != id) {
+      throw const TaskValidationException('任务已不可用');
+    }
+    final result = expected == null
+        ? write()
+        : _repository.checkedTaskWrite(
+            expected,
+            write,
+            occurrenceDate: date,
+            boardProject: projectId,
+          );
+    state = _read();
+    return result;
+  }
+
   Task moveOccurrenceToColumn(
     String id,
     String occurrenceDate,
-    String columnId,
-  ) {
-    final task = _repository.moveOccurrenceToColumn(
-      id,
-      occurrenceDate,
-      columnId,
-    );
-    state = _read();
-    return task;
-  }
+    String columnId, {
+    Task? expected,
+    String? projectId,
+  }) => _boardWrite(
+    id,
+    expected,
+    occurrenceDate,
+    projectId,
+    () => _repository.moveOccurrenceToColumn(id, occurrenceDate, columnId),
+  );
 
   Task moveTaskToColumn(
     String id,
     String columnId, {
     required String projectId,
-  }) {
-    final task = _repository.moveTaskToColumn(
-      id,
-      columnId,
-      projectId: projectId,
-    );
-    state = _read();
-    return task;
-  }
+    Task? expected,
+  }) => _boardWrite(
+    id,
+    expected,
+    null,
+    projectId,
+    () => _repository.moveTaskToColumn(id, columnId, projectId: projectId),
+  );
 
   Task restoreTaskBoardMove(
     String id, {
@@ -217,8 +250,13 @@ class TaskController extends Notifier<TaskStoreState> {
     required TaskStatus status,
     required String kanbanColumnId,
     required DateTime? completedAt,
-  }) {
-    final task = _repository.restoreTaskBoardMove(
+    Task? expected,
+  }) => _boardWrite(
+    id,
+    expected,
+    null,
+    projectId,
+    () => _repository.restoreTaskBoardMove(
       id,
       projectId: projectId,
       expectedStatus: expectedStatus,
@@ -226,26 +264,28 @@ class TaskController extends Notifier<TaskStoreState> {
       status: status,
       kanbanColumnId: kanbanColumnId,
       completedAt: completedAt,
-    );
-    state = _read();
-    return task;
-  }
+    ),
+  );
 
   Task restoreOccurrenceBoardMove(
     String id,
     String occurrenceDate, {
     required Map<String, Object?> overrideFields,
     required bool inCompletionTable,
-  }) {
-    final task = _repository.restoreOccurrenceBoardMove(
+    Task? expected,
+    String? projectId,
+  }) => _boardWrite(
+    id,
+    expected,
+    occurrenceDate,
+    projectId,
+    () => _repository.restoreOccurrenceBoardMove(
       id,
       occurrenceDate,
       overrideFields: overrideFields,
       inCompletionTable: inCompletionTable,
-    );
-    state = _read();
-    return task;
-  }
+    ),
+  );
 
   void saveReviewedOccurrence(
     Task opened,

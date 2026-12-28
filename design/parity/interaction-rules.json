@@ -37,7 +37,7 @@
   },
   "feedback": {
     "shortMillis": 4000,
-    "completionMillis": 1500,
+    "completionMillis": 4000,
     "completionHoldMillis": 420,
     "completionTimeoutMillis": 3000,
     "completionBusyLabel": "正在完成"

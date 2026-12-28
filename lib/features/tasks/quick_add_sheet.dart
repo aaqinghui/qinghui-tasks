@@ -17,6 +17,7 @@ import '../../domain/models/task.dart';
 import '../../domain/models/task_draft.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/quick_add_parser.dart';
+import '../../domain/services/tag_references.dart';
 import '../../domain/services/schedule_repeat.dart';
 import 'task_date_time_sheet.dart';
 import 'task_editor_sheet.dart';
@@ -580,20 +581,37 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             for (final option in TaskPriority.values)
                               PopupMenuItem(
                                 value: option,
-                                child: Text(
-                                  option == TaskPriority.none
-                                      ? '无优先级'
-                                      : '${option.label}优先级',
+                                child: Row(
+                                  children: [
+                                    priorityFlag(context, option),
+                                    const SizedBox(width: QhSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        option == TaskPriority.none
+                                            ? '无优先级'
+                                            : '${option.label}优先级',
+                                      ),
+                                    ),
+                                    if (option == effectivePriority)
+                                      const Icon(Symbols.check_rounded),
+                                  ],
                                 ),
                               ),
                           ],
                           child: _QuickToolIcon(
                             icon: Symbols.flag_rounded,
-                            color: _priorityColor(effectivePriority, palette),
+                            color: qhPriorityColor(effectivePriority, palette),
                             active: effectivePriority != TaskPriority.none,
                           ),
                         ),
-                        QhMenuButton<String>(
+                        _QuickChoices(
+                          label: '标签',
+                          choices: {
+                            for (final tag in projectTags)
+                              tag.name: '#${tag.name}',
+                          },
+                          isSelected: (name) => effectiveLabels.contains(name),
+                          more: ('__new__', '＋ 新建标签'),
                           tooltip: '标签',
                           onSelected: (value) {
                             if (value == '__new__') {
@@ -634,7 +652,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectiveLabels.isNotEmpty,
                           ),
                         ),
-                        QhMenuButton<String>(
+                        _QuickChoices(
+                          label: '清单',
+                          choices: {
+                            for (final item in store.projects)
+                              item.id: item.name,
+                          },
+                          isSelected: (id) => id == project.id,
                           tooltip: '清单，${project.name}',
                           onSelected: (value) => setState(() {
                             _projectId = value;
@@ -674,7 +698,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           active: _checklist.isNotEmpty,
                           onTap: _openChecklistSheet,
                         ),
-                        QhMenuButton<String>(
+                        _QuickChoices(
+                          label: '分类',
+                          choices: {
+                            for (final c in store.categories) c.id: c.name,
+                          },
+                          isSelected: (id) => id == categoryId,
+                          more: ('__details__', '详细设置'),
                           tooltip: '更多操作',
                           onSelected: (value) {
                             if (value == '__details__') {
@@ -756,14 +786,5 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         ),
       ),
     );
-  }
-
-  Color _priorityColor(TaskPriority priority, QhPalette palette) {
-    return switch (priority) {
-      TaskPriority.high => palette.highRed,
-      TaskPriority.medium => palette.amber,
-      TaskPriority.low => palette.primary,
-      TaskPriority.none => palette.mutedStrong,
-    };
   }
 }

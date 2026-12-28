@@ -9,6 +9,7 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/design/qh_theme.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:qinghui_tasks/features/tasks/quick_add_sheet.dart';
+import 'package:qinghui_tasks/features/tasks/completion_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -71,8 +72,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('已完成「整理方案」'), findsOneWidget);
     expect(
-      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
-      const Duration(milliseconds: 1500),
+      tester
+          .widget<TaskCompletionNotice>(find.byType(TaskCompletionNotice))
+          .duration,
+      const Duration(seconds: 4),
     );
     await tester.tap(find.text('撤销'));
     await tester.pumpAndSettle();
@@ -139,7 +142,10 @@ void main() {
     expect(created.dueDate, dateOnly(DateTime.now()));
     expect(created.dueTimeMinutes, 15 * 60);
     expect(created.priority.name, 'high');
-    expect(created.labels, contains('工作'));
+    final work = repository
+        .listTags(projectId: created.projectId)
+        .singleWhere((tag) => tag.name == '工作');
+    expect(created.labels, [work.id]);
   });
 
   testWidgets('toggles lunar calendar display settings in preferences', (
@@ -169,17 +175,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('月视图显示'));
     await tester.pumpAndSettle();
-    final lunarSwitch = find.widgetWithText(SwitchListTile, '农历与节气');
+    final lunarSwitch = find.widgetWithText(ListTile, '农历与节气');
     await tester.tap(lunarSwitch);
     await tester.pumpAndSettle();
     expect(preferences.getBool('calendar.show_lunar'), isTrue);
 
-    final holidaysSwitch = find.widgetWithText(SwitchListTile, '节假日');
+    final holidaysSwitch = find.widgetWithText(ListTile, '节假日');
     await tester.tap(holidaysSwitch);
     await tester.pumpAndSettle();
     expect(preferences.getBool('calendar.show_holidays'), isTrue);
 
-    final observancesSwitch = find.widgetWithText(SwitchListTile, '纪念日');
+    final observancesSwitch = find.widgetWithText(ListTile, '纪念日');
     await tester.tap(observancesSwitch);
     await tester.pumpAndSettle();
     expect(preferences.getBool('calendar.show_observances'), isTrue);

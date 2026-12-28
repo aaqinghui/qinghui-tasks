@@ -324,12 +324,15 @@ extension _TaskSyncOutbox on TaskRepository {
     if (kind == 'tag' && data['deleted'] != true) {
       final projectId = data['projectId'] as String? ?? '';
       final name = (data['name'] as String? ?? '').trim().toLowerCase();
-      final duplicate = listTags(projectId: projectId, includeDeleted: true)
-          .any(
-            (existing) =>
-                existing.id != id && existing.name.toLowerCase() == name,
-          );
+      final duplicate = listTags(projectId: projectId).any(
+        (existing) => existing.id != id && existing.name.toLowerCase() == name,
+      );
       if (duplicate) return;
+    }
+    if (kind == 'tag') {
+      final previous = findOrganizerDocument(kind, id, includeDeleted: true);
+      if (previous != null && previous.version > version) return;
+      _reconcileRemoteTag(id, previous, data);
     }
     _db.execute(
       '''

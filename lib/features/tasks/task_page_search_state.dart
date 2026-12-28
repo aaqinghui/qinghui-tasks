@@ -33,9 +33,12 @@ extension _TaskPageSearchState on _TaskPageState {
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           body: SafeArea(
-            child: TaskPage(
-              drawerSearch: true,
-              result: (title: title, criteria: criteria),
+            child: CompletionSurface(
+              active: true,
+              child: TaskPage(
+                drawerSearch: true,
+                result: (title: title, criteria: criteria),
+              ),
             ),
           ),
         ),
@@ -56,14 +59,11 @@ extension _TaskPageSearchState on _TaskPageState {
     if (criteria.tagId != TaskFilterCriteria.all && tag == null) {
       return const [];
     }
-    // Legacy tags can be stored by name. Only match them in their own list.
-    final pool = tag == null
-        ? tasks
-        : tasks.where((t) => t.projectId == tag.projectId);
     return _dedupeTasks(
       TaskFilterProjector.project(
-        pool,
+        tasks,
         criteria,
+        tagProjects: {if (tag != null) tag.id: tag.projectId},
         today: today,
         tagNames: tagNames,
       ),
@@ -81,6 +81,7 @@ extension _TaskPageSearchState on _TaskPageState {
     final scopeToggle = !widget.drawerSearch;
     var scoped = scopeToggle && !_searchAllLists;
     final criteria = await showModalBottomSheet<TaskFilterCriteria>(
+      sheetAnimationStyle: qhSheetMotion(context),
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

@@ -13,7 +13,7 @@ extension _TaskTaskCommands on TaskRepository {
     final dueDate = draft.dueDate == null
         ? (draft.repeatKind == TaskRepeatKind.none ? null : dateOnly(_clock()))
         : dateOnly(draft.dueDate!);
-    final task = Task(
+    final candidate = Task(
       id: id ?? _uuid.v4(),
       title: title,
       note: draft.note,
@@ -46,6 +46,7 @@ extension _TaskTaskCommands on TaskRepository {
       version: 1,
       dirty: true,
     );
+    final task = _withoutDeletedTags(candidate);
     if (!TaskRepeatKind.validRuleShape(task.repeatConfig)) {
       throw const TaskValidationException('重复规则或单次提醒时间无效');
     }
@@ -75,6 +76,7 @@ extension _TaskTaskCommands on TaskRepository {
   }
 
   Task _saveTask(Task task, {String operation = 'upsert'}) {
+    task = _withoutDeletedTags(task);
     final existing = findById(task.id);
     if (existing == null) {
       throw const TaskValidationException('任务已不存在');

@@ -6,24 +6,34 @@ import 'dart:convert';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/tag_references.dart';
 
 /// Builds the task JSON accepted by `/v1/sync/push`.
 ///
-/// [tags] must be the active tag metadata for the task's target project.
+/// [tags] are the target project's metadata, including known tombstones.
 /// Unknown label names are sent with an empty ID so the server can create a
 /// matching project tag before task relations are rebuilt.
 Map<String, Object?> taskSyncPayload(
   Task task, {
   required Iterable<TaskTag> tags,
 }) {
-  final localTags = {for (final tag in tags) tag.name.toLowerCase(): tag};
+  final byId = {for (final tag in tags) tag.id: tag};
+  final localTags = {
+    for (final tag in tags)
+      if (!tag.deleted) tag.name.toLowerCase(): tag,
+  };
   final tagIds = <String>[];
   final tagNames = <String>[];
   final tagSpecs = <Map<String, Object?>>[];
   for (final raw in task.labels) {
     final name = raw.trim();
     if (name.isEmpty) continue;
-    final tag = localTags[name.toLowerCase()];
+    if (byId[name]?.deleted == true) continue;
+    final tag = byId[name] ?? localTags[name.toLowerCase()];
+    if (tag == null && isTagReference(name)) {
+      tagIds.add(name);
+      continue;
+    }
     if (tag != null) {
       tagIds.add(tag.id);
       tagNames.add(tag.name);

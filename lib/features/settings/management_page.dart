@@ -16,6 +16,7 @@ import '../../domain/models/task.dart';
 
 part 'management_actions.dart';
 part 'management_editors.dart';
+part 'management_tags.dart';
 
 const _managementColors = <(String, String)>[
   ('蓝', '#4D6EF5'),
@@ -46,6 +47,7 @@ class ProjectsPage extends ConsumerStatefulWidget {
 
 class _ProjectsPageState extends ConsumerState<ProjectsPage> {
   _ManagementSection _section = _ManagementSection.projects;
+  final _collapsedTags = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -109,10 +111,10 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                 ref: ref,
               ),
               _ManagementSection.tags => _TagSection(
-                projects: projects,
-                organizer: organizer,
-                tasks: store.tasks,
-                ref: ref,
+                collapsed: _collapsedTags,
+                onToggle: (id) => setState(() {
+                  if (!_collapsedTags.remove(id)) _collapsedTags.add(id);
+                }),
               ),
             },
           ),
@@ -136,14 +138,12 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
               _FolderEditorDialog(ref: ref, folders: organizer.folders),
         );
       case _ManagementSection.filters:
-        await showDialog<void>(
-          context: context,
-          builder: (_) => _FilterEditorDialog(
-            ref: ref,
-            projects: projects,
-            categories: ref.read(taskControllerProvider).categories,
-            tags: organizer.tags,
-          ),
+        await _showSavedFilter(
+          context,
+          ref,
+          projects,
+          ref.read(taskControllerProvider).categories,
+          organizer.tags,
         );
       case _ManagementSection.categories:
         await showDialog<void>(
@@ -412,16 +412,7 @@ class _FilterSection extends StatelessWidget {
         ('category:${category.id}', category.name),
     ];
     void edit([SavedTaskFilter? filter]) {
-      showDialog<void>(
-        context: context,
-        builder: (_) => _FilterEditorDialog(
-          ref: ref,
-          projects: projects,
-          categories: categories,
-          tags: tags,
-          filter: filter,
-        ),
-      );
+      _showSavedFilter(context, ref, projects, categories, tags, filter);
     }
 
     return ListView(
@@ -437,7 +428,7 @@ class _FilterSection extends StatelessWidget {
           margin: EdgeInsets.zero,
           children: [
             for (final (key, title) in systemFilters)
-              SwitchListTile(
+              QhSwitchTile(
                 key: ValueKey('filter-visible-$key'),
                 title: Text(title),
                 value: !hidden.contains(key),
@@ -478,7 +469,7 @@ class _FilterSection extends StatelessWidget {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Switch(
+                    QhSwitch(
                       key: ValueKey('filter-visible-custom:${filter.id}'),
                       value: !hidden.contains('custom:${filter.id}'),
                       onChanged: (value) => ref
@@ -514,7 +505,7 @@ class _ManagementMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<bool>(
+    return QhMenuButton<bool>(
       tooltip: '$entity更多操作',
       position: PopupMenuPosition.under,
       icon: const Icon(Symbols.more_vert_rounded),
@@ -593,105 +584,6 @@ class _CategorySection extends StatelessWidget {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
-}
-
-class _TagSection extends StatelessWidget {
-  const _TagSection({
-    required this.projects,
-    required this.organizer,
-    required this.tasks,
-    required this.ref,
-  });
-
-  final List<TaskProject> projects;
-  final OrganizerStoreState organizer;
-  final List<Task> tasks;
-  final WidgetRef ref;
-
-  @override
-  Widget build(BuildContext context) {
-    final visibleProjects = projects.where((p) => !p.archived).toList();
-    final byProject = <String, List<TaskTag>>{};
-    for (final tag in organizer.tags) {
-      if (!tag.deleted) (byProject[tag.projectId] ??= []).add(tag);
-    }
-    final usage = <String, int>{};
-    for (final task in tasks) {
-      for (final id in task.labels.toSet()) {
-        usage[id] = (usage[id] ?? 0) + 1;
-      }
-    }
-    void edit(TaskProject project, [TaskTag? tag]) {
-      showDialog<void>(
-        context: context,
-        builder: (_) => _TagEditorDialog(
-          ref: ref,
-          projects: visibleProjects,
-          initialProjectId: project.id,
-          tag: tag,
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.md,
-        QhSpacing.sm,
-        QhSpacing.md,
-        QhSpacing.xxl,
-      ),
-      itemCount: visibleProjects.length,
-      itemBuilder: (context, index) {
-        final project = visibleProjects[index];
-        final tags = byProject[project.id] ?? const <TaskTag>[];
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    project.name,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                IconButton(
-                  tooltip: '为${project.name}新建标签',
-                  onPressed: () => edit(project),
-                  icon: const Icon(Symbols.add_rounded),
-                ),
-              ],
-            ),
-            if (tags.isNotEmpty)
-              QhSectionCard(
-                margin: const EdgeInsets.only(bottom: QhSpacing.sm),
-                children: [
-                  for (final tag in tags)
-                    ListTile(
-                      contentPadding: const EdgeInsetsDirectional.only(
-                        start: QhSpacing.md,
-                        end: QhSpacing.xs,
-                      ),
-                      leading: CircleAvatar(
-                        radius: QhSpacing.xs,
-                        backgroundColor: colorFromHex(tag.color),
-                      ),
-                      minLeadingWidth: QhSpacing.md,
-                      title: Text('#${tag.name}'),
-                      subtitle: Text('${usage[tag.id] ?? 0} 项使用'),
-                      onTap: () => edit(project, tag),
-                      trailing: _ManagementMenu(
-                        entity: '标签',
-                        onEdit: () => edit(project, tag),
-                        onDelete: () => _confirmDeleteTag(context, ref, tag),
-                      ),
-                    ),
-                ],
-              ),
-          ],
         );
       },
     );

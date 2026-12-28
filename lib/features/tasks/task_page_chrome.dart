@@ -36,68 +36,40 @@ class _TaskOverflowMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final showReview = location.view == TaskView.today && !searchOpen;
     final showFilter = onFilter != null && !searchOpen;
-    return MenuAnchor(
-      alignmentOffset: const Offset(0, 4),
-      menuChildren: [
-        if (showReview)
-          MenuItemButton(
-            onPressed: onWeeklyReview,
-            leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
-            child: const Text('每周回顾'),
-          ),
-        if (showFilter) ...[
-          if (showReview) const Divider(height: 1),
-          MenuItemButton(
-            onPressed: onFilter,
-            leadingIcon: const Icon(Symbols.filter_alt_rounded, size: 20),
-            child: Row(
-              children: [
-                Text(activeFilter != null ? '编辑筛选器' : '筛选'),
-                const SizedBox(width: QhSpacing.sm),
-                Text(
-                  filterSummary,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: QhPalette.of(context).mutedStrong,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (onTemplates != null)
-            MenuItemButton(
-              onPressed: onTemplates,
-              leadingIcon: const Icon(Symbols.folder_open_rounded, size: 20),
-              child: const Text('清单模板'),
-            ),
-          if (onSaveTemplate != null)
-            MenuItemButton(
-              onPressed: onSaveTemplate,
-              leadingIcon: const Icon(Symbols.add_rounded, size: 20),
-              child: const Text('保存为模板'),
-            ),
+    PopupMenuItem<VoidCallback> action({
+      required VoidCallback? onPressed,
+      required Widget leadingIcon,
+      required Widget child,
+    }) => PopupMenuItem(
+      value: onPressed,
+      enabled: onPressed != null,
+      child: Row(
+        children: [
+          leadingIcon,
+          const SizedBox(width: QhSpacing.sm),
+          Expanded(child: child),
         ],
-        if (showReview || showFilter) const Divider(height: 1),
-        MenuItemButton(
-          onPressed: onStartSelection,
-          leadingIcon: const Icon(Symbols.checklist_rounded, size: 20),
-          child: const Text('多选任务'),
+      ),
+    );
+    final entries = <PopupMenuEntry<VoidCallback>>[
+      if (showReview)
+        action(
+          onPressed: onWeeklyReview,
+          leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
+          child: const Text('每周回顾'),
         ),
-        const Divider(height: 1),
-        MenuItemButton(
-          onPressed: onSort,
-          leadingIcon: const Icon(Symbols.sort_rounded, size: 20),
-          child: Row(
+      if (showFilter) ...[
+        if (showReview) const PopupMenuDivider(),
+        action(
+          onPressed: onFilter,
+          leadingIcon: const Icon(Symbols.filter_alt_rounded, size: 20),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('排序方式'),
+              Text(activeFilter != null ? '编辑筛选器' : '筛选'),
               const SizedBox(width: QhSpacing.sm),
               Text(
-                switch (sort) {
-                  _TaskSort.date => '日期',
-                  _TaskSort.priority => '优先级',
-                  _TaskSort.created => '创建时间',
-                  _TaskSort.title => '标题',
-                  _TaskSort.manual => '手动排序',
-                },
+                filterSummary,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: QhPalette.of(context).mutedStrong,
                 ),
@@ -105,27 +77,65 @@ class _TaskOverflowMenu extends StatelessWidget {
             ],
           ),
         ),
+        if (onTemplates != null)
+          action(
+            onPressed: onTemplates,
+            leadingIcon: const Icon(Symbols.folder_open_rounded, size: 20),
+            child: const Text('清单模板'),
+          ),
+        if (onSaveTemplate != null)
+          action(
+            onPressed: onSaveTemplate,
+            leadingIcon: const Icon(Symbols.add_rounded, size: 20),
+            child: const Text('保存为模板'),
+          ),
       ],
-      builder: (context, controller, _) => IconButton(
-        tooltip: '更多操作',
-        onPressed: () {
-          if (controller.isOpen) {
-            controller.close();
-          } else {
-            controller.open();
-          }
-        },
-        icon: filterActive && onFilter != null && !searchOpen
-            ? Semantics(
-                label: '已筛选，$filterSummary',
-                child: Badge(
-                  key: const ValueKey('task-filter-active'),
-                  backgroundColor: QhPalette.of(context).primary,
-                  child: const Icon(Symbols.more_vert_rounded),
-                ),
-              )
-            : const Icon(Symbols.more_vert_rounded),
+      if (showReview || showFilter) const PopupMenuDivider(),
+      action(
+        onPressed: onStartSelection,
+        leadingIcon: const Icon(Symbols.checklist_rounded, size: 20),
+        child: const Text('多选任务'),
       ),
+      const PopupMenuDivider(),
+      action(
+        onPressed: onSort,
+        leadingIcon: const Icon(Symbols.sort_rounded, size: 20),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('排序方式'),
+            const SizedBox(width: QhSpacing.sm),
+            Text(
+              switch (sort) {
+                _TaskSort.date => '日期',
+                _TaskSort.priority => '优先级',
+                _TaskSort.created => '创建时间',
+                _TaskSort.title => '标题',
+                _TaskSort.manual => '手动排序',
+              },
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: QhPalette.of(context).mutedStrong,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+    final trigger = filterActive && onFilter != null && !searchOpen
+        ? Semantics(
+            label: '已筛选，$filterSummary',
+            child: Badge(
+              key: const ValueKey('task-filter-active'),
+              backgroundColor: QhPalette.of(context).primary,
+              child: const Icon(Symbols.more_vert_rounded),
+            ),
+          )
+        : const Icon(Symbols.more_vert_rounded);
+    return QhMenuButton<VoidCallback>(
+      tooltip: '更多操作',
+      icon: trigger,
+      itemBuilder: (_) => entries,
+      onSelected: (run) => run(),
     );
   }
 }

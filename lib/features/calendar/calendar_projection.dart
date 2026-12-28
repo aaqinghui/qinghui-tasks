@@ -59,7 +59,16 @@ extension _CalendarProjection on _CalendarPageState {
     required Map<String, String> tagNames,
     int maxPerTask = 1000,
   }) {
-    final filterKey = _projectionFilterKeyFor(preferences, tagNames);
+    final tagOwner = preferences.calendarTagId == '全部'
+        ? null
+        : ref
+              .read(organizerControllerProvider)
+              .tags
+              .where((t) => !t.deleted && t.id == preferences.calendarTagId)
+              .firstOrNull
+              ?.projectId;
+    final filterKey =
+        '${_projectionFilterKeyFor(preferences, tagNames)}|$tagOwner';
     if (!identical(store.tasks, _projectionTasksSource) ||
         filterKey != _projectionFilterKey) {
       _projectionTasksSource = store.tasks;
@@ -86,6 +95,8 @@ extension _CalendarProjection on _CalendarPageState {
               (task) =>
                   task.status != TaskStatus.cancelled &&
                   !task.deleted &&
+                  (preferences.calendarTagId == '全部' ||
+                      tagOwner == task.projectId) &&
                   _matchesCalendarFilter(task, preferences, tagNames) &&
                   (preferences.completedMode != CompletedDisplayMode.hide ||
                       !task.completed),

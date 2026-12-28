@@ -15,6 +15,8 @@ import '../../application/navigation_controller.dart';
 import '../../application/external_calendar_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
+import '../../application/task_action_scope.dart';
+import '../tasks/completion_feedback.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
@@ -35,6 +37,7 @@ import '../tasks/task_row.dart';
 import 'calendar_scheduling_ui.dart';
 
 part 'calendar_date_strip.dart';
+part 'calendar_completion.dart';
 part 'calendar_widgets.dart';
 
 part 'calendar_month_grid.dart';

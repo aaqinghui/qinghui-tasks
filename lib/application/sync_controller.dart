@@ -576,6 +576,14 @@ class SyncController extends Notifier<SyncViewState> {
         checkSession: () => _ensureSessionForToken(token, generation),
       );
       _ensureSession(generation);
+      // Register new IDs before a task can fall back to an older same-name
+      // tag. Deletions must follow queued offline edits referencing old IDs.
+      final tagsPushed = await _pushOrganizer(
+        token,
+        generation,
+        createsOnly: true,
+      );
+      _ensureSessionForToken(token, generation);
       final pushed = await _pushPending(token, generation);
       _ensureSession(generation);
       final organizerPushed = await _pushOrganizer(token, generation);
@@ -605,7 +613,7 @@ class SyncController extends Notifier<SyncViewState> {
         conflicts: conflicts,
         message:
             '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull + metadataFirstPull + metadataSecondPull} 项，'
-            '推送 ${pushed.accepted + hierarchy.accepted + organizerPushed + metadataPushed} 项'
+            '推送 ${pushed.accepted + hierarchy.accepted + tagsPushed + organizerPushed + metadataPushed} 项'
             '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}'
             '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}'
             '${hierarchy.deferred == 0 ? '' : '，${hierarchy.deferred} 项清单或文件夹修改待重试'}'
@@ -1044,10 +1052,17 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  Future<int> _pushOrganizer(String token, int generation) async {
+  Future<int> _pushOrganizer(
+    String token,
+    int generation, {
+    bool createsOnly = false,
+  }) async {
     var accepted = 0;
     final pending = _repository.pendingOrganizerMutations();
     for (final row in pending) {
+      if (createsOnly && (row['kind'] != 'tag' || row['base_version'] != 0)) {
+        continue;
+      }
       _ensureSessionForToken(token, generation);
       final mutationId = row['mutation_id'] as String;
       final kind = row['kind'] as String;

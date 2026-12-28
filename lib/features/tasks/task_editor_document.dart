@@ -17,12 +17,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
       orElse: () =>
           const TaskProject(id: 'inbox', name: '收集箱', color: '#4772FA'),
     );
-    final priorityColor = switch (_priority) {
-      TaskPriority.high => palette.highRed,
-      TaskPriority.medium => palette.amber,
-      TaskPriority.low => palette.primary,
-      TaskPriority.none => palette.mutedStrong,
-    };
+    final priorityColor = qhPriorityColor(_priority, palette);
     final destructiveLabel = widget.occurrenceDate != null
         ? '跳过本次'
         : task?.repeats == true
@@ -35,13 +30,17 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
       _dirty = true;
     });
     final store = ref.watch(taskControllerProvider);
+    // A collapsed editor only shows the first two entries without scrolling.
+    // Keep existing inbox actions visible when introducing the board shortcut.
+    final newInboxEntry = _projectId == 'inbox' && _kanbanColumnId.isEmpty;
     final actions = <_EditorMoreAction, String>{
       _EditorMoreAction.category: '分类 · ${store.category(_categoryId).name}',
-      if (widget.occurrenceDate == null &&
-          (_projectId != 'inbox' || _kanbanColumnId.isNotEmpty))
+      if (widget.occurrenceDate == null && !newInboxEntry)
         _EditorMoreAction.board: '移到列',
       if (_repeatKind != TaskRepeatKind.none) _EditorMoreAction.repeat: '重复例外',
       _EditorMoreAction.pin: _pinned ? '取消置顶' : '置顶任务',
+      if (widget.occurrenceDate == null && newInboxEntry)
+        _EditorMoreAction.board: '移到列',
       if (task != null) _EditorMoreAction.delete: destructiveLabel,
     };
     Future<void> more(_EditorMoreAction action) async {
@@ -53,6 +52,8 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             title: '分类',
             selected: _categoryId,
             choices: {for (final c in store.categories) c.id: c.name},
+            leading: (id) =>
+                Text(store.categories.firstWhere((c) => c.id == id).icon),
           );
           if (mounted && next != null && next != _categoryId) {
             _updateState(() {
@@ -225,6 +226,8 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                     value: item,
                     child: Row(
                       children: [
+                        priorityFlag(context, item),
+                        const SizedBox(width: QhSpacing.xs),
                         Expanded(child: Text(priorityLabel(item))),
                         if (item == _priority) check,
                       ],
@@ -309,6 +312,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             MenuItemButton(
               onPressed: () => changePriority(item),
               trailingIcon: item == _priority ? check : null,
+              leadingIcon: priorityFlag(context, item),
               child: Text(priorityLabel(item)),
             )
         else if (current == _HeaderMenu.more)
@@ -379,7 +383,8 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Checkbox(
+            QhDraftCheck(
+              key: ValueKey(item.id),
               value: item.completed,
               onChanged: (value) => _updateState(() {
                 _checklist = [
@@ -502,7 +507,9 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                 for (final label in _labels)
                   editing
                       ? InputChip(
-                          label: Text('#${tagNames[label] ?? label}'),
+                          label: Text(
+                            '#${tagNames[label] ?? (isTagReference(label) ? '标签待同步' : label)}',
+                          ),
                           selected: true,
                           showCheckmark: false,
                           backgroundColor: palette.primarySoft,
@@ -522,7 +529,9 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                           }),
                         )
                       : ActionChip(
-                          label: Text('#${tagNames[label] ?? label}'),
+                          label: Text(
+                            '#${tagNames[label] ?? (isTagReference(label) ? '标签待同步' : label)}',
+                          ),
                           backgroundColor: palette.primarySoft,
                           side: BorderSide.none,
                           shape: RoundedRectangleBorder(
@@ -563,7 +572,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             if (task != null && widget.occurrenceDate == null)
               Semantics(
                 label: '标记完成',
-                child: Checkbox(
+                child: QhDraftCheck(
                   value: _completed,
                   onChanged: (value) => _updateState(() {
                     _completed = value ?? false;

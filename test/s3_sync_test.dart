@@ -18,8 +18,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qinghui_tasks/application/s3_controller.dart';
 import 'package:qinghui_tasks/domain/models/organizer.dart';
+import 'package:qinghui_tasks/domain/services/recurrence.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 
+import 'package:qinghui_tasks/design/qh_components.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -28,6 +30,8 @@ import 'package:qinghui_tasks/data/sync/s3_service.dart';
 import 'package:qinghui_tasks/data/backup/backup_service.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
+
+import '../tool/task_interaction_roundtrip.dart';
 
 class Bucket implements S3Objects {
   final objects = <String, String>{};
@@ -191,6 +195,46 @@ void main() {
     },
   );
 
+  test('S3 重用同名标签后清理旧实例 ID，保留新 ID', () async {
+    final tag = a.saveTag(projectId: 'inbox', name: '校对');
+    final day = DateTime(2026, 12, 20);
+    final it = a.createTask(
+      TaskDraft(
+        title: 'S3 实例',
+        labels: [tag.id],
+        repeatKind: TaskRepeatKind.daily,
+        dueDate: day,
+      ),
+    );
+    a.setOccurrenceOverride(it.id, '2026-12-20', {
+      'tagIds': [tag.id],
+    });
+    await first.sync();
+    await second.sync();
+    b.deleteTag(tag.id);
+    final active = b.saveTag(projectId: 'inbox', name: '校对');
+    final added = b.createTask(TaskDraft(title: '新标签', labels: [active.id]));
+    await second.sync();
+    await first.sync();
+    for (final repo in [a, b]) {
+      final row = repo.findById(it.id)!;
+      expect(row.labels, isEmpty);
+      expect(RecurrenceProjector.occurrenceAt(row, day)!.labels, isEmpty);
+      expect(repo.findById(added.id)!.labels, [active.id]);
+    }
+  });
+  test('收集箱看板、标签及筛选 S3 双向与个人备份', () async {
+    await checkInteractionRoundTrip(
+      a,
+      b,
+      () async {
+        await first.sync();
+      },
+      () async {
+        await second.sync();
+      },
+    );
+  });
   testWidgets(
     'provider drafts update endpoints, clear secrets and cancel without activation',
     (tester) async {
@@ -232,7 +276,7 @@ void main() {
       }
 
       Future<void> select(S3Provider p) async {
-        await tap(find.byType(DropdownButtonFormField<S3Provider>));
+        await tap(find.byType(QhChoiceField<S3Provider>));
         await tap(find.text(p.label).last);
       }
 

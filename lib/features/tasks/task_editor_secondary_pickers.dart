@@ -88,8 +88,8 @@ extension _TaskEditorSecondaryPickers on _TaskEditorSheetState {
                           shrinkWrap: true,
                           children: [
                             for (var index = 0; index < items.length; index++)
-                              CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
+                              QhDraftCheck(
+                                key: ValueKey(items[index].id),
                                 value: items[index].completed,
                                 title: Text(items[index].title),
                                 secondary: IconButton(

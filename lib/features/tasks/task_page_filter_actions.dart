@@ -90,6 +90,7 @@ extension _TaskPageFilterActions on _TaskPageState {
             ? _criteria(_inboxCriteria, projectId: 'inbox')
             : _effectiveCriteria(location));
     final result = await showModalBottomSheet<TaskFilterCriteria>(
+      sheetAnimationStyle: qhSheetMotion(context),
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

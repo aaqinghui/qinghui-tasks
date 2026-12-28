@@ -152,6 +152,8 @@ extension TaskReviewCommands on TaskRepository {
     if (taskEditorContentEquals(merged, live)) return live;
     final tags = listTags(projectId: merged.projectId);
     for (final label in merged.labels) {
+      // A concurrent task update may arrive before its tag metadata.
+      if (isTagReference(label)) continue;
       if (merged.projectId == opened.projectId &&
           opened.labels.contains(label)) {
         continue;

@@ -307,6 +307,33 @@ void main() {
     );
   });
 
+  testWidgets('任务页顶部更多操作尊重底部菜单偏好', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    await _pumpApp(
+      tester,
+      database: db,
+      appearance: const AppearanceConfig(
+        preset: 'calm',
+        pages: {
+          'today': AppearanceLayer(layout: {'menupos': 'bottom'}),
+        },
+      ),
+    );
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('每周回顾'),
+      ),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('quick add menus follow today page scope', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

@@ -91,6 +91,7 @@ extension _CalendarFilters on _CalendarPageState {
                     selectedProject == '全部' || tag.projectId == selectedProject,
               )
               .toList(growable: false);
+          final tagLabels = qhTagOptionLabels(projectTags, projects);
           if (selectedTag != '全部' &&
               !projectTags.any((tag) => tag.id == selectedTag)) {
             selectedTag = '全部';
@@ -302,7 +303,7 @@ extension _CalendarFilters on _CalendarPageState {
                                         key: ValueKey(
                                           'calendar-filter-tag-${tag.id}',
                                         ),
-                                        label: Text('#${tag.name}'),
+                                        label: Text(tagLabels[tag.id]!),
                                         selected: selectedTag == tag.id,
                                         onSelected: (_) => setSheetState(
                                           () => selectedTag = tag.id,
@@ -328,6 +329,8 @@ extension _CalendarFilters on _CalendarPageState {
                                       key: ValueKey(
                                         'calendar-filter-priority-${priority.wireValue}',
                                       ),
+                                      avatar: priorityFlag(context, priority),
+                                      showCheckmark: false,
                                       label: Text(priority.label),
                                       selected:
                                           selectedPriority ==

@@ -6,7 +6,7 @@
 - `.mcp.json` 为支持通用 MCP 配置的客户端提供同一入口。
 - `.agents/skills/` 保存项目工作流：
   - `qinghui-flutter-implementation`：读契约、落代码、跑门禁。
-  - `qinghui-ui-parity`：按 Flutter 界面规范与交互规则实现页面、状态与返回。
+  - [qinghui-ui-parity](../.agents/skills/qinghui-ui-parity/SKILL.md) 在新功能、界面修复和体验评审时使用，包含从使用情境到真实入口验收的路径。
   - `qinghui-review-gate`：功能收口前做只读反查。
 - `scripts/bootstrap.sh` 获取锁定依赖，可选运行 `dart run tool/generate_design.dart`；`scripts/check.sh` 运行生成物检查、格式、分析和测试。
 - 共享规则生成：`tool/generate_control_policy.dart`（控制策略）、`tool/generate_interaction_rules.dart`（142 项交互规则）和设计/农历生成器都必须通过 `--check`；测试完整性、隐私、文件预算和注释另有独立脚本。
@@ -24,7 +24,7 @@ MCP 的设备列表、启动应用和截屏工具默认不用。读取本仓既�
 
 ## 一次功能怎样交给 AI
 
-1. 用页面或业务场景命名目标，附本仓文件位置、设计登记项和现有 fixture。
+1. 用页面或业务场景命名目标。用户只描述想做的事也足够，开发者主动定位当前实现、同类入口与样例。涉及界面时在计划中回答[设计问题](UI_DESIGN_PRINCIPLES.md)，按[组件目录](UI_COMPONENTS.md)找复用方案，说明最容易失败的使用情境。
 2. 固定输入、用户动作、预期结果、失败/取消/返回和非目标。
 3. 先让测试或行为向量失败，再实现最小生产路径。
 4. AI 运行格式化、分析、单测和相关 Widget 测试；数据变化另跑真实驱动与迁移测试。

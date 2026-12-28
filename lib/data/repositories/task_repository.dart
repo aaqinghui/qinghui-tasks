@@ -19,6 +19,7 @@ import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_definition.dart';
+import '../../domain/services/tag_references.dart';
 import '../../domain/services/task_editor_merge.dart';
 import '../database/qh_database.dart';
 import '../database/sync_ledger.dart';
@@ -28,6 +29,7 @@ import '../sync/s3_codec.dart';
 import '../sync/s3_wire.dart';
 
 part 'task_repository_agent_ledger.dart';
+part 'task_repository_tag_links.dart';
 part 'task_repository_backup_import.dart';
 part 'task_repository_review.dart';
 part 'task_repository_backup_metadata.dart';
@@ -317,6 +319,67 @@ class TaskRepository {
 
   List<Task> createTasksWithIds(List<(String, TaskDraft)> items) =>
       _implCreateTasksWithIds(items);
+
+  /// Compare a delayed action with SQLite, including changes already pulled
+  /// but not yet published to the view. A sibling occurrence may change
+  /// the series version without changing the addressed instance.
+  bool taskStillMatches(Task expected, {String? occurrenceDate}) =>
+      _sameTaskRevision(findById(expected.id), expected, occurrenceDate);
+
+  bool _sameTaskRevision(Task? row, Task expected, String? occurrenceDate) {
+    if (row == null ||
+        row.deleted ||
+        row.purged ||
+        row.createdAt != expected.createdAt) {
+      return false;
+    }
+    if (occurrenceDate != null && expected.repeats) {
+      return row.repeats &&
+          row.completedOccurrences.contains(occurrenceDate) ==
+              expected.completedOccurrences.contains(occurrenceDate) &&
+          taskOccurrenceKeyFor(row, occurrenceDate) ==
+              taskOccurrenceKeyFor(expected, occurrenceDate);
+    }
+    return row.version == expected.version &&
+        row.updatedAt == expected.updatedAt &&
+        row.status == expected.status &&
+        row.kanbanColumnId == expected.kanbanColumnId;
+  }
+
+  /// Keep the identity comparison, mutation and outbox write in the same
+  /// immediate transaction. No UI refresh may run inside the transaction.
+  Task checkedTaskWrite(
+    Task expected,
+    Task Function() write, {
+    String? occurrenceDate,
+    String? boardProject,
+  }) {
+    return _database.transaction(() {
+      final latest = findById(expected.id);
+      if (latest == null || latest.deleted || latest.purged) {
+        throw const TaskValidationException('任务已不可用');
+      }
+      if (boardProject != null) {
+        final date = parseIsoDate(occurrenceDate);
+        if (occurrenceDate != null && date == null) {
+          throw const TaskValidationException('重复实例参数无效');
+        }
+        final effective = date == null
+            ? latest
+            : RecurrenceProjector.occurrenceAt(latest, date);
+        if (effective == null) throw const TaskValidationException('任务已不可用');
+        if (effective.projectId != boardProject) {
+          throw const TaskValidationException('任务已移出清单');
+        }
+      }
+      if (!_sameTaskRevision(latest, expected, occurrenceDate)) {
+        throw TaskValidationException(
+          boardProject != null ? '卡片已再次移动，无法撤销' : '任务已更新，无法撤销',
+        );
+      }
+      return write();
+    });
+  }
 
   Task setCompleted(String id, bool completed) =>
       _implSetCompleted(id, completed);
@@ -634,7 +697,10 @@ class TaskRepository {
                 'purgeFinal': true,
               },
       'restore' => {'projectId': task.projectId},
-      _ => taskSyncPayload(task, tags: listTags(projectId: task.projectId)),
+      _ => taskSyncPayload(
+        task,
+        tags: listTags(projectId: task.projectId, includeDeleted: true),
+      ),
     };
     _db.execute(
       '''

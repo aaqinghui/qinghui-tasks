@@ -1,51 +1,21 @@
-# 三端体验一致性验收
+# Flutter 三端体验与迁移契约
 
-本目录保存从上游项目迁入的页面与组件一致性验收协议。它不是新的设计源文件；颜色、
-尺寸、字体和动效仍以 `design/tokens.json` 为准。协议里的旧平台路径和脚本是上游
-原生实现的历史登记；本仓库的 Flutter 门禁以 `./scripts/check.sh`、行为向量和
-`docs/TESTING.md` 为准。
+## 现行开发入口
 
-验收协议只证明实现符合已经定义的共同体验，不能替代体验设计。开工前先按
-[Android 视觉与交互参照](../../docs/UI_PARITY.md)写入口、结构、状态、反馈、
-业务结果和返回的共同契约；如果契约本身允许两端不同，验收通过也不算完成。
+1. 从[用户体验设计原则](../../docs/UI_DESIGN_PRINCIPLES.md)确定主操作、状态、反馈和返回路径。用[组件目录](../../docs/UI_COMPONENTS.md)查真实名称、调用处和[开发展示页](../../tool/ui_gallery.dart)。[组件结构](ANATOMY.md)描述可见角色，标题中的历史名称不能直接当作类名。
+2. 品牌、字号、尺寸和动效查 [tokens.json](../tokens.json) 与[动效规范](../../docs/UI_MOTION.md)。[控制策略](control-policy.json)约束提醒、同步、手势阈值等共享决定；[交互规则](interaction-rules.json)和令牌经 [Dart 生成器](../../tool/generate_interaction_rules.dart)生成。控制策略使用[控制策略生成器](../../tool/generate_control_policy.dart)。
+3. [行为向量](behavior-vectors.json)和[交互样例](interaction-cases.json)保留独立期望。`./scripts/check.sh` 检查生成物、验收表和测试完整性。改动规则前按 [AGENTS.md](../../AGENTS.md)处理，不能删减样例或放宽断言。
+4. 按[界面验收矩阵](../../docs/TESTING.md#ui-checks)验证真实入口与中间状态。使用已授权的设备验证对应系统行为，主机测试单列。
 
-新功能需要选按钮、弹层或列表结构时，从 [Android 视觉与交互参照](../../docs/UI_PARITY.md)查组件策略和对比方法。
+## 如何使用历史资料
 
-组件可见结构以 `ANATOMY.md` 为准；`components.json` 只负责组件清单、变体和
-状态，不替代结构规范。一个组件只有一套可见结构；平台原生手势、滚动和加载
-引擎可以不同，但用户看到的形状、文案、状态和反馈必须同一。
+[旧角色清单](components.json)、[场景映射](presentations.json)、[历史动作](actions.json)、[旧旅程](interaction-journeys.json)和 [原生基线](native-visual-baseline.json)用于了解历史能力。核对场景时以本仓实际 Flutter 入口、用户本轮要求和当前测试为准。旧脚本、两端封装归属、原生路径和逐像素对照不作为 Flutter 的开发或验收门槛。
 
-## 产品入口检查
-
-`presentations.json` 给每个外观场景指定呈现形式和上游两端调用点。另列共用详情、二级设置等入口、鸿蒙导航栈目的地和关键宿主。上游脚本不随 Flutter 仓库运行；本仓库用 `presentations.json` 做页面和路由核对，停住拖动、整段触控和返回后的显示要用设备观察。
-
-[动作接线](actions.json)补充同一页里的不同用户动作。本地任务选择、云端数据写入结果、触屏手感以正常生产入口的功能回归记录为准。
-
-## 原生可视控件归属
-
-`tools/check_qh_visual_ownership.py` 检查页面和业务组件是否绕过 `Qh*` 组合平台默认
-按钮、输入、选择、弹层、图标和加载环。按钮与输入只能由 `QhPrimitives` 等角色所有者
-封装，图标只由 `QhIcon` 封装，加载环只由 `QhSpinner` 封装，确定进度只由
-`QhProgress`/`QhPrimitives` 封装。
-
-当前允许存在的原生控件债登记在
-`native-visual-baseline.json`，只用于冻结旧实现。不得为了放行新代码修改基线；
-把调用迁移到 `Qh*` 后再删除对应计数。两端构建都会运行该检查。
-
-## 共享控制策略
-
-`control-policy.json` 管页面与组件之外的控制决定：提醒窗口和上限、重复类型与容量、
-默认分类/清单、同步分页/重试/摘要、筛选与搜索字段、周回顾分界、小组件条数、手势阈值、
-外部日历窗口和助手限制。`tools/generate_control_policy.py` 生成两端 `QhControlPolicy`；
-构建用 `--check` 拒绝漂移。页面布局和组件仍可各写各的，但不得在平台代码里另写一套数值。
-
-跨语言算法（快速添加、重复展开、矩阵、视图计数、日期文案、筛选匹配）由
-`behavior-vectors.json` 的同一组输入和期望锁定。改行为时先改向量，再让 Flutter
-实现和自动测试同时通过；验证层级与命令见 [docs/TESTING.md](../../docs/TESTING.md)。
+下文保留早期验收协议，便于解释旧记录。包含的 Gallery、截图、录屏和跨端脚本描述仅适用于历史资料。当前开发使用上面的入口，本段不授权设备操作。
 
 ## 参考视口
 
-共享运行规则由 `interaction-rules.json` 和 `tokens.json` 约束 Flutter 实现。独立期望在 `interaction-cases.json`。从 `interaction-journeys.json` 查询已认可安卓版本和实际观察阶段，设备验收入口见 [Android 视觉与交互参照](../../docs/UI_PARITY.md)。
+共享运行规则由 `interaction-rules.json` 和 `tokens.json` 约束 Flutter 实现。独立期望在 `interaction-cases.json`。从 `interaction-journeys.json` 查询已认可安卓版本和实际观察阶段，设备验收入口见 [Flutter 界面规范](../../docs/UI_PARITY.md)。
 
 - 设计基准宽度：`390` 逻辑单位。
 - 基准高度：`844` 逻辑单位。
@@ -79,7 +49,7 @@
 - 原图、控件树和录屏留在本地或 CI 外部制品。仓库内的平台验收索引记录版本、设备、操作、结果和可定位的制品名。
 - 截图必须包含完整页面，不裁剪状态栏和底栏。
 
-并排比对可使用仓库脚本：
+历史并排比对曾使用下列上游脚本，本仓不提供该命令。
 
 ```bash
 python3 tools/parity_compare.py android.png harmony.png out.png --diff
@@ -113,7 +83,7 @@ python3 tools/parity_compare.py android.png harmony.png out.png --diff
 
 品牌可见的按钮、加载指示、提示、文案、布局、状态和业务反馈不属于允许差异。
 需求方确认某一端更好时，把它写成两端共同规则，而不是把差异挂在“平台”名下。
-历史复盘或旧验收记录里的差异不自动进入本清单；使用时必须按 [Android 视觉与交互参照](../../docs/UI_PARITY.md)重新判断。
+历史复盘或旧验收记录里的差异不自动进入本清单；使用时必须按 [Flutter 界面规范](../../docs/UI_PARITY.md)重新判断。
 
 ## 失败判定
 

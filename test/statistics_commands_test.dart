@@ -127,6 +127,18 @@ void main() {
       expect(repo.pendingOrganizerMutations(), hasLength(before + 1));
     },
   );
+  test('回顾编辑保留并发到达的标签 ID，等待元数据时不新建同名标签', () {
+    const id = '91e25d4b-c40e-4b84-bab2-08a090654323';
+    final opened = repo.createTask(TaskDraft(title: '回顾', dueDate: start));
+    repo.saveTask(opened.copyWith(labels: [id]));
+    final before = repo.pendingOrganizerMutations().length;
+    repo.saveReviewedTask(opened, opened.copyWith(title: '回顾更新'));
+    final saved = repo.findById(opened.id)!;
+    expect(saved.title, '回顾更新');
+    expect(saved.labels, [id]);
+    expect(repo.listTags(), isEmpty);
+    expect(repo.pendingOrganizerMutations(), hasLength(before));
+  });
   test('the effective day is the no-op, not the original instance key', () {
     final t = repeat();
     final old = repo.setOccurrenceOverride(t.id, original, {

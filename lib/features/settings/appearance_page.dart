@@ -448,7 +448,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                       onSelected: _changePalette,
                     ),
                     const SizedBox(height: QhSpacing.sm),
-                    SwitchListTile(
+                    QhSwitchTile(
                       key: const ValueKey('appearance-dynamic-color'),
                       contentPadding: EdgeInsets.zero,
                       title: const Text('动态取色'),

@@ -2,6 +2,7 @@
 // Re-read the live rows after network I/O inside BEGIN IMMEDIATE. Persist
 // their exact clocks before PUT so a crash cannot reuse a clock for new data.
 import 'dart:convert';
+import '../../domain/services/tag_references.dart';
 import '../repositories/task_repository.dart';
 import '../backup/backup_service.dart';
 import 's3_wire.dart';
@@ -496,14 +497,23 @@ void _repair(
       seen.addAll(chain);
     }
   }
-  final deadTags = <String, Map<String, S3Entity>>{};
-  for (final t in target.values.where((v) => v.key.$1 == 'tag' && v.deleted)) {
-    (deadTags[t.payload['projectId']] ??= {})[t.payload['name']] = t;
+  final retired = <(String, String), S3Entity>{};
+  final aliases = <(String, String), S3Entity>{};
+  for (final t in target.values.where((e) => e.key.$1 == 'tag')) {
+    final owner = t.payload['projectId'] as String;
+    if (t.deleted) retired[(owner, t.key.$2)] = t;
+    final previous = current[t.key];
+    final oldName = previous?.payload['name'] ?? t.payload['name'];
+    if (t.deleted || t.payload['name'] != oldName) {
+      aliases[(owner, (oldName as String).toLowerCase())] = t;
+    }
   }
-  // Task labels carry names, not tag IDs. A newly-created tag can reuse
-  // a retired name and must keep its own associations.
-  for (final t in target.values.where((v) => v.key.$1 == 'tag' && !v.deleted)) {
-    deadTags[t.payload['projectId']]?.remove(t.payload['name']);
+  // A live tag reusing an old name never inherits the retired ID.
+  for (final t in target.values.where((e) => e.key.$1 == 'tag' && !e.deleted)) {
+    aliases.remove((
+      t.payload['projectId'] as String,
+      (t.payload['name'] as String).toLowerCase(),
+    ));
   }
   for (final e in target.values.toList()) {
     final k = e.key;
@@ -541,16 +551,25 @@ void _repair(
         }
         fix('categoryId', 'category', 'life');
       }
-      final tags = deadTags[p['projectId']];
-      if (tags != null) {
-        p['labels'] = [
-          for (final label in p['labels'])
-            if (!tags.containsKey(label)) label,
-        ];
-        for (final label in e.payload['labels']) {
-          if (tags.containsKey(label)) causes.add(tags[label]!);
-        }
+      String? resolve(String owner, String label) {
+        final cause =
+            retired[(owner, label)] ?? aliases[(owner, label.toLowerCase())];
+        if (cause == null) return label;
+        causes.add(cause);
+        return cause.deleted ? null : cause.key.$2;
       }
+
+      final owner = p['projectId'] as String;
+      p['labels'] = resolveTagList(
+        List<String>.from(p['labels']),
+        owner,
+        resolve,
+      )..sort();
+      p['repeatConfig'] = resolveInstanceTags(
+        Json.from(p['repeatConfig']),
+        owner,
+        resolve,
+      );
     }
     if (canonical(p) == canonical(e.payload)) continue;
     for (final c in causes) {

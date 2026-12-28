@@ -10,6 +10,7 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
 import 'package:qinghui_tasks/data/sync/project_sync.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
+import 'task_interaction_roundtrip.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 
 Future<void> main(List<String> args) async {
@@ -323,7 +324,7 @@ Future<void> main(List<String> args) async {
         .where((tag) => tag.name == '本周')
         .toList(growable: false);
     if (localTagsOnB.length != 1 ||
-        !deviceB.findById(tagged.id)!.labels.contains('本周')) {
+        !deviceB.findById(tagged.id)!.labels.contains(localTag.id)) {
       throw StateError('Device B duplicated or lost the synchronized tag');
     }
     final folder = deviceA.saveProjectFolder(name: '跨端文件夹');
@@ -407,6 +408,10 @@ Future<void> main(List<String> args) async {
     if (merged.folderId != child.id || merged.name != '另一台设备改名') {
       throw StateError('Placement rebase lost a concurrent rename');
     }
+    await checkInteractionRoundTrip(deviceA, deviceB, syncA, syncB);
+    await _checkLegacyTagReplay(deviceA, deviceB, syncA, syncB);
+    stdout.writeln('Legacy tag rename, deletion and later completion passed');
+    stdout.writeln('Inbox board, tag and saved filter round-trip passed');
     stdout.writeln('Two-device project folder sync passed');
     if (Uri.parse(serverUrl).host == '127.0.0.1') {
       final email =
@@ -443,6 +448,66 @@ Future<void> main(List<String> args) async {
   } finally {
     databaseA.close();
     databaseB.close();
+  }
+}
+
+// One replica has old name-only task rows and does not re-upload them.
+Future<void> _checkLegacyTagReplay(
+  TaskRepository a,
+  TaskRepository b,
+  Future<void> Function() syncA,
+  Future<void> Function() syncB,
+) async {
+  final tag = a.saveTag(projectId: 'inbox', name: '旧端关联');
+  final item = a.createTask(TaskDraft(title: '升级前的名称任务', labels: [tag.name]));
+  final byId = a.createTask(TaskDraft(title: '新的 ID 任务', labels: [tag.id]));
+  await syncA();
+  await syncB();
+  final v = a.findById(item.id)!.version;
+  a.applyRemotePage([
+    {
+      'entityType': 'task',
+      'entityId': item.id,
+      'entity': {
+        'id': item.id,
+        'version': v,
+        'title': item.title,
+        'tagNames': [tag.name],
+      },
+    },
+  ], a.readSyncState().lastRevision);
+  if (a.findById(item.id)!.labels.single != tag.name ||
+      b.findById(item.id)!.labels.single != tag.id ||
+      a.pendingMutations().isNotEmpty) {
+    throw StateError('Expected one name-only replica before rename');
+  }
+  b.saveTag(id: tag.id, projectId: 'inbox', name: '新端改名');
+  await syncB();
+  await syncA();
+  if (a.findById(item.id)!.labels.single != tag.id ||
+      a.pendingMutations().isNotEmpty ||
+      !a.listTags().any((t) => t.id == tag.id && t.name == '新端改名')) {
+    throw StateError(
+      'Remote rename detached historical tasks or echoed a write',
+    );
+  }
+  b.deleteTag(tag.id);
+  await syncB();
+  await syncA();
+  b.setCompleted(byId.id, true);
+  final payload = jsonDecode(b.pendingMutations().last['payload'] as String);
+  if ((payload['tagNames'] as List).contains(tag.id)) {
+    throw StateError('Retired ID was serialized as a tag name');
+  }
+  await syncB();
+  await syncA();
+  for (final repo in [a, b]) {
+    if (repo.listTags().any((t) => t.name == tag.id || t.id == tag.id) ||
+        repo.findById(byId.id)!.labels.isNotEmpty ||
+        repo.findById(item.id)!.labels.isNotEmpty ||
+        !repo.findById(byId.id)!.completed) {
+      throw StateError('Completion resurrected a deleted label');
+    }
   }
 }
 
@@ -525,6 +590,26 @@ Future<void> _sync(
     );
     repository.applyRemoteOrganizerPage(page.changes, page.revision);
     if (!page.hasMore) break;
+  }
+  // Saved filters travel with metadata, separately from organizer documents.
+  final filters = repository.pendingMetadataMutations(entityType: 'filter');
+  if (filters.isNotEmpty) {
+    final response = await client.syncFilters(
+      serverUrl: serverUrl,
+      token: session.token,
+      deviceId: deviceId,
+      filters: [
+        for (final row in filters)
+          {...row.payload, 'mutationId': row.mutationId},
+      ],
+    );
+    repository.markMetadataMutationsDone(filters.map((row) => row.mutationId));
+    final raw = response['filters'];
+    if (raw is List) {
+      repository.applyRemoteFilters(
+        raw.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)),
+      );
+    }
   }
   await pushProjectHierarchy(
     repository: repository,

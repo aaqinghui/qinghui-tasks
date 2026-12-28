@@ -3,6 +3,7 @@
 // filter state, and keeps search/drawer back priority aligned with Android.
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,11 +29,12 @@ import '../../domain/services/local_date.dart';
 import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/task_day_logic.dart';
-import '../../domain/services/task_definition.dart';
 import '../../domain/services/task_filter.dart';
 import '../../domain/services/task_ordering.dart';
 import '../templates/list_templates_page.dart';
 import 'project_board.dart';
+import 'completion_feedback.dart';
+import 'task_transfer.dart';
 import 'task_delete_confirmation.dart';
 import 'task_editor_sheet.dart';
 import 'task_group_section.dart';
@@ -61,7 +63,8 @@ class TaskPage extends ConsumerStatefulWidget {
   ConsumerState<TaskPage> createState() => _TaskPageState();
 }
 
-class _TaskPageState extends ConsumerState<TaskPage> {
+class _TaskPageState extends ConsumerState<TaskPage>
+    with TickerProviderStateMixin {
   void _updateState(VoidCallback change) => setState(change);
 
   Future<void> _refreshTasks() async {
@@ -106,6 +109,42 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   TaskLocation? _lastLocation;
   Object? _completionScope;
   final _completionTimers = <Timer>{};
+  final _transfers = <String, TaskTransfer>{};
+  final _completedHeader = GlobalKey();
+  final _viewport = GlobalKey();
+  final _taskScroll = ScrollController();
+  String? _recent;
+  int _locateGeneration = 0;
+  ({ScrollPosition position, double origin})? _locating;
+  void _cancelLocate({bool restore = true}) {
+    ++_locateGeneration;
+    final seek = _locating;
+    _locating = null;
+    // Invalidate the callback AND stop the driven scroll. A real user drag
+    // takes ownership of the position and must never be snapped back.
+    if (restore &&
+        seek != null &&
+        _taskScroll.positions.contains(seek.position)) {
+      seek.position.jumpTo(
+        seek.origin.clamp(
+          seek.position.minScrollExtent,
+          seek.position.maxScrollExtent,
+        ),
+      );
+    }
+  }
+
+  Set<String> _completedKeys = const {};
+
+  void _clearTransfers() {
+    _cancelLocate(restore: false);
+    _recent = null;
+    for (final transfer in _transfers.values) {
+      transfer.dispose();
+    }
+    _transfers.clear();
+  }
+
   final _completionHolds =
       <String, ({Task row, int index, String? nextKey, Timer timer})>{};
 
@@ -129,6 +168,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     for (final timer in _completionTimers) {
       timer.cancel();
     }
+    _clearTransfers();
+    _taskScroll.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -136,6 +177,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   @override
   Widget build(BuildContext context) {
     if (!widget.drawerSearch) {
+      ref.listen(mainTabProvider, (_, next) {
+        if (next != MainTab.tasks) _cancelLocate();
+      });
       ref.listen(searchCloseRequestProvider, (_, _) {
         if (_searchOpen) _closeSearch();
       });
@@ -311,12 +355,15 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     if (_completionScope != scope) {
       // Changing the view drops the old rows, but not an earned undo action.
       _completionHolds.clear();
+      _clearTransfers();
       _completionScope = scope;
     }
     final completed = scoped
         .where(
           (task) =>
-              task.completed && !_completionHolds.containsKey(_taskKey(task)),
+              task.completed &&
+              (!_completionHolds.containsKey(_taskKey(task)) ||
+                  _transfers[_taskKey(task)]?.moving == true),
         )
         .toList();
     final open = scoped
@@ -353,6 +400,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final showCompleted = _searchOpen && _hasSearchFilters
         ? _searchCriteria.includeCompleted
         : preferences.completedMode != CompletedDisplayMode.hide;
+    _completedKeys = showCompleted && _transfers.isNotEmpty
+        ? completed.map(_taskKey).toSet()
+        : const {};
     final completedExpanded =
         (_searchOpen && _searchCriteria.includeCompleted) ||
         preferences.completedMode == CompletedDisplayMode.show ||
@@ -361,8 +411,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         ? currentOpen.length + overdue.length
         : open.length);
     final isProjectView =
-        location.view == TaskView.project &&
-        (location.projectId ?? 'inbox') != 'inbox';
+        location.view == TaskView.project || location.view == TaskView.inbox;
     final boardMode = isProjectView && projectBoard && !_searchOpen;
     // Only the dimension fixed by the current view is implicit. In a category
     // the project is still a user filter, and saved filters own their criteria.
@@ -450,6 +499,29 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                 TaskView.upcoming => 'upcoming',
                 _ => 'work',
               },
+              titleAccessory: isProjectView && !selection.selecting
+                  ? (MediaQuery.sizeOf(context).width <
+                                QhControl.boardHeaderCompactWidth ||
+                            MediaQuery.textScalerOf(context).scale(16) >= 24
+                        ? TextButton(
+                            onPressed: () => ref
+                                .read(taskBoardModeProvider.notifier)
+                                .select(!projectBoard),
+                            child: Text(
+                              projectBoard ? '列表' : '看板',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          )
+                        : QhSegmented(
+                            width: QhControl.boardHeaderWidth,
+                            labels: const ['列表', '看板'],
+                            selectedIndex: projectBoard ? 1 : 0,
+                            onSelect: (i) => ref
+                                .read(taskBoardModeProvider.notifier)
+                                .select(i == 1),
+                          ))
+                  : null,
               title: selection.selecting
                   ? '已选 ${selection.selectedKeys.length} 项'
                   : title,
@@ -523,23 +595,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     ],
               footer: headerFooter,
             ),
-          if (isProjectView && !_searchOpen && !selection.selecting)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: QhSpacing.md,
-                vertical: QhSpacing.xs,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: QhSegmented(
-                  labels: const ['列表', '看板'],
-                  selectedIndex: projectBoard ? 1 : 0,
-                  onSelect: (index) {
-                    ref.read(taskBoardModeProvider.notifier).select(index == 1);
-                  },
-                ),
-              ),
-            ),
           Expanded(
             child: blankSearch && !selection.selecting
                 ? ColoredBox(
@@ -548,7 +603,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                   )
                 : boardMode && !selection.selecting
                 ? ProjectBoard(
-                    projectId: location.projectId!,
+                    key: ValueKey(location.projectId ?? 'inbox'),
+                    projectId: location.projectId ?? 'inbox',
                     tasks: [
                       ...open,
                       ...completed,
@@ -558,77 +614,87 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     today: today,
                     onOpen: _openTask,
                   )
-                : TaskPullRefresh(
-                    enabled:
-                        !selection.selecting &&
-                        effectiveSort != _TaskSort.manual,
-                    onRefresh: _refreshTasks,
-                    child: _buildBody(
-                      context: context,
-                      store: store,
-                      organizer: organizer,
-                      location: location,
-                      today: today,
-                      open: open,
-                      currentOpen: currentOpen,
-                      overdue: overdue,
-                      completed: completed,
-                      query: query,
-                      showCompleted: showCompleted,
-                      completedExpanded: completedExpanded,
-                      filterActive: filterActive,
-                      filterTitle: activeFilter?.name,
-                      manualAllowed:
-                          manualAllowed &&
-                          effectiveSort == _TaskSort.manual &&
-                          query.isEmpty,
-                      selecting: selection.selecting,
-                      selectedKeys: selection.selectedKeys,
-                      onToggleSelection: (task) =>
-                          ref.read(taskSelectionProvider.notifier).toggle(task),
-                      projectResults: projectResults,
-                      tagResults: tagResults,
-                      onOpenProjectResult: _openProjectSearchResult,
-                      onOpenTagResult: _openTagSearchResult,
-                      tagNames: tagNames,
-                      onReorder: (orderedIds) {
-                        ref
-                            .read(taskControllerProvider.notifier)
-                            .reorderTaskGroup(orderedIds);
-                      },
-                      onMoveRelative: (task, target, before) {
-                        final controller = ref.read(
-                          taskControllerProvider.notifier,
-                        );
-                        final result = controller.moveTaskRelativeWithUndo(
-                          task.id,
-                          target.id,
-                          before: before,
-                        );
-                        if (result.undo.isEmpty) return;
-                        final messenger = ScaffoldMessenger.of(context);
-                        showQhMessage(
-                          messenger,
-                          '已调整顺序',
-                          actionLabel: '撤销',
-                          onAction: () {
-                            final int restored;
-                            try {
-                              restored = controller.undoTaskOrganization(
-                                result.undo,
-                              );
-                            } on Exception {
-                              showQhMessage(messenger, '撤销失败，请重试');
-                              return;
-                            }
+                : Stack(
+                    key: _viewport,
+                    fit: StackFit.expand,
+                    children: [
+                      TaskPullRefresh(
+                        enabled:
+                            !selection.selecting &&
+                            effectiveSort != _TaskSort.manual,
+                        onRefresh: _refreshTasks,
+                        child: _buildBody(
+                          context: context,
+                          store: store,
+                          organizer: organizer,
+                          location: location,
+                          today: today,
+                          open: open,
+                          currentOpen: currentOpen,
+                          overdue: overdue,
+                          completed: completed,
+                          query: query,
+                          showCompleted: showCompleted,
+                          completedExpanded: completedExpanded,
+                          filterActive: filterActive,
+                          filterTitle: activeFilter?.name,
+                          manualAllowed:
+                              manualAllowed &&
+                              effectiveSort == _TaskSort.manual &&
+                              query.isEmpty,
+                          selecting: selection.selecting,
+                          selectedKeys: selection.selectedKeys,
+                          onToggleSelection: (task) => ref
+                              .read(taskSelectionProvider.notifier)
+                              .toggle(task),
+                          projectResults: projectResults,
+                          tagResults: tagResults,
+                          onOpenProjectResult: _openProjectSearchResult,
+                          onOpenTagResult: _openTagSearchResult,
+                          tagNames: tagNames,
+                          onReorder: (orderedIds) {
+                            ref
+                                .read(taskControllerProvider.notifier)
+                                .reorderTaskGroup(orderedIds);
+                          },
+                          onMoveRelative: (task, target, before) {
+                            final controller = ref.read(
+                              taskControllerProvider.notifier,
+                            );
+                            final result = controller.moveTaskRelativeWithUndo(
+                              task.id,
+                              target.id,
+                              before: before,
+                            );
+                            if (result.undo.isEmpty) return;
+                            final messenger = ScaffoldMessenger.of(context);
                             showQhMessage(
                               messenger,
-                              restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
+                              '已调整顺序',
+                              actionLabel: '撤销',
+                              onAction: () {
+                                final int restored;
+                                try {
+                                  restored = controller.undoTaskOrganization(
+                                    result.undo,
+                                  );
+                                } on Exception {
+                                  showQhMessage(messenger, '撤销失败，请重试');
+                                  return;
+                                }
+                                showQhMessage(
+                                  messenger,
+                                  restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
+                                );
+                              },
                             );
                           },
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                      for (final transfer in _transfers.values)
+                        if (transfer.moving)
+                          transfer.flight(context, _viewport, _completedHeader),
+                    ],
                   ),
           ),
         ],
