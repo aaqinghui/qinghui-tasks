@@ -103,6 +103,7 @@ abstract final class ReminderPlanner {
   }
 
   static bool _hasReminderConfiguration(Task task) {
+    if (!task.scheduleReminderEnabled) return task.reminders.isNotEmpty;
     if (task.dueTimeMinutes != null ||
         task.endTimeMinutes != null ||
         task.reminders.isNotEmpty) {
@@ -152,10 +153,12 @@ abstract final class ReminderPlanner {
     }
 
     final scheduleTime = task.dueTimeMinutes ?? task.endTimeMinutes;
-    add(
-      scheduleTime,
-      task.dueTimeMinutes != null ? 'scheduled' : 'endScheduled',
-    );
+    if (task.scheduleReminderEnabled) {
+      add(
+        scheduleTime,
+        task.dueTimeMinutes != null ? 'scheduled' : 'endScheduled',
+      );
+    }
     for (final reminder in task.reminders) {
       add(reminder.minuteOfDay, reminder.id);
     }

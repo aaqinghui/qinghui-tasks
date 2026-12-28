@@ -26,6 +26,7 @@ class TaskDraft {
     this.labels = const [],
     this.checklistItems = const [],
     this.checkedAt = const {},
+    this.scheduleReminderEnabled = true,
     this.reminders = const [],
     this.url = '',
     this.timezone,
@@ -53,6 +54,9 @@ class TaskDraft {
 
   /// Unsaved user gestures, discarded on cancel. Only surviving checks commit.
   final Map<String, DateTime> checkedAt;
+
+  /// Whether the schedule adds an implicit alarm in addition to explicit ones.
+  final bool scheduleReminderEnabled;
   final List<TaskReminder> reminders;
   final String url;
   final String? timezone;

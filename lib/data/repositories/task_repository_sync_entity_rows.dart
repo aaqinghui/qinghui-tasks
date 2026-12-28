@@ -288,6 +288,10 @@ extension _TaskSyncEntityRows on TaskRepository {
       dirty: false,
       labels: labels,
       checklistItems: checklist,
+      scheduleReminderEnabled:
+          entity['scheduleReminderEnabled'] as bool? ??
+          existing?.scheduleReminderEnabled ??
+          true,
       reminders: reminders,
       url: entity.containsKey('url')
           ? entity['url'] as String? ?? ''
@@ -346,15 +350,7 @@ extension _TaskSyncEntityRows on TaskRepository {
       _bumpOccurrenceRevision(task.id, date);
     }
     _replaceRelations(task);
-    _db.execute('DELETE FROM task_occurrence_completions WHERE task_id = ?', [
-      task.id,
-    ]);
-    for (final date in task.completedOccurrences) {
-      _db.execute(
-        'INSERT INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
-        [task.id, date, _clock().toUtc().millisecondsSinceEpoch],
-      );
-    }
+    _reconcileCompletedDays(task);
     return task;
   }
 

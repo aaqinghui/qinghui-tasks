@@ -82,7 +82,19 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
     return result;
   }
 
-  void _save() {
+  void _save() async {
+    final verify = widget.authorizeCopy;
+    if (verify != null) {
+      if (_verifyingCopy) return;
+      _verifyingCopy = true;
+      final allowed = await verify();
+      _verifyingCopy = false;
+      if (!mounted) return;
+      if (!allowed || widget.reviewActive?.call() == false) {
+        Navigator.of(context).pop();
+        return;
+      }
+    }
     final task = _task;
     if (widget.reviewActive?.call() == false) {
       _updateState(() => _error = '任务或工作区已变化，请重新打开');
@@ -115,6 +127,8 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 ? null
                 : dateOnly(DateTime.now()));
         final newDraft = TaskDraft(
+          timezone: widget.initialDraft?.timezone,
+          scheduleReminderEnabled: _scheduleAlarm,
           title: _titleController.text,
           note: _noteController.text,
           projectId: _projectId,
@@ -142,7 +156,10 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
               : null,
         );
         if (desktop == null) {
-          ref.read(taskControllerProvider.notifier).createTask(newDraft);
+          final created = ref
+              .read(taskControllerProvider.notifier)
+              .createTask(newDraft);
+          widget.onCopied?.call(created);
         } else {
           desktop.submit(ref, newDraft);
         }
@@ -171,6 +188,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 kanbanColumnId: _kanbanColumnId,
                 labels: persistedLabels,
                 checklistItems: _checklist,
+                scheduleReminderEnabled: _scheduleAlarm,
                 reminders: _reminders,
                 repeatKind: _repeatKind,
                 repeatInterval: _repeatInterval,
@@ -211,6 +229,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
         kanbanColumnId: _kanbanColumnId == 'abandoned' ? '' : _kanbanColumnId,
         labels: persistedLabels,
         checklistItems: _checklist,
+        scheduleReminderEnabled: _scheduleAlarm,
         reminders: _reminders,
         repeatKind: _repeatKind,
         repeatInterval: _repeatInterval,

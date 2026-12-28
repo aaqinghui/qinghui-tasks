@@ -2,6 +2,8 @@
 // to a temporary path with Go first, then pass it as QH_DAV_TEST_SERVER.
 // Trust only this process's test certificate, with no verification bypass.
 import 'dart:convert';
+import 'calendar_exchange_smoke.dart';
+import 'package:qinghui_tasks/data/transfer/calendar_ports.dart';
 import 'dart:io';
 import 'desktop_roundtrip.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,6 +162,16 @@ void main() {
       );
       expect(a.conflicts, isEmpty);
       expect(b.conflicts, isEmpty);
+      await a.withCalendarWire(
+        (left) => b.withCalendarWire(
+          (right) => checkCalendarExchange(
+            open[0]!,
+            open[1]!,
+            FileCalendarPort(left, (_) {}),
+            FileCalendarPort(right, (_) {}),
+          ),
+        ),
+      );
     },
   );
 }

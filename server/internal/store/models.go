@@ -82,13 +82,14 @@ func normalizeClock(value string) string {
 // monotonic sync cursor: every synced write increments it and records a
 // SyncChange with the same revision.
 type Workspace struct {
-	PurgeBoundary *int64
-	ID            string    `gorm:"primaryKey;size:64"`
-	OwnerUserID   *string   `gorm:"size:64;index"`
-	Name          string    `gorm:"size:120;not null"`
-	Revision      int64     `gorm:"not null;default:0"`
-	CreatedAt     time.Time `gorm:"not null"`
-	UpdatedAt     time.Time `gorm:"not null"`
+	RequiresAlarmFlag bool `gorm:"not null;default:false"`
+	PurgeBoundary     *int64
+	ID                string    `gorm:"primaryKey;size:64"`
+	OwnerUserID       *string   `gorm:"size:64;index"`
+	Name              string    `gorm:"size:120;not null"`
+	Revision          int64     `gorm:"not null;default:0"`
+	CreatedAt         time.Time `gorm:"not null"`
+	UpdatedAt         time.Time `gorm:"not null"`
 }
 
 type User struct {
@@ -221,6 +222,7 @@ type Tag struct {
 // DeletedAt marks a restorable tombstone and PurgedAt hides that tombstone from
 // the recently-deleted list without physically deleting the row.
 type Task struct {
+	ScheduleMuted  bool           `gorm:"not null;default:false"`
 	PurgeFinal     bool           `gorm:"not null;default:false"`
 	PurgeRevision  int64          `gorm:"not null;default:0"`
 	ID             string         `gorm:"primaryKey;size:64"`
@@ -267,6 +269,7 @@ type ChecklistItem struct {
 }
 
 type Reminder struct {
+	Anchor         string      `gorm:"size:64;not null;default:scheduled"`
 	ID             string      `gorm:"primaryKey;size:64"`
 	TaskID         string      `gorm:"size:64;not null;index"`
 	OccurrenceDate *DateString `gorm:"type:date"`
@@ -456,4 +459,22 @@ type ExternalEvent struct {
 	SourceName   string         `gorm:"size:200;not null;default:''"`
 	CreatedAt    time.Time      `gorm:"not null"`
 	UpdatedAt    time.Time      `gorm:"not null"`
+}
+
+// FileCalendar stores a normalized, explicitly shared static calendar.
+type FileCalendar struct {
+	WorkspaceID string `gorm:"primaryKey;size:64"`
+	ID          string `gorm:"primaryKey;size:36"`
+	Version     int64
+	Metadata    string `gorm:"type:text"`
+	Content     string `gorm:"type:longtext"`
+	Deleted     bool
+}
+
+// FileCalendarReceipt stores hashes only, never deleted calendar bodies.
+type FileCalendarReceipt struct {
+	WorkspaceID string `gorm:"primaryKey;size:64"`
+	MutationID  string `gorm:"primaryKey;size:100"`
+	Fingerprint string `gorm:"size:64"`
+	Version     int64
 }

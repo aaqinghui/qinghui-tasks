@@ -9,6 +9,7 @@ import '../repositories/habit_repository.dart';
 
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
+import '../../domain/transfer/ics_codec.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/tag_references.dart';
 import '../../domain/services/system_timezone.dart';
@@ -26,10 +27,12 @@ class BackupService {
   static const version = 1;
   static const maxBytes = 25 * 1024 * 1024;
   static const maxTasks = 100000;
+  static const maxFileCalendars = 256;
   static const _reservedBackupKeys = {
     'projectFolders',
     'taskFilters',
     'history',
+    'fileCalendars',
     'habitData',
     'habitNotes',
     'habitPreferences',
@@ -37,9 +40,33 @@ class BackupService {
     'version',
   };
 
+  // Legacy v2 readers expect one of three independent extensions. v3
+  // already means history plus habits. Keep those exports compatible,
+  // and require a v4 reader for transfer data alongside another extension.
+  static int _layout({
+    required bool history,
+    required bool habits,
+    required bool transfer,
+  }) {
+    if (transfer && (history || habits)) return 4;
+    if (history && habits) return 3;
+    return history || habits || transfer ? 2 : version;
+  }
+
+  static bool _requiresTransfer(Task t) {
+    final instances = t.repeatConfig['instances'];
+    return !t.scheduleReminderEnabled ||
+        t.reminders.any((r) => r.anchor != 'scheduled') ||
+        (instances is Map &&
+            instances.values.any(
+              (v) => v is Map && v.containsKey('scheduleReminderEnabled'),
+            ));
+  }
+
   final TaskRepository _repository;
 
   String exportJson({
+    Set<String> fileIds = const {},
     bool includeHistory = false,
     bool includeHistoryText = false,
     bool includeHabitNotes = false,
@@ -50,6 +77,13 @@ class BackupService {
       notes: includeHabitNotes,
       preferences: includeHabitPreferences,
     );
+    if (fileIds.length > maxFileCalendars) {
+      throw const BackupException('一次最多备份 256 个文件日历，请分批勾选');
+    }
+    final files = _repository.selectedCalendars(fileIds);
+    if (files.length != fileIds.length) {
+      throw const BackupException('所选日历已发生变化，请重新选择');
+    }
     final tasks = _repository.listAllForBackup();
     if (tasks.any((t) => t.hasUnsupportedRule)) {
       throw const BackupException('有无法识别的重复规则，请先修复或升级后再导出');
@@ -64,17 +98,18 @@ class BackupService {
     final legacyFilters = extras['taskFilters'];
     final root = <String, Object?>{
       'format': format,
-      'version': includeHistory && habits.isNotEmpty
-          ? 3
-          : includeHistory || habits.isNotEmpty
-          ? 2
-          : version,
+      'version': _layout(
+        history: includeHistory,
+        habits: habits.isNotEmpty,
+        transfer: files.isNotEmpty || tasks.any(_requiresTransfer),
+      ),
       ...habits,
       if (includeHistory)
         'history': _repository
             .historyBundle(includeText: includeHistoryText)
             .pack(),
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      if (files.isNotEmpty) 'fileCalendars': files,
       'tasks': tasks.map(_taskToBackup).toList(growable: false),
       'categories': _repository
           .listCategories(includeDeleted: true)
@@ -292,6 +327,10 @@ class BackupService {
           updatedAtMs: entry.updatedAt,
         );
       }
+      var importedCalendars = 0;
+      for (final file in decoded.calendars) {
+        if (_repository.appendCalendar(file)) importedCalendars++;
+      }
       final fresh = decoded.history == null
           ? <String>{}
           : {
@@ -315,6 +354,7 @@ class BackupService {
       return BackupImportResult(
         imported: imported.imported,
         skipped: imported.skipped,
+        importedCalendars: importedCalendars,
         importedHabits: added,
         skippedHabits: skipped,
         habitSettings: prefs,
@@ -338,20 +378,15 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        !const {version, 2, 3}.contains(decoded['version'])) {
+        !const {version, 2, 3, 4}.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
     }
-    // Two independently shipped v2 layouts use different required sections.
-    // Combined exports use v3, so neither older reader silently drops a section.
     final hasHistory = decoded.containsKey('history');
     final hasHabits = decoded.containsKey('habitData');
     final layout = decoded['version'];
-    if ((layout == 1 && (hasHistory || hasHabits)) ||
-        (layout == 2 && !hasHistory && !hasHabits) ||
-        (layout == 3 && !(hasHistory && hasHabits)) ||
-        (!hasHabits &&
-            (decoded.containsKey('habitNotes') ||
-                decoded.containsKey('habitPreferences')))) {
+    if (!hasHabits &&
+        (decoded.containsKey('habitNotes') ||
+            decoded.containsKey('habitPreferences'))) {
       throw const BackupException('备份版本与数据分卷不一致，未导入');
     }
     HistoryBundle? history;
@@ -384,11 +419,61 @@ class BackupService {
         ),
       );
     }
+    final calendars = <Map<String, dynamic>>[];
+    final rawCalendars = decoded['fileCalendars'];
+    final hasFiles = decoded.containsKey('fileCalendars');
+    if (layout !=
+        _layout(
+          history: hasHistory,
+          habits: hasHabits,
+          transfer: hasFiles || tasks.any(_requiresTransfer),
+        )) {
+      throw const BackupException('备份版本与数据分卷不一致，未导入');
+    }
+    if (hasFiles) {
+      if (rawCalendars is! List || rawCalendars.length > maxFileCalendars) {
+        throw const BackupException('日历备份版本或数量不受支持');
+      }
+      final ids = <String>{};
+      for (final entry in rawCalendars) {
+        if (entry is! Map<String, dynamic> ||
+            entry['id'] is! String ||
+            !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(entry['id']) ||
+            !ids.add(entry['id']) ||
+            entry['name'] is! String ||
+            entry['content'] is! String ||
+            entry['color'] is! String ||
+            !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(entry['color']) ||
+            !const {
+              'calendar',
+              'tasks',
+              'hidden',
+            }.contains(entry['visibility'])) {
+          throw const BackupException('文件日历信息损坏');
+        }
+        try {
+          final parsed = IcsCodec.parse(entry['content']);
+          if (parsed.issues.isNotEmpty) {
+            throw const BackupException('文件日历中的日程不完整');
+          }
+          calendars.add({
+            'id': entry['id'],
+            'name': entry['name'],
+            'visibility': entry['visibility'],
+            'color': entry['color'],
+            'content': parsed.content,
+          });
+        } on FormatException {
+          throw const BackupException('文件日历内容损坏');
+        }
+      }
+    }
     return BackupDecodeResult(
       history: history,
       habits: hasHabits
           ? HabitBackup.decode(decoded, _repository.habits)
           : const HabitBackup([], 0),
+      calendars: calendars,
       tasks: tasks,
       metadata: BackupMetadata(
         categories: _categoriesFromBackup(decoded['categories']),
@@ -547,6 +632,9 @@ class BackupService {
       'timezone': task.timezone,
       'allDay': task.allDay,
       'url': task.url,
+      if (!task.scheduleReminderEnabled) 'scheduleReminderEnabled': false,
+      if (task.reminders.any((r) => r.anchor != 'scheduled'))
+        'reminderAnchors': task.reminders.map((r) => r.anchor).toList(),
       'reminderTimesJson': task.reminders.isEmpty
           ? ''
           : jsonEncode(
@@ -634,12 +722,27 @@ class BackupService {
       }
     }
     final reminders = <TaskReminder>[];
+    if (json.containsKey('scheduleReminderEnabled') &&
+        json['scheduleReminderEnabled'] is! bool) {
+      throw const BackupException('排程提醒开关格式错误');
+    }
     final rawReminders = _decodeJsonArray(json['reminderTimesJson']);
+    final anchors = json['reminderAnchors'];
+    if (anchors != null &&
+        (anchors is! List ||
+            anchors.length != rawReminders.length ||
+            anchors.any((a) => a is! String || a.isEmpty || a.length > 64))) {
+      throw const BackupException('提醒关联格式错误');
+    }
     for (var index = 0; index < rawReminders.length; index++) {
       final minutes = _parseWallTime(rawReminders[index]);
       if (minutes == null) continue;
       reminders.add(
-        TaskReminder(id: '$id:backup:$index', minuteOfDay: minutes),
+        TaskReminder(
+          id: '$id:backup:$index',
+          minuteOfDay: minutes,
+          anchor: anchors is List ? anchors[index] as String : 'scheduled',
+        ),
       );
     }
     final completed = json['completed'] == true;
@@ -718,6 +821,7 @@ class BackupService {
       purgedAt: deleted ? _parseTimeOrMillis(json['purgedAt']) : null,
       labels: labels,
       checklistItems: checklist,
+      scheduleReminderEnabled: json['scheduleReminderEnabled'] != false,
       reminders: reminders,
       url: json['url'] as String? ?? '',
     );

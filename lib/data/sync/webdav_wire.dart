@@ -311,6 +311,82 @@ class WebDavWire implements DirectoryStore {
     return parseDavListing(r.body, uri, children: children);
   }
 
+  List<String> get _calendarRoot => [
+    ...config.root,
+    'sync',
+    'file-calendars',
+    'v1',
+  ];
+  final _calendarTags = <String, String?>{};
+  Future<List<String>> calendarKeys(String? id, void Function() guard) async {
+    guard();
+    if (id != null && !s3Uuid.hasMatch(id)) throw invalidListing;
+    final path = [
+      ..._calendarRoot,
+      if (id != null) ...[id, 'manifests'],
+    ];
+    final entries = await _find(path, children: true);
+    if (entries == null) return [];
+    final result = <String>[];
+    for (final row in entries.entries) {
+      if (row.value.folder != (id == null)) throw invalidListing;
+      final name = row.key;
+      final key = id == null
+          ? name
+          : name.endsWith('.json')
+          ? name.substring(0, name.length - 5)
+          : '';
+      if (!s3Uuid.hasMatch(key)) throw invalidListing;
+      result.add(key);
+    }
+    return result;
+  }
+
+  List<String> _calendarPath(String id, String path) {
+    if (!s3Uuid.hasMatch(id) ||
+        !RegExp(
+          r'^(manifests/[0-9a-f-]{36}|content/[a-f0-9]{64})\.json$',
+        ).hasMatch(path)) {
+      throw invalidListing;
+    }
+    return [..._calendarRoot, id, ...path.split('/')];
+  }
+
+  Future<String?> readCalendar(String id, String path) async {
+    final uri = config.uri(_calendarPath(id, path));
+    final r = await _request('GET', uri);
+    if (r.status == 404) return null;
+    if (r.status != 200 || r.etag == null) throw invalidListing;
+    _calendarTags['$id/$path'] = r.etag;
+    return r.body;
+  }
+
+  Future<void> writeCalendar(
+    String id,
+    String path,
+    String data,
+    void Function() guard,
+  ) async {
+    final parts = _calendarPath(id, path);
+    for (var i = config.root.length + 1; i < parts.length; i++) {
+      guard();
+      final folder = parts.sublist(0, i);
+      if (await _find(folder) != null) continue;
+      guard();
+      final create = await _request('MKCOL', config.uri(folder, folder: true));
+      if (create.status != 201 && create.status != 405) throw invalidListing;
+    }
+    guard();
+    final etag = _calendarTags['$id/$path'];
+    final r = await _request(
+      'PUT',
+      config.uri(parts),
+      body: data,
+      headers: etag == null ? {'If-None-Match': '*'} : {'If-Match': etag},
+    );
+    if (!const {200, 201, 204}.contains(r.status)) throw invalidListing;
+  }
+
   Future<Map<String, DavEntry>> _scan() async {
     final all = await _find(_path, children: true);
     _missingFrom = null;

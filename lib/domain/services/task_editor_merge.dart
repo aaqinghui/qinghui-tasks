@@ -186,6 +186,12 @@ Task mergeTaskEditorChanges({
     completedAt: completedAt,
     labels: List<String>.of(labels),
     checklistItems: checklistItems,
+    scheduleReminderEnabled: choose(
+      opened.scheduleReminderEnabled,
+      draft.scheduleReminderEnabled,
+      latest.scheduleReminderEnabled,
+      '排程提醒',
+    ),
     reminders: reminders,
   );
 }
@@ -223,6 +229,7 @@ String _contentSignature(Task task) {
     'completedAt': task.completedAt?.toUtc().millisecondsSinceEpoch,
     'labels': task.labels,
     'checklistItems': _checklistSignature(task.checklistItems),
+    'scheduleReminderEnabled': task.scheduleReminderEnabled,
     'reminders': _reminderSignature(task.reminders),
   });
 }

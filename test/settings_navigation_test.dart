@@ -18,6 +18,9 @@ import 'package:qinghui_tasks/data/repositories/external_calendar_repository.dar
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/external_event.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qinghui_tasks/data/transfer/transfer_store.dart';
+import 'package:qinghui_tasks/domain/transfer/ics_codec.dart';
+import 'package:qinghui_tasks/domain/services/local_date.dart';
 
 Future<SharedPreferences> _pumpApp(
   WidgetTester tester,
@@ -434,6 +437,169 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'P2-05 an empty system calendar offers a date instead of a silent return',
+    (t) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final store = TransferStore(db);
+      store.setDevices({
+        'a': (name: '私人', color: '#1177EE', visibility: 'calendar'),
+      });
+      const channel = MethodChannel('qinghui/device_calendars');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (c) async => c.method == 'events' ? [] : true,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpApp(t, db);
+      await t.tap(_bottomTab('我的'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('关联与导入导出'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('日历').last);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('查看日历'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('没有日程'), findsWidgets);
+      expect(find.text('选择日期'), findsOneWidget);
+      await t.tap(find.text('取消'));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+    },
+  );
+
+  for (final copy in [false, true]) {
+    testWidgets(
+      'R02 revoking device calendar hides private ${copy ? "draft" : "detail"} and blocks writes',
+      (tester) async {
+        final db = QhDatabase.inMemory();
+        addTearDown(db.close);
+        final store = TransferStore(db);
+        store.setDevices({
+          'a': (name: '私人', color: '#1177EE', visibility: 'tasks'),
+        });
+        var allowed = true;
+        const channel = MethodChannel('qinghui/device_calendars');
+        final api =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        api.setMockMethodCallHandler(channel, (call) async {
+          final now = DateTime.now();
+          final day = DateTime(now.year, now.month, now.day, 9);
+          if (call.method == 'list') {
+            return [
+              {'id': 'a', 'name': '私人'},
+            ];
+          }
+          if (call.method == 'events') {
+            return [
+              {
+                'calendar': 'a',
+                'id': 'evt',
+                'title': '权限标记',
+                'start': day.millisecondsSinceEpoch,
+                'end': day.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+                'allDay': false,
+              },
+            ];
+          }
+          return allowed;
+        });
+        addTearDown(() => api.setMockMethodCallHandler(channel, null));
+        await _pumpApp(tester, db);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('权限标记'));
+        await tester.pumpAndSettle();
+        if (copy) {
+          await tester.tap(find.text('复制为任务'));
+          await tester.pumpAndSettle();
+          if (find.text('确认复制').evaluate().isNotEmpty) {
+            await tester.tap(find.text('确认复制'));
+            await tester.pumpAndSettle();
+          }
+          expect(find.byType(TextField), findsWidgets);
+        }
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        allowed = false;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('权限标记'), findsNothing);
+        expect(find.text('外部日历 · 只读'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(store.tasks.listActive(), isEmpty);
+      },
+    );
+  }
+
+  testWidgets('移动端能查看日历来源、保存模板并选择 CSV 文件', (t) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    const channel = MethodChannel('qinghui/documents');
+    final service =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    service.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'exportText') return 'synthetic.csv';
+      return null;
+    });
+    addTearDown(() => service.setMockMethodCallHandler(channel, null));
+    await _pumpApp(t, db);
+    await t.tap(_bottomTab('我的'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('关联与导入导出'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('下载 CSV 示例'));
+    await t.pumpAndSettle();
+    expect(calls.single.arguments['mimeType'], 'text/csv');
+    expect(calls.single.arguments['content'], contains('title'));
+    await t.tap(find.text('CSV 文件'));
+    await t.pumpAndSettle();
+    expect(calls.last.method, 'pickText');
+    expect(TaskRepository(db).listActive(), isEmpty);
+    await t.tap(find.text('日历').last);
+    await t.pumpAndSettle();
+    expect(find.text('本地日历'), findsOneWidget);
+    expect(find.text('URL 订阅'), findsOneWidget);
+    expect(find.text('CalDAV'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('仅有已选文件日历时仍显示今天，复制操作可取消', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final day = isoDate(DateTime.now()).replaceAll('-', '');
+    final store = TransferStore(database);
+    final file = IcsCodec.parse(
+      'BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:local\nSUMMARY:入学报到\nDTSTART;VALUE=DATE:$day\nEND:VEVENT\nEND:VCALENDAR',
+    );
+    store.addFile(file, '课表', 'a1234567890123');
+    store.changeFile(store.files.single, visibility: 'tasks');
+    await _pumpApp(tester, database);
+    expect(find.text('入学报到'), findsOneWidget);
+    expect(find.text('今天没有安排'), findsNothing);
+    await tester.tap(find.text('入学报到'));
+    await tester.pumpAndSettle();
+    expect(find.text('复制为任务'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(store.tasks.listActive(), isEmpty);
+  });
+
   testWidgets('冷启动后从我的查看绑定工作区的只读订阅与子日历', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
@@ -467,7 +633,11 @@ void main() {
     );
     await tester.tap(_bottomTab('我的'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('外部日历订阅'));
+    await tester.tap(find.text('关联与导入导出'));
+    await tester.pumpAndSettle();
+    expect(find.text('CSV 文件'), findsOneWidget);
+    expect(find.text('导出日历'), findsOneWidget);
+    await tester.tap(find.text('日历').last);
     await tester.pumpAndSettle();
     expect(find.text('团队订阅'), findsOneWidget);
     expect(find.text('工作'), findsOneWidget);
@@ -476,6 +646,9 @@ void main() {
     expect(find.byTooltip('删除日历'), findsNothing);
     expect(find.byType(TextField), findsNothing);
     // The router is shared by the test process; leave it at the root route.
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('关联与导入导出'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(_bottomTab('我的'), findsOneWidget);

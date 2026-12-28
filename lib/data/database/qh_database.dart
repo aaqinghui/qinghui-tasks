@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
 import 'task_history_schema.dart';
 import 'habit_schema.dart';
+import 'transfer_tables.dart';
 
 class NewerTaskDatabase extends StateError {
   NewerTaskDatabase(this.version)
@@ -57,7 +58,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 21;
+  static const schemaVersion = 22;
 
   /// Opaque identity shared by nested commands until commit or rollback.
   Object? get transactionScope => _transactionScope;
@@ -147,15 +148,49 @@ class QhDatabase {
           conflict_json TEXT NOT NULL, resolution_json TEXT NOT NULL
         )''');
       }
-      // Two development lines used v16 for different tables. Reconcile
-      // both schemas in one transaction without replacing a live authority.
-      if (current < 20) {
+      // The v17–v21 development builds introduced transfer, history and
+      // habits independently. Inspect the physical schema and keep the
+      // current authority. Reinstall ledger triggers after rebuilding rows.
+      if (current < 22) {
+        _ensureColumn(
+          'task_extras',
+          'schedule_reminder_enabled',
+          'INTEGER NOT NULL DEFAULT 1',
+        );
+        // Received occurrences carry an original date but no completion instant.
+        // Keep historical values for audit without treating them as verified.
+        final columns = raw.select(
+          'PRAGMA table_info(task_occurrence_completions)',
+        );
+        if (columns.any(
+          (c) => c['name'] == 'completed_at' && c['notnull'] == 1,
+        )) {
+          raw.execute(
+            'ALTER TABLE task_occurrence_completions RENAME TO old_occurrence_completions',
+          );
+          raw.execute('''CREATE TABLE task_occurrence_completions(
+             task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+             occurrence_date TEXT NOT NULL, completed_at INTEGER,
+             historical_time INTEGER, PRIMARY KEY(task_id,occurrence_date))''');
+          raw.execute(
+            '''INSERT INTO task_occurrence_completions(task_id,occurrence_date,historical_time)
+            SELECT task_id,occurrence_date,completed_at FROM old_occurrence_completions''',
+          );
+          raw.execute('DROP TABLE old_occurrence_completions');
+        }
         migrateSyncLedger(raw, upgrade: current > 0);
         createTaskHistorySchema(raw);
+        migrateHabits(raw);
+        migrateTransferTables(raw);
+        migrateTransferReview(raw);
+        _ensureColumn(
+          'external_calendar_subscriptions',
+          'source_sync_at',
+          'TEXT',
+        );
+        _ensureColumn('external_events_cache', 'start_utc', 'TEXT');
+        _ensureColumn('external_events_cache', 'end_utc', 'TEXT');
       }
-      // Habit v17 and history v17 were separate app lineages.
-      // Both installers are idempotent and preserve an existing v17 store.
-      if (current < 21) migrateHabits(raw);
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();

@@ -108,7 +108,7 @@ void main() {
         "UPDATE tasks SET created_at=0,repeat_kind='daily',due_date='2026-01-01'",
       );
       db.raw.execute(
-        "INSERT INTO task_occurrence_completions VALUES(?, '2026-01-02', 1000)",
+        "INSERT INTO task_occurrence_completions(task_id, occurrence_date, historical_time) VALUES(?, '2026-01-02', 1000)",
         [task.id],
       );
       await show(tester, db, TaskActivityPage(taskId: task.id));

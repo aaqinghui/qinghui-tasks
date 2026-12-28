@@ -17,6 +17,7 @@ import java.time.LocalDate
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
+    private var deviceCalendars: DeviceCalendars? = null
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
     private var pendingImport: MethodChannel.Result? = null
     private var surfaceChannel: MethodChannel? = null
@@ -54,6 +55,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        deviceCalendars = DeviceCalendars(this, flutterEngine.dartExecutor.binaryMessenger)
         credentialChannel = AgentCredentialChannel(
             this,
             flutterEngine.dartExecutor.binaryMessenger,
@@ -238,8 +240,8 @@ class MainActivity : FlutterActivity() {
                         pendingImport = result
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/json"
-                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "*/*"))
+                            type = "*/*"
+                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "text/calendar", "text/csv", "application/octet-stream"))
                         }
                         runCatching { startActivityForResult(intent, IMPORT_REQUEST) }
                             .onFailure {
@@ -427,7 +429,7 @@ class MainActivity : FlutterActivity() {
                             output.write(buffer, 0, count)
                         }
                     } ?: error("无法打开所选文件")
-                    output.toByteArray().toString(Charsets.UTF_8)
+                    Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(output.toByteArray())).toString()
                 }.onSuccess(result::success)
                     .onFailure { result.error("read_failed", it.message, null) }
             }
@@ -440,6 +442,7 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7302) deviceCalendars?.permissionResult()
         if (requestCode == 7301) {
             surfaceChannel?.invokeMethod("surfaceSyncRequested", null)
         }

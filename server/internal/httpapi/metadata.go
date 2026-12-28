@@ -37,6 +37,12 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		}
 		payload["capabilities"] = capabilities
 	}
+	if supportsCapability(r, scheduleCapability) {
+		payload["capabilities"] = append(payload["capabilities"].([]string), scheduleCapability)
+	}
+	if supportsCapability(r, undoCapability) {
+		payload["capabilities"] = append(payload["capabilities"].([]string), undoCapability)
+	}
 	writeJSON(w, http.StatusOK, payload)
 }
 

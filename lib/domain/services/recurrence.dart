@@ -25,6 +25,7 @@ abstract final class RecurrenceProjector {
     int maxPerTask = 100000,
     DateTime? matrixNextAfter,
     bool occurrencesStartInRange = false,
+    bool originalWindow = false,
   }) {
     final rangeStart = dateOnly(start);
     final rangeEnd = dateOnly(end);
@@ -61,6 +62,7 @@ abstract final class RecurrenceProjector {
           maxInstances: maxPerTask,
           matrixNextAfter: matrixCutoff,
           occurrencesStartInRange: occurrencesStartInRange,
+          originalWindow: originalWindow,
         ),
       );
     }
@@ -75,6 +77,7 @@ abstract final class RecurrenceProjector {
     required int maxInstances,
     DateTime? matrixNextAfter,
     required bool occurrencesStartInRange,
+    required bool originalWindow,
   }) {
     final until = _repeatLastDate(task);
     final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
@@ -136,7 +139,9 @@ abstract final class RecurrenceProjector {
                         !effective.isAfter(rangeEnd)
                   : !spanEnd.isBefore(rangeStart) &&
                         !effective.isAfter(rangeEnd);
-              if (overlaps) {
+              // Whole-series export selects original slots before applying
+              // reschedules; ordinary views still select the effective date.
+              if (originalWindow ? !cursor.isBefore(rangeStart) : overlaps) {
                 results.add(projected);
                 if (matrixNextAfter != null &&
                     cursor.isAfter(matrixNextAfter) &&
@@ -160,7 +165,9 @@ abstract final class RecurrenceProjector {
     for (final entry in instances.entries) {
       if (results.length >= maxInstances) break;
       final originalKey = entry.key;
-      if (scannedOriginalDates.contains(originalKey)) continue;
+      if (originalWindow || scannedOriginalDates.contains(originalKey)) {
+        continue;
+      }
       final original = parseIsoDate(originalKey);
       if (original == null) continue;
       if (original.isBefore(anchor) ||
@@ -384,6 +391,9 @@ abstract final class RecurrenceProjector {
       deadlineDate: deadlineDate,
       labels: labels,
       checklistItems: checklist,
+      scheduleReminderEnabled:
+          override['scheduleReminderEnabled'] as bool? ??
+          task.scheduleReminderEnabled,
       reminders: reminders,
       kanbanColumnId: kanban == 'abandoned' || kanban == 'completed'
           ? ''

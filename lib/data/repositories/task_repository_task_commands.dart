@@ -31,6 +31,7 @@ extension _TaskTaskCommands on TaskRepository {
           : dateOnly(draft.deadlineDate!),
       labels: _cleanLabels(draft.labels),
       checklistItems: _cleanChecklist(draft.checklistItems),
+      scheduleReminderEnabled: draft.scheduleReminderEnabled,
       reminders: draft.reminders,
       url: draft.url.trim(),
       repeatKind: draft.repeatKind,
@@ -163,6 +164,12 @@ extension _TaskTaskCommands on TaskRepository {
       for (final date in _changedOccurrenceDates(existing, updated)) {
         _bumpOccurrenceRevision(updated.id, date);
       }
+      // A user edit, even one later reverted, removes this row from the
+      // destructive part of a batch undo. Pure sync receipts bypass this path.
+      _db.execute(
+        "UPDATE transfer_members SET signature='' WHERE entity=? AND signature<>''",
+        [updated.id],
+      );
       _replaceRelations(updated);
       final mutation = _enqueue(
         updated,

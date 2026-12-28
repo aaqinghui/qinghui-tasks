@@ -659,6 +659,21 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
         children: [
           for (final slot in QhAppearanceScope.orderOf(context, 'editor'))
             ?buttons[slot],
+          if (_dueTimeMinutes != null || _endTimeMinutes != null)
+            Semantics(
+              toggled: _scheduleAlarm,
+              child: _DetailToolButton(
+                icon: _scheduleAlarm
+                    ? Symbols.notifications_rounded
+                    : Symbols.notifications_off_rounded,
+                semanticLabel: '按排程提醒',
+                active: _scheduleAlarm,
+                onTap: () => _updateState(() {
+                  _scheduleAlarm = !_scheduleAlarm;
+                  _dirty = true;
+                }),
+              ),
+            ),
         ],
       ),
     );

@@ -224,7 +224,7 @@ func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistI
 	return nil
 }
 
-func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times []string, timezone string, now time.Time) error {
+func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times, anchors []string, timezone string, now time.Time) error {
 	seen := map[string]bool{}
 	for _, raw := range times {
 		clock, err := parseClock(&raw)
@@ -240,13 +240,23 @@ func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times []string, ti
 	}
 	seen = map[string]bool{}
 	rows := make([]store.Reminder, 0, len(times))
-	for _, raw := range times {
+	if len(anchors) > 0 && len(anchors) != len(times) {
+		return fmt.Errorf("reminder anchor count mismatch")
+	}
+	for i, raw := range times {
+		anchor := "scheduled"
+		if len(anchors) > 0 {
+			anchor = anchors[i]
+			if len(anchor) == 0 || len(anchor) > 64 {
+				return fmt.Errorf("invalid reminder anchor")
+			}
+		}
 		clock, _ := parseClock(&raw)
-		if clock == nil || seen[string(*clock)] {
+		if clock == nil || seen[string(*clock)+"/"+anchor] {
 			continue
 		}
-		seen[string(*clock)] = true
-		rows = append(rows, store.Reminder{
+		seen[string(*clock)+"/"+anchor] = true
+		rows = append(rows, store.Reminder{Anchor: anchor,
 			ID: newID("reminder"), TaskID: taskID, TriggerTime: *clock,
 			Timezone: timezone, SortOrder: len(rows), CreatedAt: now, UpdatedAt: now,
 		})
@@ -254,6 +264,36 @@ func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times []string, ti
 	if len(rows) > 0 {
 		return tx.Create(&rows).Error
 	}
+	return nil
+}
+
+// Both CRUD and sync use this transaction. A workspace must never expose a
+// muted task to a planner that schedules every wall-clock time by default.
+func ensureAlarmSupport(tx *gorm.DB, workspace *store.Workspace, task store.Task) error {
+	var rule struct {
+		Instances map[string]map[string]json.RawMessage
+	}
+	if len(task.RepeatJSON) > 0 {
+		if err := json.Unmarshal(task.RepeatJSON, &rule); err != nil {
+			return errInvalidMutation
+		}
+	}
+	protected := task.ScheduleMuted
+	for _, row := range rule.Instances {
+		if raw, ok := row["scheduleReminderEnabled"]; ok {
+			if string(raw) != "true" && string(raw) != "false" {
+				return errInvalidMutation
+			}
+			protected = true
+		}
+	}
+	if !protected || workspace.RequiresAlarmFlag {
+		return nil
+	}
+	if err := tx.Model(&store.Workspace{}).Where("id = ?", workspace.ID).Update("requires_alarm_flag", true).Error; err != nil {
+		return err
+	}
+	workspace.RequiresAlarmFlag = true
 	return nil
 }
 
@@ -361,7 +401,7 @@ func (s *Server) createTaskTx(
 			completedAt = &now
 		}
 	}
-	task := store.Task{
+	task := store.Task{ScheduleMuted: payload.ScheduleReminderEnabled != nil && !*payload.ScheduleReminderEnabled,
 		ID: id, WorkspaceID: workspace.ID, ParentID: parentID, ProjectID: projectID,
 		CategoryID:     nullablePointer(payload.CategoryID),
 		KanbanColumnID: nullablePointer(payload.KanbanColumnID),
@@ -372,13 +412,16 @@ func (s *Server) createTaskTx(
 		RepeatJSON: repeat, CompletedAt: completedAt,
 		CreatedAt: createdAt, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
 	}
+	if err := ensureAlarmSupport(tx, workspace, task); err != nil {
+		return store.Task{}, err
+	}
 	if err := tx.Create(&task).Error; err != nil {
 		return store.Task{}, err
 	}
 	if err := s.replaceChecklist(tx, task.ID, payload.ChecklistItems, now); err != nil {
 		return store.Task{}, err
 	}
-	if err := s.replaceReminders(tx, task.ID, payload.ReminderTimes, task.Timezone, now); err != nil {
+	if err := s.replaceReminders(tx, task.ID, payload.ReminderTimes, payload.ReminderAnchors, task.Timezone, now); err != nil {
 		return store.Task{}, err
 	}
 	tags, err := s.resolveTags(tx, workspace.ID, projectID, payload.TagIDs, payload.TagNames, payload.Tags)
@@ -438,9 +481,15 @@ func taskMap(task store.Task) map[string]any {
 			"id": item.ID, "title": item.Title, "completed": item.Completed, "sortOrder": item.SortOrder,
 		})
 	}
+	reminderAnchors := make([]string, 0, len(reminders))
 	reminderTimes := make([]string, 0, len(reminders))
 	for _, reminder := range reminders {
 		reminderTimes = append(reminderTimes, string(reminder.TriggerTime))
+		anchor := reminder.Anchor
+		if anchor == "" {
+			anchor = "scheduled"
+		}
+		reminderAnchors = append(reminderAnchors, anchor)
 	}
 	tagIDs := make([]string, 0, len(tags))
 	tagNames := make([]string, 0, len(tags))
@@ -465,7 +514,7 @@ func taskMap(task store.Task) map[string]any {
 		"updatedAt": iso(task.UpdatedAt), "deletedAt": isoPtr(task.DeletedAt),
 		"purgedAt": isoPtr(task.PurgedAt), "purgeFinal": task.PurgeFinal, "purgeRevision": task.PurgeRevision,
 		"version": task.Version, "updatedBy": task.UpdatedBy, "repeat": repeat,
-		"checklistItems": checklistItems, "reminderTimes": reminderTimes,
+		"checklistItems": checklistItems, "reminderTimes": reminderTimes, "reminderAnchors": reminderAnchors, "scheduleReminderEnabled": !task.ScheduleMuted,
 		"tagIds": tagIDs, "tagNames": tagNames,
 	}
 }
@@ -890,7 +939,13 @@ func (s *Server) updateTaskTx(
 	task.UpdatedBy = updatedBy
 	task.DeletedAt = nil
 	task.PurgedAt = nil
-	updates := map[string]any{
+	if payload.ScheduleReminderEnabled != nil {
+		task.ScheduleMuted = !*payload.ScheduleReminderEnabled
+	}
+	if err := ensureAlarmSupport(tx, workspace, task); err != nil {
+		return store.Task{}, err
+	}
+	updates := map[string]any{"schedule_muted": task.ScheduleMuted,
 		"parent_id": task.ParentID, "project_id": task.ProjectID, "category_id": task.CategoryID,
 		"kanban_column_id": task.KanbanColumnID, "title": task.Title, "note": task.Note,
 		"url": task.URL, "priority": task.Priority, "pinned": task.Pinned, "status": task.Status,
@@ -909,7 +964,7 @@ func (s *Server) updateTaskTx(
 		}
 	}
 	if payload.ReminderTimes != nil {
-		if err := s.replaceReminders(tx, task.ID, *payload.ReminderTimes, task.Timezone, now); err != nil {
+		if err := s.replaceReminders(tx, task.ID, *payload.ReminderTimes, payload.ReminderAnchors, task.Timezone, now); err != nil {
 			return store.Task{}, err
 		}
 	}

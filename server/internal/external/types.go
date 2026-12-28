@@ -55,24 +55,27 @@ type Provider interface {
 // stable across syncs: generated instances append their start instant to the
 // record ID, while exception overrides keep the stored record ID.
 type Occurrence struct {
-	ID             string `json:"id"`
-	SubscriptionID string `json:"subscriptionId"`
-	CalendarID     string `json:"calendarId"`
-	CalendarName   string `json:"calendarName"`
-	CalendarColor  string `json:"calendarColor"`
-	UID            string `json:"uid"`
-	RecurrenceID   string `json:"recurrenceId,omitempty"`
-	Title          string `json:"title"`
-	Description    string `json:"description"`
-	Location       string `json:"location"`
-	StartDate      string `json:"startDate"`
-	EndDate        string `json:"endDate"`
-	StartTime      string `json:"startTime,omitempty"`
-	EndTime        string `json:"endTime,omitempty"`
-	AllDay         bool   `json:"allDay"`
-	Timezone       string `json:"timezone"`
-	Status         string `json:"status"`
-	URL            string `json:"url,omitempty"`
-	SourceName     string `json:"sourceName"`
-	Recurring      bool   `json:"recurring"`
+	StartUTC        string `json:"startUtc,omitempty"`
+	EndUTC          string `json:"endUtc,omitempty"`
+	EndDayExclusive string `json:"endDayExclusive,omitempty"`
+	ID              string `json:"id"`
+	SubscriptionID  string `json:"subscriptionId"`
+	CalendarID      string `json:"calendarId"`
+	CalendarName    string `json:"calendarName"`
+	CalendarColor   string `json:"calendarColor"`
+	UID             string `json:"uid"`
+	RecurrenceID    string `json:"recurrenceId,omitempty"`
+	Title           string `json:"title"`
+	Description     string `json:"description"`
+	Location        string `json:"location"`
+	StartDate       string `json:"startDate"`
+	EndDate         string `json:"endDate"`
+	StartTime       string `json:"startTime,omitempty"`
+	EndTime         string `json:"endTime,omitempty"`
+	AllDay          bool   `json:"allDay"`
+	Timezone        string `json:"timezone"`
+	Status          string `json:"status"`
+	URL             string `json:"url,omitempty"`
+	SourceName      string `json:"sourceName"`
+	Recurring       bool   `json:"recurring"`
 }

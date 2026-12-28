@@ -15,6 +15,8 @@ import 'package:qinghui_tasks/domain/models/external_event.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qinghui_tasks/data/transfer/transfer_store.dart';
+import 'package:qinghui_tasks/domain/transfer/ics_codec.dart';
 
 Future<void> _pumpApp(
   WidgetTester tester,
@@ -59,6 +61,38 @@ Future<void> _openCalendarSearch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('R01 calendar search with file events settles after debounce', (
+    t,
+  ) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final day = isoDate(DateTime.now()).replaceAll('-', '');
+    TransferStore(db).addFile(
+      IcsCodec.parse(
+        'BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:one\nDTSTART;VALUE=DATE:$day\nSUMMARY:活动会面\nEND:VEVENT\nEND:VCALENDAR',
+      ),
+      '课程',
+      '10000000-0000-4000-8000-000000000001',
+    );
+    TaskRepository(
+      db,
+    ).createTask(TaskDraft(title: '活动任务', dueDate: DateTime.now()));
+    await _pumpApp(t, db);
+    await _openCalendarSearch(t);
+    await t.tap(find.text('当前范围'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const ValueKey('calendar-search-input')),
+      '活动',
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump(const Duration(milliseconds: 150));
+    expect(find.text('正在查找…'), findsNothing);
+    expect(_searchResult('活动会面'), findsOneWidget);
+    expect(_searchResult('活动任务'), findsOneWidget);
+  });
+
   testWidgets('两级日历菜单都跟随右上角，系统返回逐层关闭', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

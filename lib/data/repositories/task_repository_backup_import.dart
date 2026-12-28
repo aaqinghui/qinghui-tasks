@@ -3,6 +3,37 @@
 // Public calls still enter through TaskRepository; do not fork a second write path.
 part of 'task_repository.dart';
 
+/// Portable, opt-in calendar contents never include device choices or consent.
+extension CalendarBackupRows on TaskRepository {
+  List<Map<String, dynamic>> selectedCalendars(Set<String> ids) {
+    if (ids.isEmpty) return [];
+    final rows = _db.select(
+      'SELECT id,name,color,visibility,content FROM file_calendars WHERE dataset=? AND deleted=0',
+      [ledger.lease.dataset],
+    );
+    return [
+      for (final r in rows)
+        if (ids.contains(r['id'])) Map<String, dynamic>.from(r),
+    ];
+  }
+
+  /// Ignore an existing identity, including tombstones, on additive restore.
+  bool appendCalendar(Map<String, dynamic> row) {
+    _db.execute(
+      'INSERT OR IGNORE INTO file_calendars(dataset,id,name,color,visibility,content,version) VALUES(?,?,?,?,?,?,1)',
+      [
+        ledger.lease.dataset,
+        row['id'],
+        row['name'],
+        row['color'],
+        row['visibility'],
+        row['content'],
+      ],
+    );
+    return _db.updatedRows == 1;
+  }
+}
+
 extension _TaskBackupImport on TaskRepository {
   Map<String, Object?> _implReadBackupExtras() {
     final result = <String, Object?>{};
@@ -32,14 +63,23 @@ extension _TaskBackupImport on TaskRepository {
     var imported = 0;
     var skipped = 0;
     _database.transaction(() {
+      // Snapshot primary keys, not all text and relationships. No other
+      // writer can add a conflicting row within this transaction.
+      final existingIds = {
+        for (final row in _db.select('SELECT id FROM tasks'))
+          row['id'] as String,
+      };
+      final projects = <String>{};
       final pendingParents = <Task>[];
       final importedTasks = <Task>[];
       for (final source in tasks) {
-        if (findById(source.id) != null) {
+        if (existingIds.contains(source.id)) {
           skipped++;
           continue;
         }
-        ensureProjectMetadata(id: source.projectId, name: source.projectId);
+        if (projects.add(source.projectId)) {
+          ensureProjectMetadata(id: source.projectId, name: source.projectId);
+        }
         final task = Task(
           id: source.id,
           title: source.title.trim(),
@@ -72,6 +112,7 @@ extension _TaskBackupImport on TaskRepository {
           dirty: true,
           labels: _cleanLabels(source.labels),
           checklistItems: _cleanChecklist(source.checklistItems),
+          scheduleReminderEnabled: source.scheduleReminderEnabled,
           reminders: source.reminders,
           url: source.url,
         );
@@ -112,15 +153,9 @@ extension _TaskBackupImport on TaskRepository {
                 task.kanbanColumnId,
               ],
         );
-        _replaceRelations(task);
-        if (task.completedOccurrences.isNotEmpty) {
-          for (final date in task.completedOccurrences) {
-            _db.execute(
-              'INSERT OR REPLACE INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
-              [task.id, date, _clock().toUtc().millisecondsSinceEpoch],
-            );
-          }
-        }
+        existingIds.add(task.id);
+        _replaceRelations(task, fresh: true);
+        if (task.completedOccurrences.isNotEmpty) _reconcileCompletedDays(task);
         importedTasks.add(task);
         if (source.parentId != null) pendingParents.add(source);
         imported++;
@@ -138,11 +173,22 @@ extension _TaskBackupImport on TaskRepository {
           source.id,
         ]);
       }
+      final tagsByProject = <String, List<TaskTag>>{};
+      for (final tag in listTags(includeDeleted: true)) {
+        (tagsByProject[tag.projectId] ??= []).add(tag);
+      }
       for (final task in importedTasks) {
-        final stored = findById(task.id);
+        // Parent keys may have been detached. Other fields already reflect
+        // the exact normalized values inserted above.
+        final stored = task.parentId == null ? task : findById(task.id);
         if (stored != null && !stored.deleted && !stored.purged) {
           _validateRelations(stored, allowArchivedProject: true);
-          _enqueue(stored, operation: 'upsert', baseVersion: 0);
+          _enqueue(
+            stored,
+            operation: 'upsert',
+            baseVersion: 0,
+            knownTags: tagsByProject[stored.projectId] ?? const [],
+          );
         }
       }
     });

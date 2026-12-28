@@ -9,6 +9,7 @@ class BackupDecodeResult {
     required this.tasks,
     required this.metadata,
     required this.organizer,
+    this.calendars = const [],
     required this.extras,
     this.habits = const HabitBackup([], 0),
   });
@@ -16,6 +17,7 @@ class BackupDecodeResult {
   final HabitBackup habits;
   final List<Task> tasks;
   final HistoryBundle? history;
+  final List<Map<String, dynamic>> calendars;
   final BackupMetadata metadata;
   final List<BackupOrganizerEntry> organizer;
   final Map<String, Object?> extras;

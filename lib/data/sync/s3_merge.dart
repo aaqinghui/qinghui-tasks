@@ -182,6 +182,9 @@ class S3Baseline {
 /// Preview and merge must accept exactly the same legacy objects.
 List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
   try {
+    if ((jsonDecode(legacy) as Map)['version'] != BackupService.version) {
+      throw const FormatException('Unsupported legacy version');
+    }
     final decoded = BackupService(repo).decode(legacy);
     if (decoded.habits.rows.isNotEmpty) throw const S3Error('请从个人备份导入习惯');
     return snapshotRows(repo, legacy: decoded).entries.map((entry) {
@@ -485,6 +488,31 @@ void _repair(
     } else {
       target[k] = here;
     }
+  }
+
+  // A child created on an offline replica does not advance its parent's
+  // vector. Resolve the relation before generic dangling-reference repair.
+  // Preserve the entire changed component as evidence rather than publishing
+  // a fabricated root task or silently applying only half of a subtree.
+  final protected = <KeyId>{};
+  final children = <KeyId, List<KeyId>>{};
+  for (final entry in target.entries) {
+    if (entry.key.$1 != 'task' || entry.value.deleted) continue;
+    final parent = entry.value.payload['parentId'];
+    if (parent is! String || parent.isEmpty) continue;
+    final parentKey = ('task', parent);
+    (children[parentKey] ??= []).add(entry.key);
+    if (target[parentKey]?.deleted == true) {
+      protected.add(parentKey);
+    }
+  }
+  final queue = protected.toList();
+  for (var i = 0; i < queue.length; i++) {
+    final key = queue[i];
+    for (final child in children[key] ?? const <KeyId>[]) {
+      if (protected.add(child)) queue.add(child);
+    }
+    if (!conflicts.containsKey(key) && target.containsKey(key)) quarantine(key);
   }
 
   // Walk each chain iteratively so a malformed deep chain cannot exhaust

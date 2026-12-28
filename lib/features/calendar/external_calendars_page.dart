@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:go_router/go_router.dart';
 
+import 'calendar_sources.dart';
 import '../../application/external_calendar_controller.dart';
 import '../../application/sync_controller.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -24,14 +25,53 @@ class ExternalCalendarsPage extends ConsumerStatefulWidget {
 class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
   bool _working = false;
 
-  Future<void> _add() async {
+  Future<void> _remote(
+    Future<void> Function(ExternalEventsController) action,
+  ) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      await action(ref.read(externalEventsProvider.notifier));
+      if (mounted) _feedback('已更新');
+    } on Exception {
+      if (mounted) {
+        showQhMessage(ScaffoldMessenger.of(context), '来源未能更新，保留上次读取的日程');
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _add([String kind = 'ics']) async {
+    if (!ref.read(syncControllerProvider).authenticated) {
+      final login = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(kind == 'caldav' ? '添加 CalDAV' : '添加 URL 订阅'),
+          content: const Text('在线订阅由清辉同步服务器读取和更新日程。登录后可继续添加。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('去登录'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || login != true) return;
+      await context.push('/account');
+      if (!mounted || !ref.read(syncControllerProvider).authenticated) return;
+    }
     final added = await showModalBottomSheet<bool>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       // Drag dismissal bypasses PopScope and could hide a pending creation.
       enableDrag: false,
-      builder: (_) => const _AddSubscription(),
+      builder: (_) => _AddSubscription(kind),
     );
     if (mounted && added == true) _feedback('已添加');
   }
@@ -122,7 +162,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text('外部日历订阅'),
+        title: const Text('日历'),
         actions: [
           if (online) ...[
             IconButton(
@@ -145,21 +185,29 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
         child: ListView(
           padding: const EdgeInsets.all(QhSpacing.md),
           children: [
+            const CalendarSources(),
             if (busy) const LinearProgressIndicator(),
-            if (!online)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  canRead && (subscriptions.isNotEmpty || unmatched.isNotEmpty)
-                      ? '正在查看本机只读缓存'
-                      : '登录后查看和管理订阅',
+            QhSectionCard(
+              margin: EdgeInsets.zero,
+              children: [
+                ListTile(
+                  title: const Text('URL 订阅'),
+                  leading: const Icon(Symbols.link_rounded),
+                  trailing: const Icon(Symbols.chevron_right_rounded),
+                  onTap: busy ? null : () => _add('ics'),
                 ),
-                subtitle: const Text('登录同步账号后可刷新、添加和管理外部日历。'),
-                trailing: TextButton(
-                  onPressed: () => context.push('/account'),
-                  child: const Text('去登录'),
+                ListTile(
+                  title: const Text('CalDAV'),
+                  leading: const Icon(Symbols.cloud_rounded),
+                  trailing: const Icon(Symbols.chevron_right_rounded),
+                  onTap: busy ? null : () => _add('caldav'),
                 ),
-              ),
+              ],
+            ),
+            if (!online &&
+                canRead &&
+                (subscriptions.isNotEmpty || unmatched.isNotEmpty))
+              const ListTile(title: Text('正在查看本机只读缓存')),
             if (online && external.error.isNotEmpty)
               Text(external.error, style: TextStyle(color: palette.highRed)),
             if (subscriptions.isNotEmpty) ...[
@@ -189,6 +237,26 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
                               )
                             : null,
                       ),
+                      if (online || item.lastSyncedAt != null)
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            item.lastSyncedAt == null
+                                ? '尚未成功获取来源'
+                                : '来源更新于 ${item.lastSyncedAt!.toLocal().toString().substring(0, 16)}',
+                          ),
+                          trailing: online
+                              ? IconButton(
+                                  tooltip: '刷新此来源',
+                                  icon: const Icon(Symbols.refresh_rounded),
+                                  onPressed: busy || !item.enabled
+                                      ? null
+                                      : () => _remote(
+                                          (ctl) => ctl.refreshSource(item.id),
+                                        ),
+                                )
+                              : null,
+                        ),
                       if (item.syncFailed)
                         ListTile(
                           title: Text(
@@ -200,9 +268,24 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
                         ListTile(
                           dense: true,
                           title: Text(calendar.name),
-                          trailing: Text(
-                            item.enabled && calendar.enabled ? '只读' : '已隐藏',
-                          ),
+                          trailing: online
+                              ? Switch.adaptive(
+                                  value: calendar.enabled,
+                                  onChanged: busy || !item.enabled
+                                      ? null
+                                      : (enabled) => _remote(
+                                          (ctl) => ctl.setCalendarVisible(
+                                            item.id,
+                                            calendar.id,
+                                            enabled,
+                                          ),
+                                        ),
+                                )
+                              : Text(
+                                  item.enabled && calendar.enabled
+                                      ? '只读'
+                                      : '已隐藏',
+                                ),
                         ),
                       if (online)
                         Align(
@@ -216,20 +299,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
                     ],
                   ),
                 ),
-            ] else if (online &&
-                !busy &&
-                external.error.isEmpty &&
-                external.subscriptionsLoaded &&
-                unmatched.isEmpty)
-              QhEmptyState(
-                icon: Symbols.calendar_add_on_rounded,
-                title: '还没有订阅日历',
-                message: '支持 ICS、WebCal 和 CalDAV。',
-                action: FilledButton(
-                  onPressed: _add,
-                  child: const Text('添加订阅'),
-                ),
-              ),
+            ],
             if (unmatched.isNotEmpty) ...[
               const SizedBox(height: QhSpacing.md),
               Text(
@@ -261,7 +331,8 @@ bool _sameSession(SyncViewState a, SyncViewState b) =>
     a.email == b.email;
 
 class _AddSubscription extends ConsumerStatefulWidget {
-  const _AddSubscription();
+  const _AddSubscription(this.kind);
+  final String kind;
   @override
   ConsumerState<_AddSubscription> createState() => _AddSubscriptionState();
 }
@@ -271,7 +342,7 @@ class _AddSubscriptionState extends ConsumerState<_AddSubscription> {
   final _url = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
-  String _kind = 'ics';
+  late String _kind = widget.kind;
   bool _working = false;
   String _message = '';
   bool _error = false;

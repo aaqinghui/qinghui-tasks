@@ -939,7 +939,8 @@ export class NativeSurfacesHandler {
         fileIo.OpenMode.TRUNC
     );
     try {
-      fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.length });
+      const written = fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.length });
+      if (written !== bytes.length) throw new Error('文件未完整写入');
       fileIo.fsyncSync(file.fd);
     } finally {
       fileIo.closeSync(file);
@@ -956,6 +957,7 @@ export class NativeSurfacesHandler {
       }
       const buffer = new ArrayBuffer(size);
       const read = fileIo.readSync(file.fd, buffer, { offset: 0, length: size });
+      if (read !== size) throw new Error('未能读取完整文件');
       return util.TextDecoder.create('utf-8')
         .decodeToString(new Uint8Array(buffer, 0, read));
     } finally {
@@ -1009,7 +1011,8 @@ export class DocumentChannelHandler {
     const documentPicker = new picker.DocumentViewPicker(this.context);
     const options = new picker.DocumentSaveOptions();
     options.newFileNames = [suggestedName];
-    options.fileSuffixChoices = ['清辉清单备份|.json'];
+    options.fileSuffixChoices = suggestedName.endsWith('.ics') ? ['日历|.ics'] :
+      suggestedName.endsWith('.csv') ? ['任务表格|.csv'] : ['清辉清单备份|.json'];
     const uris = await documentPicker.save(options);
     if (uris.length === 0) return null;
     const bytes = util.TextEncoder.create('utf-8').encodeInto(content);
@@ -1021,7 +1024,8 @@ export class DocumentChannelHandler {
       fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC
     );
     try {
-      fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.length });
+      const written = fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.length });
+      if (written !== bytes.length) throw new Error('文件未完整写入');
     } finally {
       fileIo.closeSync(file);
     }
@@ -1032,7 +1036,7 @@ export class DocumentChannelHandler {
     const documentPicker = new picker.DocumentViewPicker(this.context);
     const options = new picker.DocumentSelectOptions();
     options.maxSelectNumber = 1;
-    options.fileSuffixFilters = ['JSON|.json', '文本|.txt'];
+    options.fileSuffixFilters = ['JSON|.json', '文本|.txt', '任务表格|.csv', '日历|.ics'];
     const uris = await documentPicker.select(options);
     if (uris.length === 0) return null;
     const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
@@ -1043,6 +1047,7 @@ export class DocumentChannelHandler {
       }
       const buffer = new ArrayBuffer(size);
       const read = fileIo.readSync(file.fd, buffer, { offset: 0, length: size });
+      if (read !== size) throw new Error('未能读取完整文件');
       return util.TextDecoder.create('utf-8')
         .decodeToString(new Uint8Array(buffer, 0, read));
     } finally {

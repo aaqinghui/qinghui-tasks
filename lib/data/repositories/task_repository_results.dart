@@ -65,10 +65,12 @@ class BackupImportResult {
   const BackupImportResult({
     required this.imported,
     required this.skipped,
+    this.importedCalendars = 0,
     this.importedHabits = 0,
     this.skippedHabits = 0,
     this.habitSettings = 0,
   });
+  final int importedCalendars;
   final int importedHabits, skippedHabits, habitSettings;
 
   final int imported;

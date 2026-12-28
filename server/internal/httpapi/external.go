@@ -324,12 +324,56 @@ func (s *Server) listExternalEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid external calendar range")
 		return
 	}
-	events, err := s.External.Occurrences(workspace.ID, from, to.AddDate(0, 0, 1))
+	// Widen the candidate interval to cover floating all-day dates in other zones.
+	// Absolute instants are clipped below, independently of the server timezone.
+	lower, upper := from, to.AddDate(0, 0, 1)
+	exact := r.URL.Query().Has("startUtc") || r.URL.Query().Has("endUtc")
+	var lo, hi time.Time
+	if exact {
+		var e1, e2, e3 error
+		lo, e1 = time.Parse(time.RFC3339, r.URL.Query().Get("startUtc"))
+		hi, e2 = time.Parse(time.RFC3339, r.URL.Query().Get("endUtc"))
+		zone := r.URL.Query().Get("viewerZone")
+		_, e3 = time.LoadLocation(zone)
+		if zone == "" || e1 != nil || e2 != nil || e3 != nil || !hi.After(lo) || hi.Sub(lo) > 3662*24*time.Hour {
+			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid instant range")
+			return
+		}
+		lower, upper = lo.Add(-48*time.Hour), hi.Add(48*time.Hour)
+	}
+	events, err := s.External.Occurrences(workspace.ID, lower, upper)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	truncated := len(events) >= 5000
+	bySeries := map[string]int{}
+	for _, ev := range events {
+		k := ev.CalendarID + "\x00" + ev.UID
+		bySeries[k]++
+		if ev.Recurring && bySeries[k] >= 1000 {
+			truncated = true
+		}
+	}
+	if exact {
+		visible := events[:0]
+		for _, ev := range events {
+			if ev.AllDay {
+				if ev.StartDate <= toDate && ev.EndDayExclusive > fromDate {
+					visible = append(visible, ev)
+				}
+			} else {
+				a, _ := time.Parse(time.RFC3339, ev.StartUTC)
+				b, _ := time.Parse(time.RFC3339, ev.EndUTC)
+				if a.Before(hi) && (b.After(lo) || a.Equal(b) && !a.Before(lo)) {
+					visible = append(visible, ev)
+				}
+			}
+		}
+		events = visible
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"truncated": truncated, "instants": exact,
 		"events": events, "from": fromDate, "to": toDate,
 	})
 }

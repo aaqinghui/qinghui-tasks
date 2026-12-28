@@ -3,6 +3,7 @@
 // echoes and isolates permanent rejections. Session generations stop late
 // callbacks after sign-out or workspace changes; server receipts stay idempotent.
 import 'dart:async';
+import 'calendar_gateway.dart';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,6 +96,8 @@ class SyncController extends Notifier<SyncViewState> {
   late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
   bool _unknownTimeSupported = false;
+  bool _alarmFlagSupported = false;
+  bool _guardedUndo = false;
   bool? _folderSyncSupported;
   bool _historyEnabled = false;
   bool _historyTextEnabled = false;
@@ -140,6 +143,41 @@ class SyncController extends Notifier<SyncViewState> {
     }
     _client.bindIdentity(token, identity);
     return (source: source, identity: identity);
+  }
+
+  /// Use the same principal binding on restored and interactive sessions.
+  /// A late failure may only revoke the lease which issued the request.
+  Future<T> withCalendarSession<T>(
+    SyncLease lease,
+    Future<T> Function(SyncViewState) work,
+  ) async {
+    await _restoreFuture;
+    final generation = _sessionGeneration, token = state.token;
+    final ledger = _repository.ledger;
+    bool current() =>
+        ref.mounted &&
+        generation == _sessionGeneration &&
+        state.token == token &&
+        ledger.lease == lease &&
+        ledger.active;
+    if (token == null || lease.channel != 'http' || !current()) {
+      throw const SyncApiException('请重新确认同步账号');
+    }
+    try {
+      final bound = await _verify(state.serverUrl, token, state.workspaceId);
+      if (!current() || bound.source != lease.source) {
+        throw const SyncApiException('账号或服务器已变化', code: 'SYNC_TARGET_CHANGED');
+      }
+      final result = await work(state);
+      if (!current()) throw const SyncApiException('同步目标已变化');
+      return result;
+    } on SyncApiException catch (e) {
+      if (current() &&
+          (e.statusCode == 401 || e.code == 'SYNC_TARGET_CHANGED')) {
+        expireSession(e.message);
+      }
+      rethrow;
+    }
   }
 
   void _pauseHttp() {
@@ -690,13 +728,15 @@ class SyncController extends Notifier<SyncViewState> {
         rememberHttp(_repository, verified.source);
         ledger.complete(ticket);
       }
+      final calendars = await ref.read(calendarGatewayProvider).afterTasks();
+      _ensureSessionForToken(token, generation);
       state = state.copyWith(
         syncing: false,
         syncState: syncState,
         conflicts: conflicts,
         message:
             '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull + metadataFirstPull + metadataSecondPull} 项，'
-            '推送 ${pushed.accepted + hierarchy.accepted + tagsPushed + organizerPushed + metadataPushed} 项'
+            '推送 ${pushed.accepted + hierarchy.accepted + tagsPushed + organizerPushed + metadataPushed} 项$calendars'
             '${habitNotes.isEmpty ? '' : '。${habitNotes.join('。')}'}'
             '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}'
             '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}'
@@ -894,6 +934,10 @@ class SyncController extends Notifier<SyncViewState> {
       );
       _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
+      _guardedUndo = snapshot.capabilities.contains('guarded-import-undo-v1');
+      _alarmFlagSupported = snapshot.capabilities.contains(
+        'task-schedule-reminder-v1',
+      );
       _unknownTimeSupported = snapshot.capabilities.contains(
         'task-time-unknown-v1',
       );
@@ -923,6 +967,8 @@ class SyncController extends Notifier<SyncViewState> {
         _folderSyncSupported = false;
         _categoryWrites = false;
         _unknownTimeSupported = false;
+        _alarmFlagSupported = false;
+        _guardedUndo = false;
         return 0;
       }
       rethrow;
@@ -971,7 +1017,16 @@ class SyncController extends Notifier<SyncViewState> {
         return false;
       }
       String? reason;
-      if (!_unknownTimeSupported &&
+      final repeat = entity['repeat'];
+      final instances = repeat is Map ? repeat['instances'] : null;
+      if (!_alarmFlagSupported &&
+          (entity['scheduleReminderEnabled'] == false ||
+              instances is Map &&
+                  instances.values.any(
+                    (v) => v is Map && v.containsKey('scheduleReminderEnabled'),
+                  ))) {
+        reason = '服务器需升级才能保留排程提醒设置，相关修改已留在本机';
+      } else if (!_unknownTimeSupported &&
           (entity['completed'] == true || entity['status'] == 'completed') &&
           entity['completedAt'] == null) {
         reason = '服务器需升级才能保留未知完成时间，相关修改已留在本机';
@@ -1014,10 +1069,46 @@ class SyncController extends Notifier<SyncViewState> {
               )
               .map((row) => row['entity_id'] as String),
         );
-      final chunk = pending
-          .where(canSend)
-          .take(QhControlPolicy.syncPushBatch)
-          .toList(growable: false);
+      // Grouped deletes stay in one workspace transaction. A held group
+      // never prevents a separate task create or unrelated undo from syncing.
+      final normal = <Map<String, Object?>>[];
+      final groups = <String, List<Map<String, Object?>>>{};
+      final blocked = <String>{};
+      var bytes = 0;
+      for (final row in pending) {
+        final raw = row['payload'] as String;
+        final group = row['operation'] == 'delete'
+            ? (jsonDecode(raw) as Map)['importUndo']
+            : null;
+        final allowed = canSend(row);
+        if (group is String) {
+          (groups[group] ??= []).add(row);
+          if (!allowed || unavailable.contains(row['entity_id'])) {
+            blocked.add(group);
+          }
+        } else if (allowed && normal.length < QhControlPolicy.syncPushBatch) {
+          final size = utf8.encode(raw).length + 512;
+          if (bytes + size > 3800000) break;
+          normal.add(row);
+          bytes += size;
+        }
+      }
+      final chunk = normal;
+      if (chunk.isEmpty && groups.isNotEmpty) {
+        if (!_guardedUndo) {
+          rejections.add('服务器需升级才能安全撤销导入，已保留待处理记录');
+        } else {
+          for (final group in groups.entries) {
+            if (blocked.contains(group.key)) continue;
+            if (group.value.length > QhControlPolicy.syncPushBatch) {
+              rejections.add('关联任务超出整组同步上限，撤销待核对');
+              continue;
+            }
+            chunk.addAll(group.value);
+            break;
+          }
+        }
+      }
       if (chunk.isEmpty) break;
       final counts = await _pushTaskBatch(
         token,
@@ -1087,6 +1178,15 @@ class SyncController extends Notifier<SyncViewState> {
           error.code == 'TASK_PURGED' ||
           const {400, 404, 422}.contains(error.statusCode);
       if (!permanent && error.statusCode != 413) rethrow;
+      if (batch.any(
+        (row) =>
+            row['operation'] == 'delete' &&
+            (jsonDecode(row['payload'] as String) as Map).containsKey(
+              'importUndo',
+            ),
+      )) {
+        rethrow;
+      }
       if (batch.length > 1) {
         final middle = batch.length ~/ 2;
         final left = await _pushTaskBatch(

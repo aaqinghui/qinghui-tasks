@@ -1,5 +1,6 @@
 {
   "string": [
+    { "name": "calendar_read_reason", "value": "在清辉中显示你选择的系统日历" },
     {
       "name": "module_desc",
       "value": "module description"

@@ -35,14 +35,21 @@ class CompletedArchivePage extends ConsumerWidget {
             .where((task) => task.completed && !task.deleted && !task.purged)
             .toList(growable: false)
           ..sort((left, right) {
-            final leftTime = left.completedAt ?? left.updatedAt;
-            final rightTime = right.completedAt ?? right.updatedAt;
-            return rightTime.compareTo(leftTime);
+            final a = left.completedAt, b = right.completedAt;
+            if (a == null && b == null) return left.id.compareTo(right.id);
+            if (a == null) return 1;
+            if (b == null) return -1;
+            return b.compareTo(a);
           });
     final thisWeek = <Task>[];
     final earlier = <Task>[];
+    final undated = <Task>[];
     for (final task in completed) {
-      final timestamp = (task.completedAt ?? task.updatedAt).toLocal();
+      final timestamp = task.completedAt?.toLocal();
+      if (timestamp == null) {
+        undated.add(task);
+        continue;
+      }
       (dateOnly(timestamp).isBefore(weekStart) ? earlier : thisWeek).add(task);
     }
 
@@ -207,6 +214,7 @@ class CompletedArchivePage extends ConsumerWidget {
                       section('本周', thisWeek)
                     else
                       section('更早', earlier),
+                  if (undated.isNotEmpty) section('时间未知', undated),
                 ],
               ),
             ),

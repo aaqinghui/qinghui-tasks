@@ -23,6 +23,8 @@ class ExternalEvent {
     this.url = '',
     this.sourceName = '',
     this.recurring = false,
+    this.startUtc,
+    this.endUtc,
   });
 
   final String id;
@@ -45,6 +47,9 @@ class ExternalEvent {
   final String url;
   final String sourceName;
   final bool recurring;
+
+  /// Exclusive instant bounds are separate from the inclusive grid dates.
+  final DateTime? startUtc, endUtc;
 
   bool covers(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);
@@ -75,11 +80,13 @@ class ExternalCalendarSubscription {
     this.calendars = const [],
     this.hasCalendarList = true,
     this.syncFailed = false,
+    this.lastSyncedAt,
   });
 
   /// Absent lists on older servers cannot establish that a child was removed.
   final bool hasCalendarList;
   final bool syncFailed;
+  final DateTime? lastSyncedAt;
   final List<ExternalCalendarSource> calendars;
   final String id;
   final String kind;

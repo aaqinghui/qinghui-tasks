@@ -7,10 +7,12 @@ import {
   NativeSurfacesHandler
 } from '../platform/NativeSurfacesHandler';
 import { DesktopBackground } from '../platform/DesktopBackground';
+import { DeviceCalendarHandler } from '../platform/DeviceCalendarHandler';
 import { AgentCredentialHandler } from '../platform/AgentCredentialHandler';
 
 export default class EntryAbility extends FlutterAbility {
   private nativeSurfaces: NativeSurfacesHandler | null = null;
+  private calendarHandler: DeviceCalendarHandler | null = null;
   private documentHandler: DocumentChannelHandler | null = null;
   private credentialHandler: AgentCredentialHandler | null = null;
   private pendingWant: Want | null = null;
@@ -38,6 +40,7 @@ export default class EntryAbility extends FlutterAbility {
       flutterEngine.getDartExecutor()
     );
     DesktopBackground.attach(this.nativeSurfaces.channel);
+    this.calendarHandler = new DeviceCalendarHandler(this.context, flutterEngine.getDartExecutor());
     this.documentHandler = new DocumentChannelHandler(
       this.context,
       flutterEngine.getDartExecutor()

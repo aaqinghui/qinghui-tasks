@@ -6,6 +6,7 @@ import '../features/settings/settings_home_page.dart';
 import '../features/desktop/desktop_settings.dart';
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
+import '../features/transfer/transfer_page.dart';
 import '../features/settings/appearance_page.dart';
 import '../features/settings/projects_page.dart';
 import '../features/settings/settings_options_pages.dart';
@@ -78,6 +79,7 @@ final appRouter = GoRouter(
     _settingsRoute('/sync/s3', const S3Page()),
     _settingsRoute('/sync/webdav', const WebDavPage()),
     _settingsRoute('/account', const SyncPage(accountOnly: true)),
+    _settingsRoute('/transfer', const TransferPage()),
     _settingsRoute('/backup', const BackupPage()),
     GoRoute(
       path: '/projects',

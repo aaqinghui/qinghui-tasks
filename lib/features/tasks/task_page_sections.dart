@@ -39,7 +39,25 @@ extension _TaskPageSections on _TaskPageState {
         location.view == TaskView.today &&
         !filterActive;
     final habits = showHabits ? habitSectionRows(ref, today) : null;
+    final isToday = location.view == TaskView.today;
+    final displayEvents =
+        !_searchOpen &&
+        !selecting &&
+        !filterActive &&
+        (isToday || location.view == TaskView.upcoming);
+    final window = (
+      start: isToday ? today : addCalendarDays(today, 1),
+      end: isToday ? today : addCalendarDays(today, 7),
+      tasks: true,
+    );
+    final projection = displayEvents
+        ? ref.watch(calendarWindowProvider(window))
+        : null;
+    final events = projection?.events ?? const <ExternalEvent>[];
+    final errors = projection?.errors ?? const <String>[];
     if ((habits == null || habits.isEmpty) &&
+        events.isEmpty &&
+        errors.isEmpty &&
         open.isEmpty &&
         !completedVisible &&
         projectResults.isEmpty &&
@@ -375,7 +393,41 @@ extension _TaskPageSections on _TaskPageState {
             : null,
       );
     }
-    final children = <Widget>[];
+    final children = <Widget>[
+      if (errors.isNotEmpty)
+        ListTile(
+          title: Text(errors.first),
+          trailing: TextButton(
+            onPressed: () {
+              ref.invalidate(deviceEventsProvider(window));
+              ref.invalidate(fileCalendarsProvider);
+            },
+            child: const Text('重试'),
+          ),
+        ),
+      if (events.isNotEmpty)
+        QhSectionCard(
+          margin: const EdgeInsets.only(bottom: QhSpacing.sm),
+          children: [
+            for (final event in events)
+              ListTile(
+                leading: const Icon(Symbols.event_rounded),
+                title: Text(event.title.isEmpty ? '未命名日程' : event.title),
+                subtitle: Text(
+                  [
+                    if (!isToday) isoDate(event.startDate),
+                    if (event.allDay)
+                      '全天'
+                    else if (event.startTimeMinutes != null)
+                      formatWallTime(event.startTimeMinutes!),
+                    event.calendarName,
+                  ].join(' · '),
+                ),
+                onTap: () => showExternalEventDetail(context, event),
+              ),
+          ],
+        ),
+    ];
     void emitSlot(String slot) {
       final values = slots.remove(slot);
       if (values != null) children.addAll(values);

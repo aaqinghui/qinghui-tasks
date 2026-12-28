@@ -12,6 +12,7 @@ import '../../domain/services/generated/qh_control_policy.dart';
 
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/system_timezone.dart';
 import 'external_subscriptions.dart';
 import 'sync_pull_validation.dart';
 import 'sync_protocol.dart';
@@ -85,6 +86,7 @@ class QinghuiSyncClient {
     },
     'X-Qinghui-Capabilities': [
       'project-folder-sync',
+      if (taskTimes) ...['task-schedule-reminder-v1', 'guarded-import-undo-v1'],
       if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
       if (taskTimes) 'task-time-unknown-v1',
       if (taskTimes) _historyCapabilities,
@@ -611,6 +613,62 @@ class QinghuiSyncClient {
     );
   }
 
+  /// Refresh the upstream provider before reloading cached events.
+  Future<Map<String, dynamic>> fileCalendarRequest(
+    String server,
+    String token,
+    String device, {
+    String? id,
+    Map<String, dynamic>? data,
+  }) {
+    final base = normalizeServerUrl(server);
+    final path = id == null ? '' : '/${Uri.encodeComponent(id)}';
+    return _sendJson(
+      data == null ? 'GET' : 'PUT',
+      Uri.parse('$base/v1/file-calendars$path'),
+      data,
+      token: token,
+      deviceId: device,
+    );
+  }
+
+  Future<void> refreshSource(
+    String url,
+    String token,
+    String device,
+    String id,
+  ) async {
+    final base = normalizeServerUrl(url);
+    await _post(
+      Uri.parse(
+        '$base/v1/external-calendars/${Uri.encodeComponent(id)}/refresh',
+      ),
+      {},
+      token: token,
+      deviceId: device,
+    );
+  }
+
+  Future<void> setCalendarVisible(
+    String url,
+    String token,
+    String device,
+    String id,
+    String child,
+    bool enabled,
+  ) async {
+    final base = normalizeServerUrl(url);
+    await _sendJson(
+      'PATCH',
+      Uri.parse(
+        '$base/v1/external-calendars/${Uri.encodeComponent(id)}/calendars/${Uri.encodeComponent(child)}',
+      ),
+      {'enabled': enabled},
+      token: token,
+      deviceId: device,
+    );
+  }
+
   Future<void> deleteExternalCalendar({
     required String serverUrl,
     required String token,
@@ -635,14 +693,61 @@ class QinghuiSyncClient {
     required DateTime to,
   }) async {
     final base = normalizeServerUrl(serverUrl);
-    final response = await _get(
-      Uri.parse(
-        '$base/v1/external-events',
-      ).replace(queryParameters: {'from': isoDate(from), 'to': isoDate(to)}),
-      token: token,
-      deviceId: deviceId,
-    );
-    return parseExternalEvents(response['events']);
+    final result = <String, ExternalEvent>{};
+    var calls = 0;
+    bool legacy = false;
+    Future<void> load(DateTime lower, DateTime upper) async {
+      if (++calls > 128) throw const SyncApiException('日程过多，请缩小日期范围');
+      final span = calendarDayDifference(lower, upper);
+      Future<Map<String, dynamic>> request(bool padded) => _get(
+        Uri.parse('$base/v1/external-events').replace(
+          queryParameters: {
+            'from': isoDate(padded ? addCalendarDays(lower, -2) : lower),
+            'to': isoDate(padded ? addCalendarDays(upper, 2) : upper),
+            'startUtc': dateOnly(lower).toUtc().toIso8601String(),
+            'endUtc': addCalendarDays(
+              dateOnly(upper),
+              1,
+            ).toUtc().toIso8601String(),
+            'viewerZone': systemTimezoneId(),
+          },
+        ),
+        token: token,
+        deviceId: deviceId,
+      );
+      if (span > 3654) {
+        final middle = addCalendarDays(lower, span ~/ 2);
+        await load(lower, middle);
+        await load(addCalendarDays(middle, 1), upper);
+        return;
+      }
+      var response = await request(legacy);
+      if (!legacy &&
+          response['instants'] != true &&
+          response['truncated'] != true) {
+        legacy = true;
+        response = await request(true);
+      }
+      if (response['truncated'] == true ||
+          (legacy &&
+              response['events'] is List &&
+              (response['events'] as List).length >= 5000)) {
+        if (span < 1) throw const SyncApiException('单日记录超过上限，已保留上次完整缓存');
+        final middle = addCalendarDays(lower, span ~/ 2);
+        await load(lower, middle);
+        await load(addCalendarDays(middle, 1), upper);
+        return;
+      }
+      for (final e in parseExternalEvents(response['events'])) {
+        if (e.endDate.isBefore(from) || e.startDate.isAfter(to)) continue;
+        result['${e.subscriptionId}/${e.calendarId}/${e.id}/${e.recurrenceId}'] =
+            e;
+      }
+    }
+
+    await load(from, to);
+    return result.values.toList()
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
   }
 
   /// The habit stream has a separate cursor and capability per consent scope.
@@ -691,7 +796,7 @@ class QinghuiSyncClient {
       );
       if (uri.path.endsWith('/v1/sync/pull')) {
         headers['X-Qinghui-Capabilities'] =
-            "${headers['X-Qinghui-Capabilities']},task-repeat-quarantine-v1";
+            "${headers['X-Qinghui-Capabilities']},task-repeat-quarantine-v1,task-schedule-reminder-v1";
       }
       if (uri.path.endsWith('/v1/projects')) {
         headers['X-Qinghui-Project-History'] = 'follow';

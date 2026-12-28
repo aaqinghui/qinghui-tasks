@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCalendarsUsageDescription</key>
+	<string>在清辉显示你选择的本机日程。只读取日历，不修改原日程。</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>系统需要完整访问才能读取日程。清辉仅读取你所选的日历，不写入或删除日程。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

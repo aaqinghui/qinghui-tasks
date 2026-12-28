@@ -81,6 +81,7 @@ Map<String, Object?> taskSyncPayload(
     'tagIds': tagIds,
     'tagNames': tagNames,
     'tags': tagSpecs,
+    'scheduleReminderEnabled': task.scheduleReminderEnabled,
     'reminderTimes': task.reminders
         .map((item) => formatWallTime(item.minuteOfDay))
         .toList(growable: false),

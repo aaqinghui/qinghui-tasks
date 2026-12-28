@@ -76,6 +76,7 @@ Json encodeTask(Task t) => {
         final n = (a['sortOrder'] as int).compareTo(b['sortOrder'] as int);
         return n != 0 ? n : (a['id'] as String).compareTo(b['id'] as String);
       }),
+  if (!t.scheduleReminderEnabled) 'scheduleReminderEnabled': false,
   'reminders':
       [
         for (final r in t.reminders)
@@ -128,6 +129,7 @@ Task decodeTask(Json p, {int version = 1}) => Task(
         sortOrder: i['sortOrder'],
       ),
   ],
+  scheduleReminderEnabled: p['scheduleReminderEnabled'] as bool? ?? true,
   reminders: [
     for (final i in p['reminders'])
       TaskReminder(

@@ -100,7 +100,7 @@ func Migrate(db *gorm.DB) error {
 		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},
 		&SyncChange{}, &TaskHistoryRow{}, &HistoryPolicy{}, &HistorySegment{}, &MutationReceipt{}, &FilterSyncReceipt{}, &ProjectWriteReceipt{}, &OrganizerDocument{}, &OrganizerReceipt{}, &SchemaMigration{},
-		&ExternalSubscription{}, &ExternalCalendar{}, &ExternalEvent{},
+		&ExternalSubscription{}, &ExternalCalendar{}, &ExternalEvent{}, &FileCalendar{}, &FileCalendarReceipt{},
 	); err != nil {
 		return err
 	}

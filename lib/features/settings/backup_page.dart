@@ -6,6 +6,7 @@ import '../../application/organizer_controller.dart';
 import '../../application/habit_controller.dart';
 import '../../application/task_controller.dart';
 import '../../application/desktop_controller.dart';
+import '../../application/transfer_controller.dart';
 import '../../data/backup/backup_service.dart';
 import '../../data/repositories/task_repository.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -21,6 +22,7 @@ class BackupPage extends ConsumerStatefulWidget {
 }
 
 class _BackupPageState extends ConsumerState<BackupPage> {
+  final _fileIds = <String>{};
   bool _working = false;
   bool _history = true;
   bool _text = false;
@@ -38,6 +40,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     try {
       final service = BackupService(ref.read(taskRepositoryProvider));
       final json = service.exportJson(
+        fileIds: _fileIds,
         includeHistory: _history,
         includeHistoryText: _history && _text,
         includeHabitNotes: _notes,
@@ -100,6 +103,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               children: [
                 Text(
                   '文件包含 ${preview.tasks.length} 个任务。'
+                  '${preview.calendars.isEmpty ? "" : "另含 ${preview.calendars.length} 个文件日历，同标识的日历会跳过，恢复后不自动同步。"}'
                   '${preview.history == null ? '' : '含 ${preview.history!.events.length} 条动态和 ${preview.history!.texts.length} 份历史文字。'}'
                   '${preview.habits.count == 0 ? '' : '另有 ${preview.habits.count} 个习惯、${preview.habits.records} 条打卡、${preview.habits.notes} 篇日志，其中 ${preview.habits.duplicates} 个习惯已存在。日志另行授权后才会同步。'}'
                   '相同 ID 会跳过，新数据将在本机排队等待同步。',
@@ -157,10 +161,15 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       ref.read(habitRevisionProvider.notifier).refresh();
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
+      ref.invalidate(fileCalendarsProvider);
       if (!mounted) return;
       setState(() {
         _working = false;
         _message = '已导入 ${result.imported} 个任务，跳过 ${result.skipped} 个已存在任务';
+        if (preview.calendars.isNotEmpty) {
+          _message +=
+              '。导入 ${result.importedCalendars} 个文件日历，跳过 ${preview.calendars.length - result.importedCalendars} 个';
+        }
         if (preview.habits.count > 0) {
           _message +=
               '。导入 ${result.importedHabits} 个习惯，跳过 ${result.skippedHabits} 个';
@@ -260,6 +269,21 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                           : (v) => setState(() => _prefs = v == true),
                     ),
                   ],
+                  for (final file in ref.watch(fileCalendarsProvider))
+                    CheckboxListTile(
+                      title: Text('包含日历「${file.name}」'),
+                      subtitle: const Text('包含日程正文，需要新版清辉恢复'),
+                      value: _fileIds.contains(file.id),
+                      onChanged: _working
+                          ? null
+                          : (v) => setState(() {
+                              if (v == true) {
+                                _fileIds.add(file.id);
+                              } else {
+                                _fileIds.remove(file.id);
+                              }
+                            }),
+                    ),
                   FilledButton.icon(
                     onPressed: _working ? null : _export,
                     icon: const Icon(Symbols.file_upload_rounded, size: 19),

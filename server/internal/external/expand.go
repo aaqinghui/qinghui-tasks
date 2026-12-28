@@ -226,7 +226,19 @@ func toOccurrence(event StoredEvent, start, end time.Time) (Occurrence, bool) {
 	if status == "" {
 		status = "confirmed"
 	}
+	startUTC, endUTC, endDay := "", "", ""
+	if event.AllDay {
+		if end.After(start) {
+			endDay = localEnd.Format("2006-01-02")
+		} else {
+			endDay = localStart.AddDate(0, 0, 1).Format("2006-01-02")
+		}
+	} else {
+		startUTC = start.UTC().Format(time.RFC3339)
+		endUTC = end.UTC().Format(time.RFC3339)
+	}
 	return Occurrence{
+		StartUTC: startUTC, EndUTC: endUTC, EndDayExclusive: endDay,
 		ID:             event.ID,
 		SubscriptionID: event.SubscriptionID,
 		CalendarID:     event.CalendarID,

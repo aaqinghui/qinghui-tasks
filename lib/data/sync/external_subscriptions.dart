@@ -3,6 +3,8 @@
 // so only allowlisted identifiers, names, colors and switches are persisted.
 import 'dart:convert';
 
+import 'package:timezone/timezone.dart' as tz;
+import '../../domain/services/system_timezone.dart';
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
 import 'sync_protocol.dart';
@@ -52,6 +54,9 @@ List<ExternalCalendarSubscription> parseExternalSubscriptions(Object? values) =>
         color: _text(row['color'], '#7B6DD8'),
         enabled: row['enabled'] != false,
         syncFailed: row['status'] == 'error',
+        lastSyncedAt: DateTime.tryParse(
+          row['lastSyncedAt']?.toString() ?? '',
+        )?.toUtc(),
         hasCalendarList: row.containsKey('calendars'),
         calendars: row.containsKey('calendars')
             ? _children(row['calendars'])
@@ -117,6 +122,35 @@ List<ExternalEvent> parseExternalEvents(Object? values) {
     final start = parseIsoDate(_optionalString(data['startDate']));
     if (start == null) continue;
     final end = parseIsoDate(_optionalString(data['endDate'])) ?? start;
+    var a = DateTime.tryParse(_optionalString(data['startUtc']) ?? '')?.toUtc();
+    var b = DateTime.tryParse(_optionalString(data['endUtc']) ?? '')?.toUtc();
+    if (a == null && b == null && data['allDay'] == false) {
+      final zone = _optionalString(data['timezone']);
+      final lo = _timeMinutes(data['startTime']),
+          hi = _timeMinutes(data['endTime']);
+      if (zone != null && lo != null && hi != null) {
+        final bounds = legacyEventBounds(start, end, lo, hi, zone);
+        a = bounds?.$1;
+        b = bounds?.$2;
+      }
+    }
+    if ((a == null) != (b == null) || (a != null && b!.isBefore(a))) {
+      throw _invalidEvent;
+    }
+    final startLocal = viewerWall(a), endLocal = viewerWall(b);
+    final exclusive = parseIsoDate(_optionalString(data['endDayExclusive']));
+    final inclusive = endLocal == null
+        ? (exclusive == null ? end : addCalendarDays(exclusive, -1))
+        : addCalendarDays(
+            dateOnly(endLocal),
+            endLocal.isAfter(startLocal!) &&
+                    endLocal.hour == 0 &&
+                    endLocal.minute == 0 &&
+                    endLocal.second == 0
+                ? -1
+                : 0,
+          );
+    final displayStart = startLocal == null ? start : dateOnly(startLocal);
     final calendarName =
         _optionalString(data['calendarName']) ??
         _optionalString(data['sourceName']) ??
@@ -130,10 +164,16 @@ List<ExternalEvent> parseExternalEvents(Object? values) {
         uid: _optionalString(data['uid']) ?? '',
         recurrenceId: _optionalString(data['recurrenceId']) ?? '',
         title: _optionalString(data['title']) ?? '未命名日程',
-        startDate: start,
-        endDate: end.isBefore(start) ? start : end,
-        startTimeMinutes: _timeMinutes(data['startTime']),
-        endTimeMinutes: _timeMinutes(data['endTime']),
+        startDate: displayStart,
+        endDate: inclusive.isBefore(displayStart) ? displayStart : inclusive,
+        startUtc: a,
+        endUtc: b,
+        startTimeMinutes: startLocal == null
+            ? _timeMinutes(data['startTime'])
+            : startLocal.hour * 60 + startLocal.minute,
+        endTimeMinutes: endLocal == null
+            ? _timeMinutes(data['endTime'])
+            : endLocal.hour * 60 + endLocal.minute,
         allDay: _bool(data['allDay'], true),
         color: _optionalString(data['calendarColor']) ?? '#7B6DD8',
         location: _optionalString(data['location']) ?? '',
@@ -147,4 +187,61 @@ List<ExternalEvent> parseExternalEvents(Object? values) {
     );
   }
   return events;
+}
+
+/// Local calendar fields come from the configured viewer zone, even while
+/// the process timezone is still changing. Keep the instant separately.
+DateTime? viewerWall(DateTime? utc) {
+  if (utc == null) return null;
+  final zone = systemTimezoneId();
+  final wall = tz.TZDateTime.from(
+    utc,
+    zone == 'UTC' ? tz.UTC : tz.getLocation(zone),
+  );
+  return DateTime(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+}
+
+/// A legacy wall clock may map to no instant or two instants at a DST change.
+/// Keep its original label for display, but never guess either instant.
+(DateTime, DateTime)? legacyEventBounds(
+  DateTime start,
+  DateTime end,
+  int lo,
+  int hi,
+  String zone,
+) {
+  if (zone != 'UTC' && !isValidTimezoneId(zone)) return null;
+  final loc = zone == 'UTC' ? tz.UTC : tz.getLocation(zone);
+  DateTime? unique(DateTime day, int minute) {
+    if (minute < 0 || minute >= 1440) return null;
+    final wall = DateTime.utc(
+      day.year,
+      day.month,
+      day.day,
+      minute ~/ 60,
+      minute % 60,
+    );
+    final matches = <DateTime>{};
+    for (final offset in loc.zones.map((z) => z.offset).toSet()) {
+      final instant = wall.subtract(offset);
+      if (loc.timeZone(instant.millisecondsSinceEpoch).offset == offset) {
+        matches.add(instant);
+      }
+    }
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  final a = unique(start, lo),
+      b = unique(hi == 0 && lo > 0 ? addCalendarDays(end, 1) : end, hi);
+  if (a == null || b == null || b.isBefore(a) || (hi == 0 && lo == 0)) {
+    return null;
+  }
+  return (a, b);
 }

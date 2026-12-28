@@ -84,7 +84,10 @@ class VersionedS3Store implements VersionedStore {
     try {
       final Json object = jsonDecode(raw);
       final writer = object['writerId'];
-      if (object['version'] != 2 || key != c.slotKey(writer)) throw _invalid;
+      if (!const {2, 3, 4}.contains(object['version']) ||
+          key != c.slotKey(writer)) {
+        throw _invalid;
+      }
       final hash = s3Hash(raw);
       final proof = await wire.read(
         _manifest(writer, object['sequence'], hash),
@@ -94,7 +97,9 @@ class VersionedS3Store implements VersionedStore {
       if (canonical(jsonDecode(proof)) != canonical(expected)) throw _moved;
       // The physical v2 manifest governs final purges. The logical
       // history envelope is independent of that storage migration.
-      object['version'] = object.containsKey('history') ? 2 : 1;
+      if (object['version'] == 2 && !object.containsKey('history')) {
+        object['version'] = 1;
+      }
       return jsonEncode(object);
     } on S3Error {
       rethrow;
@@ -130,7 +135,7 @@ class VersionedS3Store implements VersionedStore {
     if (_base == null || canonical(await _legacy()) != canonical(_base)) {
       throw _moved;
     }
-    slot['version'] = 2;
+    if (slot['version'] == 1) slot['version'] = 2;
     final raw = jsonEncode(slot), hash = s3Hash(raw);
     final String writer = slot['writerId'];
     final int sequence = slot['sequence'];

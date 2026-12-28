@@ -3,6 +3,8 @@
 // events; task writes go through TaskController so sync outbox stays atomic.
 // Layout values come from design tokens and shared interaction rules.
 import 'dart:async';
+import 'package:go_router/go_router.dart';
+import '../../application/transfer_controller.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -89,6 +91,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   bool _searchAllLists = true;
   bool _adjustSchedule = false;
   List<ExternalEvent> _events = const [];
+  List<ExternalEvent>? _fileInput, _remoteInput;
   final _timelineController = ScrollController();
   String? _lastSavedCalendarState;
   String? _lastExternalRangeKey;
@@ -254,7 +257,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             );
       });
     }
-    _events = ref.watch(externalEventsProvider).events;
     final today = dateOnly(DateTime.now());
     if (widget.desktopFocus == null &&
         ref.read(calendarSelectedDateProvider) != dateOnly(_selectedDate)) {
@@ -268,6 +270,21 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     final tagNames = {for (final tag in organizer.tags) tag.id: tag.name};
     final range = _rangeForMode(today);
+    final visibleWindow = (
+      start: addCalendarDays(range.start, -7),
+      end: addCalendarDays(range.end, 7),
+      tasks: false,
+    );
+    final projection = ref.watch(calendarWindowProvider(visibleWindow));
+    final files = projection.events;
+    final remote = ref.watch(externalEventsProvider).events;
+    // Search debouncing keys the source by identity. Rebuilding the widget
+    // on completion must not itself schedule a fresh search.
+    if (!identical(files, _fileInput) || !identical(remote, _remoteInput)) {
+      _fileInput = files;
+      _remoteInput = remote;
+      _events = files.isEmpty ? remote : [...remote, ...files];
+    }
     final externalRangeKey = '${isoDate(range.start)}|${isoDate(range.end)}';
     if (externalRangeKey != _lastExternalRangeKey) {
       _lastExternalRangeKey = externalRangeKey;
@@ -634,6 +651,22 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ],
             ),
           ),
+          if (projection.errors.isNotEmpty)
+            ListTile(
+              dense: true,
+              title: Text(
+                projection.errors.first,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: TextButton(
+                onPressed: () {
+                  ref.invalidate(deviceEventsProvider(visibleWindow));
+                  ref.invalidate(fileCalendarsProvider);
+                },
+                child: const Text('重试'),
+              ),
+            ),
           Expanded(child: body),
         ],
       ),

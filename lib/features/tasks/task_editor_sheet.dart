@@ -60,6 +60,9 @@ Future<bool?> showTaskEditor(
   String initialTitle = '',
   String initialNote = '',
   TaskDraft? initialDraft,
+  Future<bool> Function()? authorizeCopy,
+  ValueChanged<Task>? onCopied,
+  Widget Function(Widget)? protectCopy,
   bool fromReview = false,
   String? reviewOriginal,
   bool Function()? reviewActive,
@@ -82,13 +85,15 @@ Future<bool?> showTaskEditor(
       reviewActive: reviewActive,
       initialDraft: initialDraft,
       desktopInput: desktopInput,
+      authorizeCopy: authorizeCopy,
+      onCopied: onCopied,
     ),
   );
   return Navigator.of(context).push(
     _TaskDetailRoute(
       context: context,
       canExpand: taskId != null,
-      builder: (_) => editor,
+      builder: (_) => protectCopy?.call(editor) ?? editor,
     ),
   );
 }
@@ -180,6 +185,8 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
     this.initialNote = '',
     this.initialDraft,
     this.desktopInput,
+    this.authorizeCopy,
+    this.onCopied,
   });
 
   final String? taskId;
@@ -194,6 +201,8 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
   final String initialNote;
   final TaskDraft? initialDraft;
   final DesktopInput? desktopInput;
+  final Future<bool> Function()? authorizeCopy;
+  final ValueChanged<Task>? onCopied;
 
   @override
   ConsumerState<TaskEditorSheet> createState() => _TaskEditorSheetState();
@@ -250,10 +259,12 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late List<TaskChecklistItem> _checklist;
   final _checkedAt = <String, DateTime>{};
   late List<TaskReminder> _reminders;
+  bool _scheduleAlarm = true;
   String? _error;
   Task? _openedTask;
   bool _initialized = false;
   bool _dirty = false;
+  bool _verifyingCopy = false;
   bool _completed = false;
   double _peekHeight = 0;
   _DetailMode _mode = _DetailMode.edit;
@@ -304,6 +315,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _labels = List.of(draft?.labels ?? const []);
       _checklist = List.of(draft?.checklistItems ?? const []);
       if (draft != null) _checkedAt.addAll(draft.checkedAt);
+      _scheduleAlarm = draft?.scheduleReminderEnabled ?? true;
       _reminders = List.of(draft?.reminders ?? const []);
       _mode = _DetailMode.edit;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -338,6 +350,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _excludeDates = _rule.exclusions;
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
+      _scheduleAlarm = task.scheduleReminderEnabled;
       _reminders = List.of(task.reminders);
       _completed = task.completed;
       _mode = _DetailMode.peek;

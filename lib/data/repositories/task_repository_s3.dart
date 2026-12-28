@@ -133,15 +133,7 @@ extension S3Repository on TaskRepository {
         _bumpOccurrenceRevision(task.id, day);
       }
       _replaceRelations(task);
-      _db.execute('DELETE FROM task_occurrence_completions WHERE task_id=?', [
-        task.id,
-      ]);
-      for (final day in task.completedOccurrences) {
-        _db.execute(
-          'INSERT INTO task_occurrence_completions(task_id,occurrence_date,completed_at) VALUES (?,?,?)',
-          [task.id, day, task.updatedAt.millisecondsSinceEpoch],
-        );
-      }
+      _reconcileCompletedDays(task);
       if (detached) {
         if (!e.deleted) tasks.add(task);
         continue;

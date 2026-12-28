@@ -173,6 +173,38 @@ void main() {
       await s.save(config, 'access', 'secret');
     }
   });
+  for (final childFirst in [true, false]) {
+    test(
+      'a concurrent child never loses its deleted parent link (child first = $childFirst)',
+      () async {
+        final parent = a.createTask(const TaskDraft(title: '父任务'));
+        await first.sync();
+        await second.sync();
+        final child = b.createTask(
+          TaskDraft(title: '他端新增', parentId: parent.id),
+        );
+        a.moveToTrash(parent.id);
+        if (childFirst) {
+          await second.sync();
+          await first.sync();
+          expect(first.conflicts, isNotEmpty);
+          expect(a.findById(child.id)?.parentId, anyOf(isNull, parent.id));
+          expect(
+            first.conflicts.any(
+              (c) => c.others.any((e) => e.payload['parentId'] == parent.id),
+            ),
+            true,
+          );
+        } else {
+          await first.sync();
+          await second.sync();
+          expect(second.conflicts, isNotEmpty);
+          expect(b.findById(child.id)!.parentId, parent.id);
+          expect(b.findById(parent.id)!.deleted, isFalse);
+        }
+      },
+    );
+  }
   test(
     'an offline older backup does not publish over an unresolved deletion',
     () async {

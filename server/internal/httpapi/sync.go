@@ -18,6 +18,19 @@ import (
 	"gorm.io/gorm"
 )
 
+const undoCapability = "guarded-import-undo-v1"
+const scheduleCapability = "task-schedule-reminder-v1"
+
+// Old planners create an alarm from every clock, including a muted one.
+// Once a workspace has saved that choice, a legacy client cannot safely pull.
+func requiresAlarmUpgrade(w http.ResponseWriter, r *http.Request, workspace store.Workspace) bool {
+	if !workspace.RequiresAlarmFlag || supportsCapability(r, scheduleCapability) {
+		return false
+	}
+	writeError(w, http.StatusUpgradeRequired, "UPGRADE_REQUIRED", "请升级清辉以保留排程提醒设置")
+	return true
+}
+
 func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	var payload syncPullRequest
 	if !decodeJSON(w, r, &payload) {
@@ -33,6 +46,9 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
+		return
+	}
+	if requiresAlarmUpgrade(w, r, workspace) {
 		return
 	}
 	var rows []store.SyncChange
@@ -132,6 +148,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
+		return
+	}
+	if requiresAlarmUpgrade(w, r, workspace) {
 		return
 	}
 	device, err := resolveSyncDeviceID(payload.DeviceID, r.Header.Get("X-Device-Id"))
@@ -242,6 +261,27 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
 				}
+				var guard struct {
+					ImportUndo string `json:"importUndo"`
+				}
+				if len(mutation.Entity) > 0 {
+					_ = json.Unmarshal(mutation.Entity, &guard)
+				}
+				if guard.ImportUndo != "" {
+					if !supportsCapability(r, undoCapability) || mutation.BaseVersion <= 0 {
+						return errInvalidMutation
+					}
+					// The workspace lock serializes this check with child creation.
+					// A grouped undo is sent in child-first order in one transaction.
+					var active int64
+					if err := tx.Model(&store.Task{}).Where("workspace_id=? AND parent_id=? AND deleted_at IS NULL AND purged_at IS NULL", workspace.ID, existing.ID).Count(&active).Error; err != nil {
+						return err
+					}
+					if active > 0 {
+						conflict = newSyncConflict(mutation, existing)
+						return errVersionConflict
+					}
+				}
 				// purgePresent carries the tombstone's purgedAt: clients that saw
 				// the purge must reproduce it, otherwise the delete stays a plain
 				// soft delete. A purge on an active row is invalid.
@@ -314,7 +354,45 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				if err := json.Unmarshal(mutation.Entity, &object); err != nil {
 					return errInvalidMutation
 				}
+				if raw := object["parentId"]; raw != nil {
+					var parentID string
+					if json.Unmarshal(raw, &parentID) == nil && parentID != "" {
+						var parent store.Task
+						if e := tx.Where("workspace_id=? AND id=?", workspace.ID, parentID).First(&parent).Error; e == nil && parent.DeletedAt != nil {
+							// Keep a recoverable tombstone rather than rejecting the
+							// offline create as an invalid, permanently lost child.
+							if !existingExists {
+								existing.ID = mutation.EntityID
+								existing.WorkspaceID = workspace.ID
+							}
+							conflict = newSyncConflict(mutation, existing)
+							conflict.ServerEntity["parentConflict"] = taskMap(parent)
+							return errVersionConflict
+						}
+					}
+				}
 				object["id"] = json.RawMessage(strconvQuote(mutation.EntityID))
+				if string(object["scheduleReminderEnabled"]) == "null" {
+					return errInvalidMutation
+				}
+				var rule struct {
+					Instances map[string]map[string]json.RawMessage
+				}
+				if len(object["repeat"]) > 0 {
+					_ = json.Unmarshal(object["repeat"], &rule)
+				}
+				protected := string(object["scheduleReminderEnabled"]) == "false"
+				for _, instance := range rule.Instances {
+					if b, ok := instance["scheduleReminderEnabled"]; ok {
+						if string(b) != "false" && string(b) != "true" {
+							return errInvalidMutation
+						}
+						protected = true
+					}
+				}
+				if protected && !supportsCapability(r, scheduleCapability) {
+					return errInvalidMutation
+				}
 				// Backup imports distinguish an explicit unknown time from a command
 				// that asks the server to timestamp a new completion.
 				negotiated := supportsCapability(r, taskTimeCapability)

@@ -2,13 +2,15 @@
 // databases, the production HTTP client and in-process object transports.
 // Every switch runs through the controller or the same confirmation contract.
 import 'dart:io';
+import '../../tool/calendar_exchange_smoke.dart';
+import 'package:qinghui_tasks/data/transfer/calendar_ports.dart';
+import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'dart:convert';
 import 'package:http/io_client.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
 import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
 import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
 import 'package:qinghui_tasks/domain/models/habit.dart';
-import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
@@ -237,7 +239,32 @@ void main() {
               )
             : null;
         if (real) allow(a);
-        final task = a.repo.createTask(const TaskDraft(title: '服务器任务'));
+        final other = QhDatabase.inMemory();
+        try {
+          other.raw.execute(
+            "UPDATE sync_authority SET phase='active',channel='http', source='loopback-fixture'",
+          );
+          final auth = container.read(syncControllerProvider);
+          final client = container.read(syncClientProvider);
+          await checkCalendarExchange(
+            a.db,
+            other,
+            HttpCalendarPort(client, url, auth.token!, auth.deviceId, (_) {}),
+            HttpCalendarPort(client, url, auth.token!, auth.deviceId, (_) {}),
+          );
+        } finally {
+          other.close();
+        }
+        // Exercise history and schedule opt-outs in the same slot. A title
+        // edit and a target switch must not silently enable an alarm.
+        final task = a.repo.createTask(
+          TaskDraft(
+            title: '服务器任务',
+            dueDate: DateTime(2027, 1, 1),
+            dueTimeMinutes: 540,
+            scheduleReminderEnabled: false,
+          ),
+        );
         await http.syncNow();
         expect(a.repo.pendingMutations(), isEmpty);
         // Activity uses the active destination, even when HTTP credentials
@@ -256,6 +283,7 @@ void main() {
           b.repo.habits.record(habit, b.repo.habits.today, amount: 2);
         }
         expect(b.repo.listActive().single.title, '服务器任务');
+        expect(b.repo.findById(task.id)!.scheduleReminderEnabled, isFalse);
         expect(
           b.repo
               .activities(taskId: task.id, kinds: {'create'}, includeText: true)
@@ -302,11 +330,38 @@ void main() {
               true,
             );
             await other.sync();
+            expect(
+              other.repo.findById(task.id)!.scheduleReminderEnabled,
+              isFalse,
+            );
             expect(other.repo.habits.one(habit).day(DateTime.now()).amount, 2);
             other.repo.habits.record(habit, other.repo.habits.today);
             await other.sync();
             await object.sync();
             expect(a.repo.habits.one(habit).day(DateTime.now()).amount, 3);
+            // Use a fresh replica so the HTTP calendar identities above
+            // cannot grant permission or supply a cached body on MinIO.
+            final sending = QhDatabase.inMemory();
+            try {
+              final sender = S3Service(
+                TaskRepository(sending),
+                MemoryAgentCredentialStore(),
+              );
+              await sender.save(target, key, secret);
+              await sender.sync();
+              await sender.withCalendarWire(
+                (left) => other.withCalendarWire(
+                  (right) => checkCalendarExchange(
+                    sending,
+                    empty,
+                    FileCalendarPort(left, (_) {}),
+                    FileCalendarPort(right, (_) {}),
+                  ),
+                ),
+              );
+            } finally {
+              sending.close();
+            }
           } finally {
             empty.close();
           }
@@ -345,6 +400,8 @@ void main() {
         }
         expect(a.repo.findById(task.id)!.title, '来自对象存储');
         for (final d in [a, b]) {
+          expect(d.repo.findById(task.id)!.scheduleReminderEnabled, isFalse);
+          expect(d.repo.findById(task.id)!.dueTimeMinutes, 540);
           expect(
             d.repo.activities(taskId: task.id, kinds: {'create'}),
             hasLength(1),
