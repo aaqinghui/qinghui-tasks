@@ -1,3 +1,10 @@
+import 'dart:convert';
+import 'package:qinghui_tasks/features/assistant/assistant_page.dart';
+import 'package:qinghui_tasks/application/desktop_controller.dart';
+import 'package:qinghui_tasks/domain/models/desktop_widget.dart';
+import 'package:qinghui_tasks/features/desktop/desktop_editor.dart';
+import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:flutter/services.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +47,393 @@ Finder _bottomTab(String label) =>
     find.descendant(of: find.byType(QhBottomBar), matching: find.text(label));
 
 void main() {
+  testWidgets(
+    'A16 repeated W8 focuses the single composer without blocking another card edit or W4',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('qinghui/native_surfaces');
+      final kinds = {
+        'alpha': 'assistant',
+        'beta': 'assistant',
+        'add': 'quickAdd',
+      };
+      final guards = <String, String>{};
+      final queue = <(String, String)>[];
+      var ack = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'desktopWidgets') {
+          final body = jsonDecode(call.arguments['payload']);
+          if (body['op'] == 'inspect') {
+            return jsonEncode({
+              'os': 'android',
+              'root': ':memory:',
+              'complete': true,
+              'hosts': [
+                for (final key in kinds.keys)
+                  {
+                    'kind': kinds[key],
+                    'key': key,
+                    'guard': guards[key] ?? '',
+                    'size': '2×2',
+                  },
+              ],
+            });
+          }
+          if (body['op'] == 'protect') guards[body['key']] = body['next'];
+          return '{"ok":true}';
+        }
+        if (call.method == 'consumeLaunchAction' && queue.isNotEmpty) {
+          final (key, target) = queue.first;
+          return jsonEncode({
+            'action': 'desktop',
+            'kind': kinds[key],
+            'key': key,
+            'guard': guards[key],
+            'target': target,
+            'launchId': 'call-$ack',
+          });
+        }
+        if (call.method == 'ackLaunchAction') {
+          queue.removeAt(0);
+          ack++;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpApp(tester, db);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QinghuiApp)),
+        listen: false,
+      );
+      final control = container.read(desktopControllerProvider.notifier);
+      await control.refresh();
+      for (final key in kinds.keys) {
+        await control.save(
+          container.read(desktopControllerProvider).find(key)!,
+          DesktopConfig(DeskKind.values.byName(kinds[key]!)),
+        );
+      }
+      await tester.pumpAndSettle();
+      Future<void> open(String key, String target) async {
+        queue.add((key, target));
+        await messenger.handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('launchActionAvailable'),
+          ),
+          null,
+        );
+        await tester.pumpAndSettle();
+        expect(queue, isEmpty);
+      }
+
+      // AppShell keeps the regular tab in its IndexedStack while covered.
+      final allPages = find.byType(AssistantPage, skipOffstage: false);
+      final basePages = tester.widgetList<AssistantPage>(allPages).toList();
+      expect(basePages.every((page) => !page.fromDesktop), isTrue);
+      await open('alpha', 'open');
+      final composer = find.byKey(const ValueKey('agent-composer'));
+      final node = tester.widget<TextField>(composer).focusNode!;
+      node.unfocus();
+      await tester.pumpAndSettle();
+      expect(node.hasFocus, isFalse);
+      await open('alpha', 'open');
+      expect(node.hasFocus, isTrue);
+      expect(find.byType(AssistantPage), findsOneWidget);
+      expect(tester.widget<TextField>(composer).focusNode, same(node));
+      final activePages = tester.widgetList<AssistantPage>(allPages);
+      expect(activePages, hasLength(basePages.length + 1));
+      expect(activePages.where((page) => page.fromDesktop), hasLength(1));
+      await open('beta', 'edit');
+      expect(
+        tester.widget<DesktopEditor>(find.byType(DesktopEditor)).card!.host.key,
+        'beta',
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await open('add', 'open');
+      expect(find.byKey(const ValueKey('quick-add-input')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(composer, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(composer, findsNothing);
+      expect(
+        tester.widgetList<AssistantPage>(allPages),
+        orderedEquals(basePages),
+      );
+      expect(ack, 4);
+    },
+  );
+  testWidgets(
+    'A11 launcher targets only the specified same-kind card and cancel preserves both',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('qinghui/native_surfaces');
+      final guards = <String, String>{};
+      var ack = false;
+      var protects = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'desktopWidgets') {
+          final body = jsonDecode(call.arguments['payload']);
+          if (body['op'] == 'inspect') {
+            return jsonEncode({
+              'os': 'android',
+              'root': ':memory:',
+              'complete': true,
+              'hosts': [
+                for (final key in ['first', 'second'])
+                  {
+                    'kind': 'today',
+                    'key': key,
+                    'guard': guards[key] ?? '',
+                    'legacy': true,
+                    'size': '4×2',
+                  },
+              ],
+            });
+          }
+          if (body['op'] == 'protect') {
+            protects++;
+            guards[body['key']] = body['next'];
+          }
+          return '{"ok":true}';
+        }
+        if (call.method == 'consumeLaunchAction' && !ack) {
+          return jsonEncode({
+            'action': 'desktop',
+            'kind': 'today',
+            'key': 'second',
+            'guard': guards['second'] ?? '',
+            'target': 'edit',
+            'launchId': 'edit-second',
+          });
+        }
+        if (call.method == 'ackLaunchAction') ack = true;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpApp(tester, db);
+      expect(ack, isTrue);
+      expect(
+        tester.widget<DesktopEditor>(find.byType(DesktopEditor)).card!.host.key,
+        'second',
+      );
+      expect(guards.keys, unorderedEquals(['first', 'second']));
+      final saved = Map.of(guards);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopEditor), findsNothing);
+      expect(guards, saved);
+      expect(protects, 2);
+      expect(TaskRepository(db).listActive(), isEmpty);
+    },
+  );
+  for (final week in [true, false]) {
+    testWidgets(
+      week
+          ? 'R10 hidden week list ignores stale filters and search is local'
+          : 'R12 two opens acknowledge immediately and a third shortcut reaches quick add',
+      (tester) async {
+        final db = QhDatabase.inMemory();
+        addTearDown(db.close);
+        final repo = TaskRepository(db);
+        final p = repo.createProject(name: '工作');
+        repo.createTask(TaskDraft(title: '收集箱可见', dueDate: DateTime.now()));
+        repo.createTask(
+          TaskDraft(title: '工作可见', projectId: p.id, dueDate: DateTime.now()),
+        );
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const channel = MethodChannel('qinghui/native_surfaces');
+        final guards = <String, String>{};
+        final entries = week ? ['fiveDays'] : ['today', 'today', 'quickAdd'];
+        int ack = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'desktopWidgets') {
+            final body = jsonDecode(call.arguments['payload']);
+            if (body['op'] == 'inspect') {
+              return jsonEncode({
+                'root': ':memory:',
+                'os': 'android',
+                'complete': true,
+                'hosts': [
+                  for (final kind in entries.toSet())
+                    {
+                      'key': kind,
+                      'kind': kind,
+                      'legacy': true,
+                      'guard': guards[kind] ?? '',
+                      'size': '4×4',
+                    },
+                ],
+              });
+            }
+            if (body['op'] == 'protect') guards[body['key']] = body['next'];
+            return '{"ok":true}';
+          }
+          if (call.method == 'consumeLaunchAction' && ack < entries.length) {
+            final kind = entries[ack];
+            return jsonEncode({
+              'action': 'desktop',
+              'kind': kind,
+              'key': kind,
+              'guard': guards[kind] ?? '',
+              'target': 'open',
+              'launchId': 'id-$ack',
+            });
+          }
+          if (call.method == 'ackLaunchAction') ack++;
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final prefs = await _pumpApp(
+          tester,
+          db,
+          initialValues: {
+            'shell.main_tabs': ['mine', 'tasks'],
+            'shell.main_tab': 'mine',
+            'calendar.week_grid': false,
+            'calendar.filter_project': p.id,
+          },
+        );
+        expect(ack, entries.length);
+        if (week) {
+          expect(find.text('工作可见'), findsWidgets);
+          expect(find.text('收集箱可见'), findsWidgets);
+          await tester.tap(find.byTooltip('日历视图与更多'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('搜索任务'));
+          await tester.pumpAndSettle();
+          final c = ProviderScope.containerOf(
+            tester.element(find.byType(QinghuiApp)),
+            listen: false,
+          );
+          expect(c.read(searchOverlayActiveProvider), isFalse);
+          expect(prefs.getString('calendar.filter_project'), p.id);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        } else {
+          expect(find.byKey(const ValueKey('quick-add-input')), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('今日待办'), findsOneWidget);
+          await tester.tap(find.byType(BackButton).first);
+          await tester.pumpAndSettle();
+          expect(find.text('今日待办'), findsNothing);
+        }
+        expect(_bottomTab('我的'), findsOneWidget);
+      },
+    );
+  }
+  testWidgets(
+    'desktop today opens a scoped view even when the task tab is hidden',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('qinghui/native_surfaces');
+      var guard = '';
+      var handled = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'desktopWidgets') {
+          final body = jsonDecode(call.arguments['payload']);
+          if (body['op'] == 'inspect') {
+            return jsonEncode({
+              'root': ':memory:',
+              'os': 'android',
+              'complete': true,
+              'hosts': [
+                {
+                  'key': 'today-key',
+                  'kind': 'today',
+                  'legacy': true,
+                  'guard': guard,
+                  'size': '4×2',
+                },
+              ],
+            });
+          }
+          if (body['op'] == 'protect') guard = body['next'];
+          return '{"ok":true}';
+        }
+        if (call.method == 'consumeLaunchAction' && !handled) {
+          return jsonEncode({
+            'action': 'desktop',
+            'kind': 'today',
+            'key': 'today-key',
+            'guard': guard,
+            'target': 'open',
+            'launchId': 'call-1',
+          });
+        }
+        if (call.method == 'ackLaunchAction') handled = true;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final prefs = await _pumpApp(
+        tester,
+        db,
+        initialValues: const {
+          'shell.main_tabs': ['mine', 'calendar'],
+          'shell.main_tab': 'mine',
+        },
+      );
+      expect(find.text('今日待办'), findsOneWidget);
+      expect(
+        handled,
+        isTrue,
+        reason: 'R12 acknowledge when the route opens, before the user leaves',
+      );
+      await tester.tap(find.byType(BackButton).first);
+      await tester.pumpAndSettle();
+      expect(handled, isTrue);
+      expect(prefs.getStringList('shell.main_tabs'), ['mine', 'calendar']);
+      expect(_bottomTab('我的'), findsOneWidget);
+    },
+  );
+
+  testWidgets('我的可进入八种桌面小组件并预览，取消不添加', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-shortcut-widgets')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('桌面小组件'));
+    await tester.pumpAndSettle();
+    for (final name in [
+      '今日待办',
+      '指定清单',
+      '近日安排',
+      '快速添加',
+      '下一件事',
+      '月历日程',
+      '今日进度',
+      '助手快捷入口',
+    ]) {
+      expect(find.text(name), findsWidgets);
+    }
+    await tester.tap(find.text('今日待办').first);
+    await tester.pumpAndSettle();
+    expect(find.text('添加到桌面'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('已添加到本机'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+  });
   testWidgets('冷启动后从我的查看绑定工作区的只读订阅与子日历', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

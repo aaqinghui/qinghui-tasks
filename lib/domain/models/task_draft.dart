@@ -56,4 +56,31 @@ class TaskDraft {
   final List<TaskReminder> reminders;
   final String url;
   final String? timezone;
+
+  /// Copies input after project-scoped tag resolution in the creation transaction.
+  TaskDraft withLabels(List<String> resolved) => TaskDraft(
+    title: title,
+    note: note,
+    projectId: projectId,
+    categoryId: categoryId,
+    parentId: parentId,
+    priority: priority,
+    pinned: pinned,
+    dueDate: dueDate,
+    dueTimeMinutes: dueTimeMinutes,
+    endDate: endDate,
+    endTimeMinutes: endTimeMinutes,
+    deadlineDate: deadlineDate,
+    repeatKind: repeatKind,
+    repeatInterval: repeatInterval,
+    repeatUntil: repeatUntil,
+    repeatConfig: repeatConfig,
+    kanbanColumnId: kanbanColumnId,
+    labels: resolved,
+    checklistItems: checklistItems,
+    checkedAt: checkedAt,
+    reminders: reminders,
+    url: url,
+    timezone: timezone,
+  );
 }

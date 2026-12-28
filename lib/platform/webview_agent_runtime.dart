@@ -144,7 +144,15 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   }
 
   @override
-  Future<void> sendPrompt(String text, String requestId) async {
+  Future<void> sendPrompt(String text, String requestId) =>
+      sendBoundPrompt(text, requestId, null);
+
+  /// Check the runtime selection again after awaiting WebView readiness.
+  Future<void> sendBoundPrompt(
+    String text,
+    String requestId,
+    String? expectedId,
+  ) async {
     if (_disposed) return;
     _activeRequestId = requestId;
     _toolGate.clear();
@@ -153,6 +161,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     await _interfaceReady;
     final accepted = await controller.runJavaScriptReturningResult(
       '(() => { if (!window.QhAgent?.send) return false; '
+      'if (${jsonEncode(expectedId)} !== null && window.QhAgent.currentId?.() !== ${jsonEncode(expectedId)}) return false; '
       'window.QhAgent.send(${jsonEncode(text)}, ${jsonEncode(requestId)}); '
       'return true; })()',
     );

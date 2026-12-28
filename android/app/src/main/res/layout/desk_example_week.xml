@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="14dp" android:gravity="start" android:orientation="vertical" android:background="@drawable/qinghui_widget_background">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/desk_week" android:textStyle="bold" android:textColor="@color/widget_primary" android:textSize="16sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp" android:text="今天     周二     周三     周四     周五\n3 项     1 项     2 项     0 项     1 项\n\n10:30    整理读书笔记" android:textColor="@color/widget_ink" android:textSize="14sp" android:lineSpacingExtra="6dp" />
+</LinearLayout>

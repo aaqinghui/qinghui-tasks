@@ -28,6 +28,7 @@ import 'task_controller.dart';
 export 'agent_host_state.dart';
 
 part 'agent_host_conversations.dart';
+part 'agent_desktop_session.dart';
 part 'agent_host_credentials.dart';
 part 'agent_host_cards.dart';
 part 'agent_host_models.dart';
@@ -100,6 +101,9 @@ class AgentHostController extends Notifier<AgentHostState> {
   String _workspaceKey = 'local';
   String _workspaceScope = '';
   String _runtimeConversationId = '';
+  String? _desktopPinned;
+  Completer<String?>? _desktopReady;
+  bool _desktopOpening = false;
   String? _openingConversationId;
   String _legacyMigrationProfileId = '';
   String _activeRequestId = '';
@@ -374,15 +378,46 @@ class AgentHostController extends Notifier<AgentHostState> {
 
   Future<void> send(String text) => _implSend(text);
 
+  /// Read local metadata without opening a WebView or changing the current id.
+  Future<void> browseLocalHistory() async {
+    await _bootstrapFuture;
+    if (ref.mounted) {
+      state = state.copyWith(
+        conversations: _repository.listAgentConversations(_workspaceKey),
+      );
+    }
+  }
+
+  bool openLocalSnapshot(String id) {
+    final stored = _loadStoredConversation(id);
+    if (stored == null || state.awaiting) return false;
+    _cancelDesktopRestore();
+    _desktopPinned = id;
+    _applyArchived(stored);
+    return true;
+  }
+
+  Future<void> sendFromDesktop(
+    String text,
+    String id,
+    bool Function() stillCurrent,
+  ) => _sendBound(text, id, stillCurrent);
+
   Future<void> stop() => _implStop();
 
-  Future<void> newConversation() => _implNewConversation();
+  Future<void> newConversation() {
+    _cancelDesktopRestore();
+    return _implNewConversation();
+  }
 
   Future<void> requestHistory() => _implRequestHistory();
 
   Future<void> requestModels() => _implRequestModels();
 
-  Future<void> openConversation(String id) => _implOpenConversation(id);
+  Future<void> openConversation(String id) {
+    _cancelDesktopRestore();
+    return _implOpenConversation(id);
+  }
 
   Future<void> renameConversation(String id, String title) =>
       _implRenameConversation(id, title);
@@ -397,6 +432,7 @@ class AgentHostController extends Notifier<AgentHostState> {
   Future<void> resetForWorkspace() async {
     final next = _currentWorkspaceKey();
     if (next == _workspaceKey) return;
+    _cancelDesktopRestore();
     _workspaceKey = next;
     _workspaceScope = _hashKey(next);
     _modelsTimeout?.cancel();

@@ -4,6 +4,7 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
+import 'package:qinghui_tasks/features/assistant/assistant_page.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
 import 'package:qinghui_tasks/application/agent_controller.dart';
 import 'package:qinghui_tasks/application/agent_runtime_transport.dart';
@@ -110,6 +111,59 @@ Future<_PageFakeRuntime> _openAssistant(
 }
 
 void main() {
+  testWidgets(
+    'W8 opening an empty composer does not start the runtime and a hot draft survives remount',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+      final preferences = await SharedPreferences.getInstance();
+      final credentials = MemoryAgentCredentialStore();
+      await credentials.write('agent.apiKey.opencode-go', 'test-key');
+      int starts = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(preferences),
+            qhDatabaseProvider.overrideWithValue(db),
+            desktopAssistantBootProvider.overrideWithValue(true),
+            agentCredentialStoreProvider.overrideWithValue(credentials),
+            agentRuntimeFactoryProvider.overrideWithValue(({
+              required invokeTool,
+              required onEvent,
+              required readApiKey,
+            }) {
+              starts++;
+              return _PageFakeRuntime()
+                ..invokeTool = invokeTool
+                ..onEvent = onEvent
+                ..readApiKey = readApiKey;
+            }),
+          ],
+          child: const QinghuiApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('助手'));
+      await tester.pumpAndSettle();
+      expect(starts, 0);
+      final composer = find
+          .descendant(
+            of: find.byType(AssistantPage),
+            matching: find.byType(TextField),
+          )
+          .last;
+      await tester.enterText(composer, '尚未发送');
+      await tester.pump();
+      await tester.tap(find.text('我的'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('助手'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(composer).controller!.text, '尚未发送');
+      expect(starts, 0);
+      expect(TaskRepository(db).listAgentConversations('local'), isEmpty);
+    },
+  );
   for (final referenced in [true, false]) {
     testWidgets(referenced ? '下一轮流式及完成后仍按原轮次解析卡片' : '未引用的工具卡片不展示，失效引用不露出', (
       tester,

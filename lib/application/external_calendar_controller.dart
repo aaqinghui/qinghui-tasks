@@ -305,7 +305,9 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
     } on SyncApiException catch (error) {
       if (!ref.mounted || generation != _generation) return;
       if (error.statusCode == 401) {
-        ref.read(syncControllerProvider.notifier).expireSession(error.message);
+        await ref
+            .read(syncControllerProvider.notifier)
+            .expireSession(error.message);
         return;
       }
       state = state.copyWith(loading: false, error: error.message);
@@ -376,7 +378,9 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       if (ref.mounted && generation == _generation) await refresh();
     } on SyncApiException catch (error) {
       if (error.statusCode == 401 && ref.mounted && generation == _generation) {
-        ref.read(syncControllerProvider.notifier).expireSession(error.message);
+        await ref
+            .read(syncControllerProvider.notifier)
+            .expireSession(error.message);
       }
       rethrow;
     } finally {

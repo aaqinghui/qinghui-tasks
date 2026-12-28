@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="14dp" android:gravity="center" android:orientation="vertical" android:background="@drawable/qinghui_widget_background">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/desk_progress" android:textStyle="bold" android:textColor="@color/widget_primary" android:textSize="16sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp" android:text="已完成  3 / 5" android:textColor="@color/widget_ink" android:textSize="14sp" android:lineSpacingExtra="6dp" />
+</LinearLayout>

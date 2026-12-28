@@ -6,6 +6,7 @@ import {
   DocumentChannelHandler,
   NativeSurfacesHandler
 } from '../platform/NativeSurfacesHandler';
+import { DesktopBackground } from '../platform/DesktopBackground';
 import { AgentCredentialHandler } from '../platform/AgentCredentialHandler';
 
 export default class EntryAbility extends FlutterAbility {
@@ -36,6 +37,7 @@ export default class EntryAbility extends FlutterAbility {
       this.context,
       flutterEngine.getDartExecutor()
     );
+    DesktopBackground.attach(this.nativeSurfaces.channel);
     this.documentHandler = new DocumentChannelHandler(
       this.context,
       flutterEngine.getDartExecutor()
@@ -44,6 +46,11 @@ export default class EntryAbility extends FlutterAbility {
       flutterEngine.getDartExecutor()
     );
     this.capturePendingWant();
+  }
+
+  onDestroy(): void {
+    DesktopBackground.detach();
+    super.onDestroy();
   }
 
   private capturePendingWant(): void {

@@ -3,6 +3,7 @@ import '../design/material.dart';
 import '../design/generated/qh_tokens.dart';
 
 import '../features/settings/settings_home_page.dart';
+import '../features/desktop/desktop_settings.dart';
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
 import '../features/settings/appearance_page.dart';
@@ -47,6 +48,7 @@ final appRouter = GoRouter(
     _settingsRoute('/settings/completed', const CompletedOptionsPage()),
     _settingsRoute('/settings/calendar', const CalendarDisplaySettingsPage()),
     _settingsRoute('/settings/tabs', const MainTabsSettingsPage()),
+    _settingsRoute('/settings/widgets', const DesktopSettings()),
     _settingsRoute('/appearance', const AppearancePage()),
     GoRoute(
       path: '/weekly-review',

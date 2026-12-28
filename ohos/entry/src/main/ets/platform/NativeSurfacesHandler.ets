@@ -4,7 +4,7 @@ import { systemDateTime } from '@kit.BasicServicesKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
-import { formBindingData, formProvider } from '@kit.FormKit';
+import { desktopRequest, readDesktopAction, migrateLegacyForms } from './DesktopHosts';
 import { notificationManager } from '@kit.NotificationKit';
 import { util } from '@kit.ArkTS';
 import {
@@ -234,15 +234,16 @@ function sequencePrefix(value: number): string {
 }
 
 export class NativeSurfacesHandler {
-  private readonly context: common.UIAbilityContext;
-  private readonly channel: MethodChannel;
+  private readonly context: common.Context;
+  readonly channel: MethodChannel;
   private store: preferences.Preferences | undefined = undefined;
   private subscribed = false;
   private operationChain: Promise<void> = Promise.resolve();
 
-  constructor(context: common.UIAbilityContext, engine: BinaryMessenger) {
+  constructor(context: common.Context, engine: BinaryMessenger, background:boolean=false) {
     this.context = context;
     this.channel = new MethodChannel(engine, 'qinghui/native_surfaces');
+    if (background) return;
     this.channel.setMethodCallHandler({
       onMethodCall: (call: MethodCall, result: MethodResult): void => {
         this.onMethodCall(call, result);
@@ -258,6 +259,12 @@ export class NativeSurfacesHandler {
       this.store = await preferences.getPreferences(this.context, PREFS_NAME);
     }
     if (this.subscribed) return;
+    if (await this.store.has(WIDGET_SNAPSHOT_KEY)) {
+      const value = await this.store.get(WIDGET_SNAPSHOT_KEY,'');
+      if(typeof value==='string')await migrateLegacyForms(this.context.filesDir,value).catch(()=>{});
+      await this.store.delete(WIDGET_SNAPSHOT_KEY);
+      await this.store.flush();
+    }
     this.subscribed = true;
     try {
       await reminderAgentManager.subscribeReminderState(
@@ -315,18 +322,19 @@ export class NativeSurfacesHandler {
           });
         return;
       }
-      case 'syncWidgetSnapshot':
-        {
-          const snapshotArg: ESObject = call.argument('snapshot');
-          const snapshot: string =
-            typeof snapshotArg === 'string' ? snapshotArg : '';
-          this.saveWidgetSnapshot(snapshot)
-            .then((saved: boolean) => result.success(saved))
-            .catch((error: BusinessError) => {
-              console.error(`${TAG} syncWidgetSnapshot failed: ${errorMessage(error)}`);
-              result.success(false);
-            });
+      case 'desktopWidgets': {
+        const payload: ESObject = call.argument('payload');
+        if (typeof payload !== 'string') {
+          result.error('bad_desktop', 'invalid request', null);
+          return;
         }
+        desktopRequest(this.context.filesDir,payload,(this.context as common.UIAbilityContext).config.fontSizeScale ?? 1)
+          .then((value: string) => result.success(value))
+          .catch(() => result.error('desktop_failed','桌面操作失败',null));
+        return;
+      }
+      case 'syncWidgetSnapshot':
+        result.success(false);
         return;
       case 'consumeLaunchAction':
         result.success(this.peekLaunchAction());
@@ -351,7 +359,7 @@ export class NativeSurfacesHandler {
           action: 'ohos.want.action.viewData',
           uri: url
         };
-        this.context.startAbility(want)
+        (this.context as common.UIAbilityContext).startAbility(want)
           .then(() => result.success(true))
           .catch((error: BusinessError) => {
             console.error(`${TAG} openUrl failed: ${errorMessage(error)}`);
@@ -373,38 +381,23 @@ export class NativeSurfacesHandler {
     return next;
   }
 
-  private async saveWidgetSnapshot(raw: string): Promise<boolean> {
-    let parsed: Record<string, Object>;
-    try {
-      parsed = JSON.parse(raw) as Record<string, Object>;
-    } catch (error) {
-      return false;
-    }
-    if (parsed['version'] !== 2) return false;
-    if (typeof parsed['generatedAt'] !== 'number' ||
-      typeof parsed['expiresAt'] !== 'number' ||
-      typeof parsed['utcOffsetMinutes'] !== 'number') {
-      return false;
-    }
-    const store = await this.ensureStore();
-    await store.put(WIDGET_SNAPSHOT_KEY, raw);
-    await store.flush();
-    try {
-      const forms = await formProvider.getPublishedRunningFormInfos();
-      for (let index = 0; index < forms.length; index += 1) {
-        await formProvider.updateForm(
-          forms[index].formId,
-          formBindingData.createFormBindingData({ 'snapshotJson': raw })
-        );
-      }
-    } catch (error) {
-      // No published Form Kit card or the form process is temporarily unavailable.
-    }
-    return true;
-  }
-
   handleLaunchWant(want: Want): void {
     const parameters = want.parameters;
+    const desk = stringParameter(parameters, 'qh_desktop');
+    if (desk.length > 0) {
+      try {
+        const action = readDesktopAction(this.context.filesDir,desk);
+        if (action && action['target'] !== 'check') {
+          const id = String(Date.now()).padStart(20,'0') + '-' + util.generateRandomUUID(false);
+          action['launchId'] = id;
+          this.writeTextAtomic(this.launchDirectory()+'/'+id+'.json',JSON.stringify(action));
+          this.channel.invokeMethod('launchActionAvailable',null);
+        }
+      } catch (e) {
+        // Ignore malformed or revoked external wants.
+      }
+      return;
+    }
     const uri = typeof want.uri === 'string' ? want.uri : '';
     if (uri.toLowerCase().startsWith('qinghui://')) {
       const parsed = parseLaunchUri(uri);
@@ -557,7 +550,7 @@ export class NativeSurfacesHandler {
     }
   }
 
-  private async syncReminders(
+  async syncReminders(
     planJson: string,
     requestPermission: boolean
   ): Promise<string> {
@@ -577,7 +570,7 @@ export class NativeSurfacesHandler {
       try {
         await store.put(PERMISSION_ASKED_KEY, true);
         await store.flush();
-        await notificationManager.requestEnableNotification(this.context);
+        await notificationManager.requestEnableNotification(this.context as common.UIAbilityContext);
         allowed = await this.notificationsAllowed();
       } catch (error) {
         allowed = false;
@@ -602,7 +595,7 @@ export class NativeSurfacesHandler {
         left.triggerAtUtcMs - right.triggerAtUtcMs)
       .slice(0, MAX_REMINDERS);
     const bindings: ReminderBinding[] = [...retained];
-    let failed = 0;
+    let failed = retained.length;
     for (let index = 0; index < upcoming.length; index += 1) {
       const plan = upcoming[index];
       try {

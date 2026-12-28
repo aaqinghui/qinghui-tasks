@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import '../tool/statistics_roundtrip.dart';
+import '../tool/desktop_roundtrip.dart';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -573,6 +574,26 @@ void main() {
       await expectLater(first.sync(), throwsA(isA<S3Error>()));
       expect(a.findById(task.id)!.completed, isTrue);
       expect(a.findById(task.id)!.title, '仅旧稿缺块，任务仍能写');
+    },
+  );
+
+  test(
+    'desktop tasks, instance completion and backup survive an S3 round trip',
+    () async {
+      await desktopRoundTrip(
+        a,
+        b,
+        () async {
+          await first.sync();
+        },
+        () async {
+          await second.sync();
+        },
+      );
+      expect(
+        bucket.objects.values.join(),
+        isNot(contains('desktop.scopeEpoch')),
+      );
     },
   );
   testWidgets(

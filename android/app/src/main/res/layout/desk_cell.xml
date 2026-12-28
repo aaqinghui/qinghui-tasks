@@ -1,0 +1,3 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/desk_text"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center"
+    android:ellipsize="end" android:maxLines="2" android:paddingVertical="2dp"/>

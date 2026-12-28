@@ -1,88 +1,56 @@
+// Form Kit lifecycle: keep previews and temporary forms out of the inventory.
+// Rendering always reloads the latest per-card privacy policy and active window.
+// Only durable, authenticated completion events are sent to the Dart writer.
 import { Want } from '@kit.AbilityKit';
-import { preferences } from '@kit.ArkData';
-import {
-  FormExtensionAbility,
-  formBindingData,
-  formInfo,
-  formProvider
-} from '@kit.FormKit';
-
-const PREFS_NAME = 'qinghui_native_surfaces';
-const SNAPSHOT_KEY = 'widget_snapshot';
-
-function validSnapshot(raw: string): boolean {
-  if (raw.length === 0) return false;
-  try {
-    const parsed = JSON.parse(raw) as Record<string, Object>;
-    if (parsed['version'] !== 2) return false;
-    const expiresAt = parsed['expiresAt'];
-    const offset = parsed['utcOffsetMinutes'];
-    if (typeof expiresAt !== 'number' || typeof offset !== 'number') {
-      return false;
-    }
-    if (expiresAt <= Date.now()) return false;
-    const currentOffset = -new Date().getTimezoneOffset();
-    return currentOffset === offset;
-  } catch (error) {
-    return false;
-  }
-}
+import { FormExtensionAbility, formBindingData, formInfo } from '@kit.FormKit';
+import { knownForms, enqueueCheck, refreshForm, removeForm } from '../platform/DesktopHosts';
+import { DesktopBackground } from '../platform/DesktopBackground';
 
 export default class EntryFormAbility extends FormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
-    const formId = want.parameters?.[formInfo.FormParam.IDENTITY_KEY];
-    if (typeof formId === 'string' && formId.length > 0) {
-      this.refresh(formId);
+    const params = want.parameters;
+    const id = params?.[formInfo.FormParam.IDENTITY_KEY];
+    const name = params?.[formInfo.FormParam.NAME_KEY];
+    const dim = params?.[formInfo.FormParam.DIMENSION_KEY];
+    const width = params?.[formInfo.FormParam.WIDTH_KEY];
+    const height = params?.[formInfo.FormParam.HEIGHT_KEY];
+    const location = params?.[formInfo.FormParam.FORM_LOCATION_KEY];
+    const temp = params?.[formInfo.FormParam.TEMPORARY_KEY] === true;
+    if (typeof id === 'string' && id.length > 0) {
+      refreshForm(this.context.filesDir,id,typeof name === 'string'?name:'',
+        typeof dim === 'number'?dim:0,temp,true,typeof location==='number'?location:undefined,
+          typeof width==='number'?width:0, typeof height==='number'?height:0)
+        .then(() => { if (!temp) DesktopBackground.request(this.context); })
+        .catch(() => {});
     }
-    return formBindingData.createFormBindingData({ 'snapshotJson': '' });
+    return formBindingData.createFormBindingData({ 'content': '' });
   }
 
-  onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {
-    this.refresh(formId);
+  onCastToNormalForm(formId: string): void {
+    refreshForm(this.context.filesDir,formId,'',0,false,true)
+      .then(() => DesktopBackground.request(this.context)).catch(() => {});
   }
 
-  onSizeChanged(
-    formId: string,
-    newDimension: formInfo.FormDimension,
-    newRect: formInfo.Rect
-  ): void {
-    this.refresh(formId);
+  onUpdateForm(formId: string, wantParams?: Record<string,Object>): void {
+    refreshForm(this.context.filesDir,formId).finally(() => DesktopBackground.request(this.context)).catch(() => {});
+  }
+
+  onSizeChanged(formId: string, newDimension: formInfo.FormDimension, newRect: formInfo.Rect): void {
+    refreshForm(this.context.filesDir,formId,'',newDimension,undefined,false,undefined,newRect.width,newRect.height)
+      .finally(()=>DesktopBackground.request(this.context)).catch(()=>{});
   }
 
   onConfigurationUpdate(): void {
-    formProvider.getPublishedRunningFormInfos()
-      .then((infos: formInfo.RunningFormInfo[]) => {
-        for (let index = 0; index < infos.length; index += 1) {
-          this.refresh(infos[index].formId);
-        }
-      })
-      .catch(() => {
-        // No running card or the form process is unavailable.
-      });
+    for(const id of knownForms(this.context.filesDir)) this.onUpdateForm(id);
   }
 
-  private refresh(formId: string): void {
-    preferences.getPreferences(this.context, PREFS_NAME)
-      .then(async (store: preferences.Preferences) => {
-        const raw = await store.get(SNAPSHOT_KEY, '');
-        const snapshot = typeof raw === 'string' && validSnapshot(raw) ? raw : '';
-        let dimension = '2';
-        try {
-          const info = await formProvider.getPublishedRunningFormInfoById(formId);
-          dimension = `${info.dimension}`;
-        } catch (error) {
-          // Keep the compact dimension when Form Kit cannot resolve it.
-        }
-        await formProvider.updateForm(
-          formId,
-          formBindingData.createFormBindingData({
-            'snapshotJson': snapshot,
-            'dimension': dimension
-          })
-        );
-      })
-      .catch(() => {
-        // Best-effort refresh; the card renders its explicit empty state.
-      });
+  onRemoveForm(formId: string): void {
+    removeForm(this.context.filesDir,formId).catch(() => {});
+  }
+
+  onFormEvent(formId: string, message: string): void {
+    enqueueCheck(this.context.filesDir,formId,message).then((ok: boolean) => {
+      if (ok) DesktopBackground.request(this.context);
+    }).catch(() => {});
   }
 }

@@ -283,6 +283,36 @@ void main() {
     expect(repository.findById(task.id)!.status, TaskStatus.open);
   });
 
+  test(
+    'widget completes a reopened day without reopening its closed parent',
+    () {
+      final day = DateTime(2026, 12, 19);
+      final original = repository.createTask(
+        TaskDraft(title: '浇水', dueDate: day, repeatKind: TaskRepeatKind.daily),
+      );
+      repository.setCompleted(original.id, true);
+      final current = repository.setOccurrenceCompleted(
+        original.id,
+        '2026-12-19',
+        false,
+      );
+      expect(RecurrenceProjector.occurrenceAt(current, day)!.isOpen, isTrue);
+      final receipt = repository.applyNativeCommand(
+        commandId: 'widget-reopened-day',
+        type: 'complete',
+        taskId: current.id,
+        expectedVersion: current.version,
+        issuedAt: 32,
+        occurrenceDate: '2026-12-19',
+        definitionKey: taskOccurrenceKeyFor(current, '2026-12-19'),
+      );
+      expect(receipt.status, 'applied');
+      final stored = repository.findById(original.id)!;
+      expect(RecurrenceProjector.occurrenceAt(stored, day)!.completed, isTrue);
+      expect(stored.completed, isTrue);
+    },
+  );
+
   test('planner occurrence guard matches the persisted series definition', () {
     final task = repository.createTask(
       TaskDraft(

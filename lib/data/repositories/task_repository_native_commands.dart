@@ -63,16 +63,25 @@ extension _TaskNativeCommands on TaskRepository {
             );
           } else if (task.repeats) {
             final date = occurrenceDate!;
-            final alreadyDone =
-                task.completed || task.completedOccurrences.contains(date);
-            final updated = alreadyDone
-                ? task
-                : setOccurrenceCompleted(task.id, date, true);
-            result = NativeCommandResult(
-              status: 'applied',
-              taskId: updated.id,
-              version: updated.version,
+            // The parent can be closed while a single day was explicitly reopened.
+            // Only this occurrence's revision matters when two days are tapped.
+            final occurrence = RecurrenceProjector.occurrenceAt(
+              task,
+              parseIsoDate(date)!,
             );
+            if (occurrence == null || !occurrence.isOpen) {
+              result = const NativeCommandResult(
+                status: 'stale',
+                reason: '该次任务已变化',
+              );
+            } else {
+              final updated = setOccurrenceCompleted(task.id, date, true);
+              result = NativeCommandResult(
+                status: 'applied',
+                taskId: updated.id,
+                version: updated.version,
+              );
+            }
           } else if (occurrenceDate != null) {
             result = const NativeCommandResult(
               status: 'rejected',

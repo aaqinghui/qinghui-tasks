@@ -3,6 +3,7 @@
 // Trust only this process's test certificate, with no verification bypass.
 import 'dart:convert';
 import 'dart:io';
+import 'desktop_roundtrip.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
@@ -105,6 +106,18 @@ void main() {
       expect(a.repo.listActive().single.title, '火车');
       expect((await a.sync()).pushed, 0);
       expect(await a.devices(), hasLength(2));
+      await desktopRoundTrip(
+        a.repo,
+        b.repo,
+        () async {
+          await a.sync();
+        },
+        () async {
+          await b.sync();
+        },
+      );
+      expect(a.conflicts, isEmpty);
+      expect(b.conflicts, isEmpty);
     },
   );
 }

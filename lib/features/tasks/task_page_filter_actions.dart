@@ -27,6 +27,8 @@ extension _TaskPageFilterActions on _TaskPageState {
                     final preferences = ref.read(sharedPreferencesProvider);
                     _updateState(() => _sort = sort);
                     preferences.setString('tasks.sort_mode', sort.name);
+                    ref.invalidate(desktopProjectionProvider);
+                    ref.read(desktopControllerProvider.notifier).schedule();
                     final messenger = ScaffoldMessenger.of(context);
                     showQhMessage(
                       messenger,
@@ -36,6 +38,10 @@ extension _TaskPageFilterActions on _TaskPageState {
                         preferences.setString('tasks.sort_mode', previous.name);
                         if (mounted) {
                           _updateState(() => _sort = previous);
+                          ref.invalidate(desktopProjectionProvider);
+                          ref
+                              .read(desktopControllerProvider.notifier)
+                              .schedule();
                         }
                         showQhMessage(messenger, '已撤销本次操作');
                       },
