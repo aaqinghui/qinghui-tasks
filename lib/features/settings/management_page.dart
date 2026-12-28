@@ -1,6 +1,7 @@
 // Management pages for projects, folders, categories, tags and saved filters.
 // All mutations go through OrganizerController/repository transaction paths
 // so local metadata and sync outbox records stay consistent.
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -103,7 +104,6 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                 projects: projects,
                 categories: store.categories,
                 tags: organizer.tags,
-                ref: ref,
               ),
               _ManagementSection.categories => _CategorySection(
                 categories: store.categories,
@@ -384,23 +384,71 @@ class _FolderSection extends ConsumerWidget {
   }
 }
 
-class _FilterSection extends StatelessWidget {
+class _FilterSection extends ConsumerStatefulWidget {
   const _FilterSection({
     required this.filters,
     required this.projects,
     required this.categories,
     required this.tags,
-    required this.ref,
   });
 
   final List<SavedTaskFilter> filters;
   final List<TaskProject> projects;
   final List<TaskCategory> categories;
   final List<TaskTag> tags;
-  final WidgetRef ref;
+
+  @override
+  ConsumerState<_FilterSection> createState() => _FilterSectionState();
+}
+
+class _FilterSectionState extends ConsumerState<_FilterSection> {
+  final _pending = <String>{};
+
+  Future<void> _visibility(String key, String name, bool visible) async {
+    if (!mounted || _pending.contains(key)) return;
+    final controller = ref.read(appPreferencesProvider.notifier);
+    setState(() => _pending.add(key));
+    final saved = await controller.setFilterVisible(key, visible);
+    if (!mounted) return;
+    setState(() => _pending.remove(key));
+    if (saved) {
+      if (!MediaQuery.disableAnimationsOf(context) &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        await HapticFeedback.lightImpact();
+      }
+    } else {
+      showQhMessage(
+        ScaffoldMessenger.of(context),
+        '未保存「$name」的显示设置',
+        actionLabel: '重试',
+        onAction: () {
+          if (!mounted ||
+              !identical(
+                controller,
+                ref.read(appPreferencesProvider.notifier),
+              )) {
+            return;
+          }
+          if (key.startsWith('custom:') &&
+              !widget.filters.any((f) => 'custom:${f.id}' == key)) {
+            return;
+          }
+          if (key.startsWith('category:') &&
+              !widget.categories.any((c) => 'category:${c.id}' == key)) {
+            return;
+          }
+          _visibility(key, name, visible);
+        },
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final filters = widget.filters,
+        projects = widget.projects,
+        categories = widget.categories,
+        tags = widget.tags;
     final hidden = ref.watch(appPreferencesProvider).hiddenFilterKeys;
     final systemFilters = <(String, String)>[
       ('system:all', '所有任务'),
@@ -432,9 +480,9 @@ class _FilterSection extends StatelessWidget {
                 key: ValueKey('filter-visible-$key'),
                 title: Text(title),
                 value: !hidden.contains(key),
-                onChanged: (value) => ref
-                    .read(appPreferencesProvider.notifier)
-                    .setFilterVisible(key, value),
+                onChanged: _pending.contains(key)
+                    ? null
+                    : (value) => _visibility(key, title, value),
               ),
           ],
         ),
@@ -472,9 +520,14 @@ class _FilterSection extends StatelessWidget {
                     QhSwitch(
                       key: ValueKey('filter-visible-custom:${filter.id}'),
                       value: !hidden.contains('custom:${filter.id}'),
-                      onChanged: (value) => ref
-                          .read(appPreferencesProvider.notifier)
-                          .setFilterVisible('custom:${filter.id}', value),
+                      semanticLabel: '在侧栏显示${filter.name}',
+                      onChanged: _pending.contains('custom:${filter.id}')
+                          ? null
+                          : (value) => _visibility(
+                              'custom:${filter.id}',
+                              filter.name,
+                              value,
+                            ),
                     ),
                     _ManagementMenu(
                       entity: '筛选器',

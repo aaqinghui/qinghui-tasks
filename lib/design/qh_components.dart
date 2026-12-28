@@ -1,6 +1,10 @@
 // Shared Material 3 components styled only from generated design tokens.
 // Pages reuse these primitives instead of restyling default controls or
 // scattering raw colors/spacing; large-font and dark-mode states stay shared.
+import 'dart:async';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -14,6 +18,7 @@ export 'qh_settings_components.dart';
 
 part 'qh_filter_menu_components.dart';
 part 'qh_selection_controls.dart';
+part 'qh_segmented.dart';
 part 'qh_task_choices.dart';
 
 class QhPageHeader extends StatelessWidget {

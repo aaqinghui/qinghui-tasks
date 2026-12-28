@@ -410,6 +410,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             QhDraftCheck(
               key: ValueKey(item.id),
               value: item.completed,
+              semanticLabel: item.title,
               onChanged: (value) => _updateState(() {
                 _checkedAt[item.id] = DateTime.now();
                 _checklist = [
@@ -426,6 +427,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                   ? TextFormField(
                       key: ValueKey('editor-checklist-${item.id}'),
                       initialValue: item.title,
+                      style: qhDraftTextStyle(context, item.completed),
                       decoration: const InputDecoration(
                         filled: false,
                         isDense: true,

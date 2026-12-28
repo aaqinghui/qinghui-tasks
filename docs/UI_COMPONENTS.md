@@ -18,15 +18,15 @@ flutter run -t tool/ui_gallery.dart
 
 | 用户意图 | 优先复用 | 例子与限制 |
 | --- | --- | --- |
-| 切换同一级内容 | [`QhSegmented`](../lib/design/qh_selection_controls.dart) | [管理页](../lib/features/settings/management_page.dart)四段等宽。单枚胶囊支持拖动。条件筛选用单选项，不用导航语义。 |
-| 打开、关闭一个状态 | [`QhSwitchTile`](../lib/design/qh_selection_controls.dart)、[`QhSwitch`](../lib/design/qh_selection_controls.dart) | 整行一个动作选前者。行本身还要打开编辑页时，尾部独立开关。禁用传 `onChanged: null`。 |
+| 切换同一级内容 | [`QhSegmented`](../lib/design/qh_segmented.dart) | [管理页](../lib/features/settings/management_page.dart)常规四段等宽，大字号按标签实测宽度调整。拖动预览，松手选择，滑出取消。条件筛选用单选项，不用导航语义。 |
+| 打开、关闭一个状态 | [`QhSwitchTile`](../lib/design/qh_selection_controls.dart)、[`QhSwitch`](../lib/design/qh_selection_controls.dart) | 整行切换用前者。正文还需打开编辑页时，给尾部独立开关加上读屏名称。禁用传 `onChanged: null`。见[真实管理入口与手势回归](../test/selection_motion_test.dart)。 |
 | 从设置进入子页，或当场单选 | [`QhSettingsActionRow`](../lib/design/qh_settings_components.dart)、[`QhSettingsChoiceGrid`](../lib/design/qh_settings_components.dart) | [外观页](../lib/features/settings/appearance_page.dart)。设置分组用主题 `Card`，保留单行的读屏节点。 |
 | 展示标题、分区和空态 | [`QhPageHeader`](../lib/design/qh_components.dart)、[`QhGroupHeading`](../lib/design/qh_components.dart)、[`QhSectionCard`](../lib/design/qh_components.dart)、[`QhEmptyState`](../lib/design/qh_components.dart) | 标题旁可放视图切换，窄屏优先保证主内容。空态区分没有数据与筛选无结果。 |
 | 打开短操作菜单 | [`QhMenuButton`](../lib/design/qh_filter_menu_components.dart) | 传入 `PopupMenuItem` 和回调，跟随菜单位置偏好。编辑器多按钮共享锚点见[任务详情](../lib/features/tasks/task_editor_document.dart)。 |
 | 选择清单、分类、标签或其他单一值 | [`QhChoiceField`](../lib/design/qh_filter_menu_components.dart) | 值使用稳定 ID，展示用名称和已有色点或图标。短菜单仅适合少数固定项，长选项走 `showChoiceSheet` 并支持搜索。 |
 | 配置筛选条件 | [`QhPriorityChoices`](../lib/design/qh_task_choices.dart)、[`QhDateChoices`](../lib/design/qh_task_choices.dart)、[`QhFilterSection`](../lib/design/qh_filter_menu_components.dart) | [管理页保存](../lib/features/settings/management_editors.dart)与[任务页应用](../lib/features/tasks/task_filter_sheet.dart)共用条件。区分全部、未设置和取消。 |
 | 搜索范围与分组标签 | [`QhSearchScopeControl`](../lib/design/qh_filter_menu_components.dart)、[`QhSearchScopeLayout`](../lib/design/qh_filter_menu_components.dart) | [标签管理](../lib/features/settings/management_tags.dart)按真实清单分组，使用数与标签数分别展示。组内预览按内容宽度计算。 |
-| 处理任务与草稿 | [`TaskRow`](../lib/features/tasks/task_row.dart)、[`QhTaskCheckbox`](../lib/design/qh_components.dart)、[`QhDraftCheck`](../lib/design/qh_selection_controls.dart) | 列表和日历即时提交。编辑器的勾选遵守草稿生命周期。看板由 [`ProjectBoard`](../lib/features/tasks/project_board.dart) 处理拖动、移列、重复范围与撤销。 |
+| 处理任务与草稿 | [`TaskRow`](../lib/features/tasks/task_row.dart)、[`QhTaskCheckbox`](../lib/design/qh_components.dart)、[`QhDraftCheck`](../lib/design/qh_selection_controls.dart) | 列表和日历即时提交。编辑器用主题色标出草稿勾选，编辑已勾选的文字时临时收起划线，待外层保存才写入。看板由 [`ProjectBoard`](../lib/features/tasks/project_board.dart) 处理拖动、移列、重复范围与撤销。 |
 | 习惯打卡与计量 | [`HabitRow`](../lib/features/habits/habit_tiles.dart)、[`HabitSummary`](../lib/features/habits/habit_tiles.dart) | [习惯首页](../lib/features/habits/habit_page.dart)区分开详情、精确录入、打卡与一次加量。日历入口只看当日明细。见[窄屏大字回归](../test/habit_accessibility_test.dart)。 |
 | 日期、时间及重复 | [排期面板](../lib/features/tasks/task_date_time_sheet.dart)、[重复规则](../lib/features/tasks/schedule_repeat_sheet.dart) | 新增和修改共享日程对象。子面板确认只更新草稿，最外层取消不写入。 |
 | 显示结果与恢复 | [`CompletionSurface`](../lib/features/tasks/completion_feedback.dart)、[`TaskCompletionNotice`](../lib/features/tasks/completion_feedback.dart) | 列表完成、恢复共用 `showCompletion`，撤销按原任务及实例执行。展示页可试勾选和恢复，双向移动见[真实列表回归](../test/task_row_motion_test.dart)。普通提示用 [showQhMessage](../lib/design/qh_components.dart)。 |

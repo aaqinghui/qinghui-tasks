@@ -33,6 +33,8 @@ class _UiGalleryState extends State<UiGallery> {
   QhPaletteName palette = QhPaletteName.qinghui;
   int tab = 0;
   bool showDone = false;
+  bool filterVisible = true;
+  String previewCondition = '高优先级';
   bool checked = false;
   bool invalid = false;
   String project = 'inbox';
@@ -256,6 +258,31 @@ class _UiGalleryState extends State<UiGallery> {
               title: const Text('显示已完成'),
               value: showDone,
               onChanged: (v) => setState(() => showDone = v),
+            ),
+            ListTile(
+              title: const Text('工作日重点'),
+              subtitle: Text(previewCondition),
+              onTap: () async {
+                final next = await showChoiceSheet<String>(
+                  context,
+                  title: '编辑筛选条件',
+                  selected: previewCondition,
+                  choices: const {
+                    '高优先级': '高优先级',
+                    '未来 7 天': '未来 7 天',
+                    '未完成': '未完成',
+                  },
+                );
+                if (mounted && next != null) {
+                  setState(() => previewCondition = next);
+                }
+              },
+              trailing: QhSwitch(
+                key: const ValueKey('preview-filter-visible'),
+                semanticLabel: '在侧栏显示工作日重点',
+                value: filterVisible,
+                onChanged: (v) => setState(() => filterVisible = v),
+              ),
             ),
             const QhSwitchTile(
               title: Text('暂不可用'),

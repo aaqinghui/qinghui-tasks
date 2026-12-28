@@ -152,4 +152,21 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
   });
+
+  testWidgets('展示页的独立开关和文字各有一个动作', (t) async {
+    await t.pumpWidget(const UiGallery());
+    await t.pumpAndSettle();
+    final sw = find.byKey(const ValueKey('preview-filter-visible'));
+    expect(t.widget<QhSwitch>(sw).value, isTrue);
+    await t.tap(sw);
+    await t.pumpAndSettle();
+    expect(t.widget<QhSwitch>(sw).value, isFalse);
+    expect(find.byType(BottomSheet), findsNothing);
+    await t.tap(find.text('工作日重点'));
+    await t.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(t.widget<QhSwitch>(sw).value, isFalse);
+  });
 }

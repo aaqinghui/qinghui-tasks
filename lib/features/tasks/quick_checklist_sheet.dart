@@ -106,11 +106,16 @@ class _QuickChecklistSheetState extends State<_QuickChecklistSheet> {
                         QhDraftCheck(
                           key: ValueKey(_items[index].id),
                           value: _items[index].completed,
+                          semanticLabel: _items[index].title,
                           title: TextFormField(
                             key: ValueKey(
                               'quick-checklist-${_items[index].id}',
                             ),
                             initialValue: _items[index].title,
+                            style: qhDraftTextStyle(
+                              context,
+                              _items[index].completed,
+                            ),
                             decoration: const InputDecoration(
                               filled: false,
                               isDense: true,
