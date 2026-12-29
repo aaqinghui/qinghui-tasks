@@ -72,7 +72,188 @@ Future<void> _openCalendarView(WidgetTester tester, String actionName) async {
   await tester.pumpAndSettle();
 }
 
+Finder _cell(DateTime date) =>
+    find.byKey(ValueKey('month-day-${isoDate(date)}'));
+
+List<Color> _dotColors(WidgetTester tester, DateTime date) {
+  final cell = _cell(date);
+  final bounds = tester.getRect(cell);
+  final dots = <Color>[];
+  for (final element
+      in find
+          .descendant(of: cell, matching: find.byType(DecoratedBox))
+          .evaluate()) {
+    final box = element.renderObject as RenderBox;
+    if (box.size != const Size.square(5)) continue;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    expect(bounds.intersect(rect), rect);
+    final decoration =
+        (element.widget as DecoratedBox).decoration as BoxDecoration;
+    dots.add(decoration.color!);
+  }
+  return dots;
+}
+
 void main() {
+  for (final limit in [3, 6]) {
+    testWidgets('简约月历优先展示不同颜色，换日与切回日程月历保留完整安排（每日上限$limit）', (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repo = TaskRepository(database);
+      final now = DateTime.now();
+      DateTime day(int d) => DateTime(now.year, now.month, d);
+      const red = Color(0xFFFF0000),
+          green = Color(0xFF00FF00),
+          blue = Color(0xFF0000FF);
+      final categories = [
+        for (final hex in [
+          '#FF0000',
+          '#00FF00',
+          '#0000FF',
+          '#FFA500',
+          '#8844CC',
+        ])
+          repo.createCategory(name: '分类$hex', color: hex),
+      ];
+      void add(int d, List<int> colors) {
+        for (var i = 0; i < colors.length; i++) {
+          repo.createTask(
+            TaskDraft(
+              title: '事项$i',
+              categoryId: categories[colors[i]].id,
+              dueDate: day(d),
+              dueTimeMinutes: (9 + i) * 60,
+            ),
+          );
+        }
+      }
+
+      add(10, [0, 0, 0, 1, 2]);
+      add(11, [0, 1, 2, 3, 4]);
+      add(12, [0, 0, 0]);
+      add(13, [1, 1]);
+      add(14, [2]);
+      add(15, [0, 0, 1, 1]);
+      final pending = repo.pendingMutations().length;
+      await _pumpApp(
+        tester,
+        database: database,
+        initialValues: {
+          'calendar.mode': 'month',
+          'calendar.max_tasks_per_day': limit,
+        },
+      );
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+      Future<void> style(String name) async {
+        await tester.tap(find.byTooltip('日历视图与更多'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('视图与显示'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(name));
+        await tester.pumpAndSettle();
+      }
+
+      final title = find.descendant(
+        of: _cell(day(10)),
+        matching: find.text('事项0'),
+      );
+      final overflow = find.descendant(
+        of: _cell(day(10)),
+        matching: find.text('+2'),
+      );
+      expect(title, findsOneWidget);
+      await style('简约月历');
+      expect(title, findsNothing);
+      expect(overflow, findsNothing);
+      expect(_dotColors(tester, day(10)), [red, green, blue]);
+      expect(_dotColors(tester, day(11)), [red, green, blue]);
+      expect(_dotColors(tester, day(12)), [red, red, red]);
+      expect(_dotColors(tester, day(13)), [green, green]);
+      expect(_dotColors(tester, day(14)), [blue]);
+      expect(_dotColors(tester, day(15)), [red, green, red]);
+      expect(_dotColors(tester, day(16)), isEmpty);
+      final panel = find.byKey(const ValueKey('month-day-panel'));
+      await tester.tap(_cell(day(10)));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: panel, matching: find.textContaining('事项')),
+        findsNWidgets(5),
+      );
+      expect(_dotColors(tester, day(10)), [red, green, blue]);
+      await tester.tap(_cell(day(16)));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: panel, matching: find.text('当天没有安排')),
+        findsOneWidget,
+      );
+      await style('日程月历');
+      expect(title, findsOneWidget);
+      expect(overflow, limit == 3 ? findsOneWidget : findsNothing);
+      expect(panel, findsNothing);
+      expect(repo.pendingMutations().length, pending);
+    });
+  }
+
+  testWidgets('简约月历大字号和农历下显示外部日程颜色，隐藏已完成任务不占点', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repo = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final hidden = repo.createTask(TaskDraft(title: '隐藏项', dueDate: today));
+    repo.setCompleted(hidden.id, true);
+    ExternalCalendarRepository(database).replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 'team',
+          kind: 'ics',
+          name: '工作',
+          color: '#7B6DD8',
+          enabled: true,
+        ),
+      ],
+      events: [
+        ExternalEvent(
+          id: 'meeting',
+          subscriptionId: 'team',
+          calendarName: '工作',
+          title: '周会',
+          startDate: today,
+          endDate: today,
+          color: '#7B6DD8',
+        ),
+      ],
+    );
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await _pumpApp(
+      tester,
+      database: database,
+      size: const Size(390, 960),
+      textScaleFactor: 2,
+      initialValues: const {
+        'calendar.mode': 'month',
+        'calendar.month_style': 'compact',
+        'calendar.show_lunar': true,
+        'tasks.completed_mode': 'hide',
+      },
+    );
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+    expect(_dotColors(tester, today), [const Color(0xFF7B6DD8)]);
+    expect(
+      find.descendant(of: _cell(today), matching: find.text('周会')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('month-day-panel')),
+        matching: find.text('周会'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'day timeline lays out overlaps, all-day items and read-only external events',
     (tester) async {
