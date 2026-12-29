@@ -7,6 +7,7 @@ require (
 	github.com/emersion/go-webdav v0.7.0
 	github.com/glebarez/sqlite v1.11.0
 	github.com/google/uuid v1.6.0
+	github.com/rivo/uniseg v0.4.7
 	github.com/teambition/rrule-go v1.8.2
 	golang.org/x/crypto v0.52.0
 	gorm.io/datatypes v1.2.7

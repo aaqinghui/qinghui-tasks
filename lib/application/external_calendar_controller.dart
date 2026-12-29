@@ -1,5 +1,5 @@
 // Owns independent subscription and event refreshes for the active workspace.
-// The HTTP session lives in memory. Persist only metadata and dated occurrences.
+// Dedicated calendar credentials are isolated from task account selection.
 // Generation checks must cover all awaits across logout and account changes.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +10,7 @@ import '../domain/services/generated/qh_control_policy.dart';
 import '../domain/services/local_date.dart';
 import 'task_controller.dart';
 import 'sync_controller.dart';
+import 'subscription_session.dart';
 
 const _externalRangePaddingDays = 31;
 
@@ -97,13 +98,21 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
   @override
   ExternalEventsState build() {
     final cache = ref.watch(externalCalendarRepositoryProvider);
+    final dedicated = ref.watch(subscriptionLoginProvider);
+    final ownCache =
+        dedicated?.source != null &&
+        dedicated!.source ==
+            ref
+                .read(taskRepositoryProvider)
+                .ledger
+                .get('subscriptions', 'owner');
     final sync = ref.watch(
-      syncControllerProvider.select(
+      subscriptionAccessProvider.select(
         (sync) => (
           authenticated: sync.authenticated,
           email: sync.email,
           serverUrl: sync.serverUrl,
-          workspaceId: sync.authenticated
+          workspaceId: sync.authenticated || ownCache
               ? sync.workspaceId
               : sync.syncState.workspaceId,
           boundServerUrl: sync.syncState.serverUrl,
@@ -128,16 +137,19 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       _mutating = false;
       // Refreshing credentials for the same disk-bound account invalidates
       // in-flight work, but must not erase its offline data before a fetch.
-      if (!sync.authenticated ||
-          previous.email != sync.email ||
-          previous.serverUrl != sync.serverUrl ||
-          previous.workspaceId != sync.workspaceId) {
+      // Dedicated identity transitions already clear the old cache atomically
+      // at login/logout. A placeholder becoming a verified session is not logout.
+      if (!ownCache &&
+          (!sync.authenticated ||
+              previous.email != sync.email ||
+              previous.serverUrl != sync.serverUrl ||
+              previous.workspaceId != sync.workspaceId)) {
         cache.clear();
       }
       cache.setSyncing(false);
     }
     final active = sync.authenticated;
-    // The HTTP token is process-only, so a cold start is unauthenticated.
+    // Until the dedicated session is restored, do not expose a task account cache.
     // Read the disk cache only when the saved identity still matches the
     // database binding; otherwise stale data could belong to another workspace.
     final bound =
@@ -145,7 +157,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         sync.boundServerUrl.isNotEmpty &&
         sync.serverUrl == sync.boundServerUrl &&
         sync.email.isNotEmpty;
-    final cacheReadable = active || bound;
+    final cacheReadable = active || ownCache || bound;
     final cachedEvents = cache.events();
     final cachedSubscriptions = cache.subscriptions();
     final cachedAt = cache.cachedAt();
@@ -167,15 +179,24 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       loading: active,
       error: active || (cacheReadable && cachedEvents.isNotEmpty)
           ? ''
-          : '登录同步账号后可读取外部日历',
+          : '登录后可读取外部日历',
     );
   }
 
+  Future<void> _expire(String token, String message) async {
+    if (ref.read(subscriptionAccessProvider).token != token) return;
+    if (ref.read(subscriptionLoginProvider)?.token == token) {
+      await ref.read(subscriptionLoginProvider.notifier).disconnect();
+    } else {
+      await ref.read(syncControllerProvider.notifier).expireSession(message);
+    }
+  }
+
   Future<void> refresh() async {
-    final sync = ref.read(syncControllerProvider);
+    final sync = ref.read(subscriptionAccessProvider);
     final token = sync.token;
     if (token == null || sync.workspaceId.isEmpty) {
-      state = state.copyWith(error: '登录同步账号后可读取外部日历');
+      state = state.copyWith(error: '登录后可读取外部日历');
       return;
     }
     await _requestFetch(forceRefresh: true);
@@ -183,7 +204,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
 
   /// Fetches only the visible range when the cached coverage is incomplete.
   Future<void> ensureRange(DateTime from, DateTime to) async {
-    final sync = ref.read(syncControllerProvider);
+    final sync = ref.read(subscriptionAccessProvider);
     final token = sync.token;
     if (token == null || sync.workspaceId.isEmpty) return;
     final cacheRepository = ref.read(externalCalendarRepositoryProvider);
@@ -233,7 +254,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         requestedFrom = visible.from;
         requestedTo = visible.to;
       }
-      final sync = ref.read(syncControllerProvider);
+      final sync = ref.read(subscriptionAccessProvider);
       if (sync.token == null || sync.workspaceId.isEmpty) break;
       final cacheRepository = ref.read(externalCalendarRepositoryProvider);
       final coverage = cacheRepository.coverage();
@@ -254,7 +275,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
 
   Future<void> _fetchWindow(DateTime from, DateTime to, int generation) async {
     if (!ref.mounted || generation != _generation) return;
-    final sync = ref.read(syncControllerProvider);
+    final sync = ref.read(subscriptionAccessProvider);
     final token = sync.token;
     if (token == null || sync.workspaceId.isEmpty) return;
     final cacheRepository = ref.read(externalCalendarRepositoryProvider);
@@ -305,9 +326,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
     } on SyncApiException catch (error) {
       if (!ref.mounted || generation != _generation) return;
       if (error.statusCode == 401) {
-        await ref
-            .read(syncControllerProvider.notifier)
-            .expireSession(error.message);
+        await _expire(token, error.message);
         return;
       }
       state = state.copyWith(loading: false, error: error.message);
@@ -380,7 +399,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
   Future<void> _mutate(
     Future<void> Function(QinghuiSyncClient, SyncViewState, String) write,
   ) async {
-    final sync = ref.read(syncControllerProvider);
+    final sync = ref.read(subscriptionAccessProvider);
     final token = sync.token;
     if (!sync.authenticated || token == null) {
       throw const SyncApiException('请先登录同步账号');
@@ -394,9 +413,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       if (ref.mounted && generation == _generation) await refresh();
     } on SyncApiException catch (error) {
       if (error.statusCode == 401 && ref.mounted && generation == _generation) {
-        await ref
-            .read(syncControllerProvider.notifier)
-            .expireSession(error.message);
+        await _expire(token, error.message);
       }
       rethrow;
     } finally {

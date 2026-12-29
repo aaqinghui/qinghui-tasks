@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/organizer_controller.dart';
+import '../../data/repositories/nickname_repository.dart';
 import '../../application/habit_controller.dart';
 import '../../application/task_controller.dart';
 import '../../application/desktop_controller.dart';
@@ -25,6 +26,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   final _fileIds = <String>{};
   bool _working = false;
   bool _history = true;
+  bool _nickname = false;
   bool _text = false;
   bool _notes = false, _prefs = false;
   String _message = '';
@@ -42,6 +44,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final json = service.exportJson(
         fileIds: _fileIds,
         includeHistory: _history,
+        includeNickname: _nickname,
         includeHistoryText: _history && _text,
         includeHabitNotes: _notes,
         includeHabitPreferences: _prefs,
@@ -91,7 +94,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final service = BackupService(ref.read(taskRepositoryProvider));
       final preview = service.decode(raw);
       if (!mounted) return;
-      bool restorePreferences = false;
+      bool restorePreferences = false, restoreNickname = false;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -108,6 +111,17 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   '${preview.habits.count == 0 ? '' : '另有 ${preview.habits.count} 个习惯、${preview.habits.records} 条打卡、${preview.habits.notes} 篇日志，其中 ${preview.habits.duplicates} 个习惯已存在。日志另行授权后才会同步。'}'
                   '相同 ID 会跳过，新数据将在本机排队等待同步。',
                 ),
+                if (preview.nickname != null)
+                  CheckboxListTile(
+                    title: Text(
+                      preview.nickname!.isEmpty
+                          ? '清空本机昵称'
+                          : '恢复昵称「${preview.nickname}」',
+                    ),
+                    subtitle: const Text('恢复后需重新开启昵称同步'),
+                    value: restoreNickname,
+                    onChanged: (v) => change(() => restoreNickname = v == true),
+                  ),
                 if (preview.habits.rows.any((f) => f.type == 'setting'))
                   CheckboxListTile(
                     title: const Text('恢复习惯显示偏好'),
@@ -146,6 +160,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           result = service.importJson(
             raw,
             restoreHabitPreferences: restorePreferences,
+            restoreNickname: restoreNickname,
           );
           final changed =
               result.imported > 0 ||
@@ -209,27 +224,20 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Icon(Symbols.backup_rounded, color: palette.primary),
-                      const SizedBox(width: QhSpacing.sm),
-                      Text(
-                        '清辉清单 JSON 备份',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  Text(
-                    '导出任务、子步骤、提醒、标签、项目、回收站和分类。账号令牌及模型密钥不会写入备份。',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.mutedStrong,
+                  if (NicknameRepository(
+                        ref.read(taskRepositoryProvider),
+                      ).value !=
+                      null)
+                    SwitchListTile(
+                      title: const Text('包含昵称'),
+                      value: _nickname,
+                      onChanged: _working
+                          ? null
+                          : (v) => setState(() => _nickname = v),
                     ),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
                   SwitchListTile(
                     title: const Text('包含操作记录'),
-                    subtitle: Text(_history ? '需使用支持动态的版本导入' : '不包含任务动态'),
+
                     value: _history,
                     onChanged: _working
                         ? null

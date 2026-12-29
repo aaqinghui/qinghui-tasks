@@ -73,7 +73,7 @@ class CalendarGateway {
         case 'http':
           return await ref
               .read(syncControllerProvider.notifier)
-              .withCalendarSession(
+              .withVerifiedHttpSession(
                 lease,
                 (sync) => action(
                   HttpCalendarPort(

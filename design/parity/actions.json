@@ -605,7 +605,7 @@
       ]
     },
     "settings.account": {
-      "label": "设置 → 清辉服务器",
+      "label": "设置 → 同步与备份 → 清辉服务器",
       "scene": "account",
       "presentation": "formDialog",
       "sceneRoot": true,
@@ -3062,7 +3062,7 @@
       ]
     },
     "settings.openAccount": {
-      "label": "设置 → 账号与服务器",
+      "label": "设置 → 同步与备份 → 清辉服务器",
       "scene": "settings",
       "presentation": "formDialog",
       "android": [

@@ -181,7 +181,7 @@
   ],
   "settingsHomeSectionTitle": [
     ["preferences section title", ["display"], "偏好设置"],
-    ["account section title", ["account"], "账号与数据"]
+    ["account section title", ["account"], "数据与其他"]
   ],
   "accountIdentityChanges": [
     ["first login does not require account switch", ["", "", "owner@example.com", "https://tasks.example.com"], false],

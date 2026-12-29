@@ -2,6 +2,7 @@
 // Each device uses a separate SQLite file and credential store.
 // A lost response may precede the remote write or follow it.
 import 'dart:convert';
+import 'package:qinghui_tasks/data/repositories/nickname_repository.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -132,6 +133,101 @@ void main() {
   final c = dav.config();
   late DavCloud cloud;
   late DavDevice a, b;
+  test(
+    'missing remote nickname requires explicit recovery without reviving late files',
+    () async {
+      await a.confirm(c);
+      final names = NicknameRepository(a.repo), lease = a.repo.ledger.lease;
+      names.grant(c.source, true);
+      names.edit('第一次');
+      await a.service.syncNickname(lease);
+      final before = Map.of(cloud.files);
+      names.edit('第二次');
+      await a.service.syncNickname(lease);
+      final delayed = Map.of(cloud.files);
+      cloud.files.removeWhere(
+        (key, _) => key.contains('/preferences/v1/profile/'),
+      );
+      final writes = cloud.uploads;
+      await a.service.syncNickname(lease);
+      expect(cloud.uploads, writes);
+      final conflict = a.repo.ledger.get(c.source, 'nick.conflict')!;
+      expect(jsonDecode(conflict)['missing'], true);
+      names.choose(c.source, '第二次', conflict);
+      await a.service.syncNickname(lease);
+      cloud.files.addAll(before);
+      cloud.files.addAll(delayed);
+      await a.service.syncNickname(lease);
+      expect(names.value, '第二次');
+      expect(names.choices(c.source), isEmpty);
+    },
+  );
+  test(
+    'nickname-only edits reach DAV, conflict rather than overwrite, and clear after restart',
+    () async {
+      await a.confirm(c);
+      await b.confirm(c);
+      NicknameRepository names(DavDevice d) => NicknameRepository(d.repo);
+      names(a).edit('小满');
+      await a.service.sync();
+      expect(cloud.files.values.join(), isNot(contains('小满')));
+      for (final d in [a, b]) {
+        names(d).grant(c.source, true);
+        await d.service.sync();
+      }
+      await b.restart();
+      expect(names(b).value, '小满');
+      names(b).edit('小雪');
+      await b.service.sync();
+      names(a).edit('立春');
+      await a.service.sync();
+      expect(a.repo.ledger.get(c.source, 'nick.conflict'), isNotNull);
+      expect(names(a).value, '立春');
+      names(a).edit('惊蛰');
+      expect(names(a).choices(c.source), isNot(contains('立春')));
+      await a.service.syncNickname(a.repo.ledger.lease);
+      expect(names(a).choices(c.source), containsAll(['惊蛰', '小雪']));
+      final conflict = a.repo.ledger.get(c.source, 'nick.conflict')!;
+      names(a).choose(c.source, '小雪', conflict);
+      await a.service.sync();
+      expect(names(a).value, '小雪');
+      names(b).edit('');
+      await b.service.sync();
+      await b.restart();
+      expect(names(b).value, '');
+      await a.service.sync();
+      expect(names(a).value, '');
+    },
+  );
+
+  test(
+    'revocation and a delayed profile PUT cannot resurrect an older nickname',
+    () async {
+      await a.confirm(c);
+      await b.confirm(c);
+      NicknameRepository names(DavDevice d) => NicknameRepository(d.repo);
+      names(a).grant(c.source, true);
+      names(a).edit('旧昵称');
+      cloud.delay = true;
+      await expectLater(
+        a.service.syncNickname(a.repo.ledger.lease),
+        throwsA(isA<S3Error>()),
+      );
+      expect(a.repo.ledger.get(c.source, 'nick.flight'), isNotNull);
+      names(a).grant(c.source, false);
+      names(a).edit('');
+      await a.restart();
+      final before = cloud.requests.length;
+      await a.service.syncNickname(a.repo.ledger.lease);
+      expect(cloud.requests.length, before);
+      names(a).grant(c.source, true);
+      await a.service.syncNickname(a.repo.ledger.lease);
+      cloud.release!();
+      names(b).grant(c.source, true);
+      await b.service.syncNickname(b.repo.ledger.lease);
+      expect(names(b).value, '');
+    },
+  );
   setUp(() async {
     final dir = await Directory.systemTemp.createTemp('qh-dav-');
     cloud = DavCloud();

@@ -6,6 +6,7 @@ part of 'backup_service.dart';
 class BackupDecodeResult {
   const BackupDecodeResult({
     this.history,
+    this.nickname,
     required this.tasks,
     required this.metadata,
     required this.organizer,
@@ -14,6 +15,7 @@ class BackupDecodeResult {
     this.habits = const HabitBackup([], 0),
   });
 
+  final String? nickname;
   final HabitBackup habits;
   final List<Task> tasks;
   final HistoryBundle? history;

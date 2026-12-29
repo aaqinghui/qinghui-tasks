@@ -102,7 +102,10 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
   var total = 0;
   final flight = previous == null ? null : jsonDecode(previous) as HabitJson;
   if (flight != null) keys.add(flight['key']);
-  for (final key in keys) {
+  // DAV does not promise a listing order. Keep both preview reads stable
+  // without dropping any writer or weakening the per-file digest checks.
+  final orderedKeys = keys.toList()..sort();
+  for (final key in orderedKeys) {
     _check(
       key.startsWith('devices/') && key.endsWith('.json') && key.length == 49,
     );

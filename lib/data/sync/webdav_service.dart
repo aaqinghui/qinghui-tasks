@@ -33,11 +33,51 @@ class WebDavService extends FileSyncService<WebDavConfig> {
     recovery: true,
   );
 
+  /// Create only the approved missing user path, never the device folders.
+  Future<bool> createDirectory(
+    WebDavConfig c,
+    String password,
+    int first, {
+    required bool reuseSaved,
+    required bool Function() current,
+  }) => exclusiveDraft(() async {
+    final (_, secret) = credentials(
+      c,
+      c.username,
+      password,
+      reuseSaved: reuseSaved,
+    );
+    final before = ledger.lease;
+    final client = WebDavWire(
+      c,
+      secret,
+      client: _connect?.call(),
+      ledger: ledger,
+    );
+    try {
+      client.setGuard(() {
+        if (!current() || ledger.lease != before) {
+          throw const S3Error('同步位置已变化，请重新测试');
+        }
+      });
+      return await client.createUserDirectory(first);
+    } finally {
+      client.close();
+    }
+  });
+
   @override
-  (String, String) credentials(WebDavConfig c, String access, String secret) {
+  (String, String) credentials(
+    WebDavConfig c,
+    String access,
+    String secret, {
+    bool reuseSaved = true,
+  }) {
     if (access != c.username) throw const S3Error('请检查 WebDAV 用户名');
-    if (secret.isEmpty &&
+    if (reuseSaved &&
+        secret.isEmpty &&
         c.source == config?.source &&
+        c.provider == config?.provider &&
         access == profile['access']) {
       secret = profile['secret'];
     }

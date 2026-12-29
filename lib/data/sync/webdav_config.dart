@@ -33,7 +33,7 @@ void checkDavPath(String value) {
   }
   for (final part in value.split('/')) {
     final s = part.replaceAll(RegExp(r'%(?:25)*2e', caseSensitive: false), '.');
-    if (s == '.' || s == '..') throw _badPath;
+    if (s.trim() == '.' || s.trim() == '..') throw _badPath;
   }
 }
 
@@ -77,6 +77,7 @@ class WebDavConfig implements FileLocation {
       }
       checkDavPath(directory);
       final clean = directory.trim().replaceAll(RegExp(r'^/|/$'), '');
+      checkDavPath(clean);
       final root = clean.split('/');
       if (root.any((part) => part.trim().isEmpty) || clean.contains('://')) {
         throw _badPath;
@@ -96,9 +97,33 @@ class WebDavConfig implements FileLocation {
   final WebDavProvider provider;
   String get directory => '/${root.join('/')}/';
   List<String> get devices => [...root, 'sync', 'devices'];
-  Uri uri(List<String> relative, {bool folder = false}) => base.replace(
-    pathSegments: [...davSegments(base), ...relative, if (folder) ''],
-  );
+  Uri uri(List<String> relative, {bool folder = false}) {
+    for (final segment in relative) {
+      if (segment.isEmpty || segment.contains('/')) throw _badPath;
+      checkDavPath(segment);
+    }
+    final target = base.replace(
+      pathSegments: [...davSegments(base), ...relative, if (folder) ''],
+    );
+    checkTarget(target);
+    return target;
+  }
+
+  /// Check the actual URI after normalization, including proxy path segments.
+  void checkTarget(Uri url) {
+    final prefix = davSegments(base), parts = davSegments(url);
+    if (url.origin != base.origin ||
+        url.userInfo.isNotEmpty ||
+        url.hasQuery ||
+        url.hasFragment ||
+        parts.length < prefix.length) {
+      throw _badPath;
+    }
+    for (var i = 0; i < prefix.length; i++) {
+      if (parts[i] != prefix[i]) throw _badPath;
+    }
+  }
+
   Uri get target => uri(root, folder: true);
   @override
   String get format => 'qinghui.tasks.webdav.sync';

@@ -67,6 +67,29 @@ void main() {
         await tester.pumpAndSettle();
       }
       await press('测试连接');
+      expect(find.text('创建同步目录？'), findsOneWidget);
+      expect(cloud.dirs, {'/proxy/data/'});
+      await press('取消');
+      final directory = find.byType(TextField).at(3);
+      await tester.ensureVisible(directory);
+      await tester.enterText(directory, '/Private/Notes/');
+      await tester.pumpAndSettle();
+      bool retained() =>
+          tester
+              .widget<TextField>(find.byType(TextField).at(2))
+              .controller!
+              .text ==
+          'test password';
+      expect(retained(), isTrue);
+      await press('测试连接');
+      await press('创建并复测');
+      expect(cloud.dirs, {
+        '/proxy/data/',
+        '/proxy/data/Private/',
+        '/proxy/data/Private/Notes/',
+      });
+      expect(service.config, isNull);
+      expect(retained(), isTrue);
       expect(cloud.uploads, 0);
       await press('保存并同步');
       expect(find.text('确认同步位置？'), findsOneWidget);
@@ -77,6 +100,8 @@ void main() {
       await press('确认并同步');
       expect(service.enabled, isTrue);
       expect(cloud.uploads, 1);
+      expect(find.byType(TextField), findsNothing);
+      await press('编辑配置');
       expect(
         tester.widget<TextField>(find.byType(TextField).at(2)).controller!.text,
         isEmpty,

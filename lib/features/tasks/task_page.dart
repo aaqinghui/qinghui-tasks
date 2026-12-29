@@ -87,8 +87,8 @@ class _TaskPageState extends ConsumerState<TaskPage>
       case SyncPullOutcome.needsAccount:
         showQhMessage(
           messenger,
-          '登录服务器后可以同步任务',
-          actionLabel: '同步设置',
+          '尚未开启同步',
+          actionLabel: '选择同步方式',
           onAction: () {
             if (mounted) context.push('/sync');
           },

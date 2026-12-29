@@ -287,7 +287,7 @@
     "settings": [
       {
         "id": "settings.identity",
-        "label": "设置页身份行：打开账号与服务器"
+        "label": "设置页昵称编辑及同步状态入口"
       },
       {
         "id": "settings.group.preferences",
@@ -295,7 +295,7 @@
       },
       {
         "id": "settings.group.account",
-        "label": "账号与数据分组：同步与备份 / 外部日历订阅 / 关于清辉清单"
+        "label": "数据与其他分组：同步与备份 / 外部日历订阅 / 关于清辉清单"
       }
     ],
     "appearance": [

@@ -79,6 +79,10 @@ final appRouter = GoRouter(
     _settingsRoute('/sync/s3', const S3Page()),
     _settingsRoute('/sync/webdav', const WebDavPage()),
     _settingsRoute('/account', const SyncPage(accountOnly: true)),
+    _settingsRoute(
+      '/account/subscription',
+      const SyncPage(subscriptionOnly: true),
+    ),
     _settingsRoute('/transfer', const TransferPage()),
     _settingsRoute('/backup', const BackupPage()),
     GoRoute(
