@@ -8,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
+import '../../design/main_drawer.dart';
 import '../../domain/services/external_url.dart';
 import '../../platform/native_surfaces.dart';
 
@@ -256,12 +257,14 @@ class _MarkdownCodeBlock extends StatelessWidget {
             ),
           ),
           Divider(height: 1, color: palette.line),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(QhSpacing.sm),
-            child: selectable
-                ? SelectableText(text.trimRight(), style: codeStyle)
-                : Text(text.trimRight(), style: codeStyle),
+          DrawerShield(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(QhSpacing.sm),
+              child: selectable
+                  ? SelectableText(text.trimRight(), style: codeStyle)
+                  : Text(text.trimRight(), style: codeStyle),
+            ),
           ),
         ],
       ),
@@ -294,40 +297,42 @@ class _MarkdownTable extends StatelessWidget {
         borderRadius: BorderRadius.circular(QhRadii.md),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          border: TableBorder(
-            horizontalInside: BorderSide(color: palette.line),
-            verticalInside: BorderSide(color: palette.line),
+      child: DrawerShield(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            border: TableBorder(
+              horizontalInside: BorderSide(color: palette.line),
+              verticalInside: BorderSide(color: palette.line),
+            ),
+            children: [
+              if (header.isNotEmpty)
+                TableRow(
+                  decoration: BoxDecoration(color: palette.surface),
+                  children: [
+                    for (var index = 0; index < columns; index++)
+                      _cell(
+                        context,
+                        index < header.length ? header[index] : null,
+                        align: index < align.length ? align[index] : 'left',
+                        header: true,
+                      ),
+                  ],
+                ),
+              for (final row in rows)
+                TableRow(
+                  children: [
+                    for (var index = 0; index < columns; index++)
+                      _cell(
+                        context,
+                        index < row.length ? row[index] : null,
+                        align: index < align.length ? align[index] : 'left',
+                      ),
+                  ],
+                ),
+            ],
           ),
-          children: [
-            if (header.isNotEmpty)
-              TableRow(
-                decoration: BoxDecoration(color: palette.surface),
-                children: [
-                  for (var index = 0; index < columns; index++)
-                    _cell(
-                      context,
-                      index < header.length ? header[index] : null,
-                      align: index < align.length ? align[index] : 'left',
-                      header: true,
-                    ),
-                ],
-              ),
-            for (final row in rows)
-              TableRow(
-                children: [
-                  for (var index = 0; index < columns; index++)
-                    _cell(
-                      context,
-                      index < row.length ? row[index] : null,
-                      align: index < align.length ? align[index] : 'left',
-                    ),
-                ],
-              ),
-          ],
         ),
       ),
     );

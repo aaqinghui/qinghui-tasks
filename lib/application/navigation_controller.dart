@@ -10,18 +10,8 @@ import '../app/app_preferences.dart';
 import '../domain/models/organizer.dart';
 import '../domain/models/task.dart';
 
-enum MainTab {
-  tasks('任务'),
-  matrix('矩阵'),
-  calendar('日历'),
-  mine('我的'),
-  assistant('助手'),
-  habits('习惯');
-
-  const MainTab(this.title);
-
-  final String title;
-}
+import '../domain/models/main_navigation.dart';
+export '../domain/models/main_navigation.dart';
 
 enum TaskView { today, inbox, upcoming, all, project, category, filter }
 
@@ -69,10 +59,16 @@ class MainTabController extends Notifier<MainTab> {
     final preferences = ref.watch(sharedPreferencesProvider);
     _preferences = preferences;
     final saved = preferences.getString(_storageKey);
-    return MainTab.values.firstWhere(
+    final target = MainTab.values.firstWhere(
       (tab) => tab.name == saved,
       orElse: () => MainTab.tasks,
     );
+    return ref
+        .read(appPreferencesProvider)
+        .navigation
+        .resolve(
+          target.reopen == ReopenPolicy.restore ? target : MainTab.tasks,
+        );
   }
 
   void select(MainTab tab) {
@@ -82,6 +78,7 @@ class MainTabController extends Notifier<MainTab> {
       ref.read(taskSearchOriginProvider.notifier).clear();
       ref.read(calendarCollapseRequestProvider.notifier).close();
     }
+    if (state == tab) return;
     state = tab;
     _preferences.setString(_storageKey, tab.name);
   }

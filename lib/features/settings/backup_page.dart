@@ -2,6 +2,8 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../app/app_preferences.dart';
+import '../../application/navigation_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/habit_controller.dart';
 import '../../application/task_controller.dart';
@@ -26,7 +28,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   bool _working = false;
   bool _history = true;
   bool _text = false;
-  bool _notes = false, _prefs = false;
+  bool _notes = false, _prefs = false, _navigation = false;
   String _message = '';
   bool _error = false;
 
@@ -45,6 +47,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         includeHistoryText: _history && _text,
         includeHabitNotes: _notes,
         includeHabitPreferences: _prefs,
+        includeNavigation: _navigation,
       );
       final now = DateTime.now();
       final name =
@@ -91,7 +94,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final service = BackupService(ref.read(taskRepositoryProvider));
       final preview = service.decode(raw);
       if (!mounted) return;
-      bool restorePreferences = false;
+      bool restorePreferences = false, restoreNavigation = false;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -108,9 +111,22 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   '${preview.habits.count == 0 ? '' : '另有 ${preview.habits.count} 个习惯、${preview.habits.records} 条打卡、${preview.habits.notes} 篇日志，其中 ${preview.habits.duplicates} 个习惯已存在。日志另行授权后才会同步。'}'
                   '相同 ID 会跳过，新数据将在本机排队等待同步。',
                 ),
+                if (preview.navigation case final nav?)
+                  CheckboxListTile(
+                    title: const Text('恢复主导航'),
+                    subtitle: Text(
+                      '${nav.mode == BottomMode.more ? "更多模式" : "横向滑动"} · ${nav.tabs.map((t) => t.title).join("、")}',
+                    ),
+                    value: restoreNavigation,
+                    onChanged: (v) =>
+                        change(() => restoreNavigation = v == true),
+                  ),
                 if (preview.habits.rows.any((f) => f.type == 'setting'))
                   CheckboxListTile(
                     title: const Text('恢复习惯显示偏好'),
+                    subtitle: restoreNavigation
+                        ? const Text('习惯位置以主导航为准')
+                        : null,
                     value: restorePreferences,
                     onChanged: (v) =>
                         change(() => restorePreferences = v == true),
@@ -146,11 +162,13 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           result = service.importJson(
             raw,
             restoreHabitPreferences: restorePreferences,
+            restoreNavigation: restoreNavigation,
           );
           final changed =
               result.imported > 0 ||
               result.importedHabits > 0 ||
-              result.habitSettings > 0;
+              result.habitSettings > 0 ||
+              result.navigationChanged;
           if (changed) {
             ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
           }
@@ -158,6 +176,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         },
       );
       if (!mounted) return;
+      ref.read(appPreferencesProvider.notifier).refreshNavigation();
       ref.read(habitRevisionProvider.notifier).refresh();
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
@@ -165,7 +184,19 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       if (!mounted) return;
       setState(() {
         _working = false;
-        _message = '已导入 ${result.imported} 个任务，跳过 ${result.skipped} 个已存在任务';
+        final navOnly =
+            restoreNavigation &&
+            preview.navigation != null &&
+            preview.tasks.isEmpty &&
+            preview.calendars.isEmpty &&
+            preview.habits.count == 0;
+        _message = navOnly
+            ? ''
+            : '已导入 ${result.imported} 个任务，跳过 ${result.skipped} 个已存在任务';
+        if (restoreNavigation && preview.navigation != null) {
+          if (!navOnly) _message += '。';
+          _message += result.navigationChanged ? '已恢复主导航' : '主导航与本机一致';
+        }
         if (preview.calendars.isNotEmpty) {
           _message +=
               '。导入 ${result.importedCalendars} 个文件日历，跳过 ${preview.calendars.length - result.importedCalendars} 个';
@@ -237,6 +268,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                             _history = v;
                             _text = false;
                           }),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('包含主导航'),
+                    value: _navigation,
+                    onChanged: _working
+                        ? null
+                        : (v) => setState(() => _navigation = v == true),
                   ),
                   if (_history)
                     SwitchListTile(

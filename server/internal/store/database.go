@@ -95,7 +95,7 @@ func Migrate(db *gorm.DB) error {
 	}
 	if err := db.AutoMigrate(
 		&User{}, &Workspace{}, &WorkspaceMember{}, &AuthSession{}, &SyncInstance{},
-		&HabitGroup{}, &HabitState{},
+		&HabitGroup{}, &HabitState{}, &NavigationHead{},
 		&AdminSession{}, &AuditEvent{}, &DeviceAuthRequest{},
 		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},

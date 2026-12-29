@@ -15,6 +15,7 @@ import 'package:qinghui_tasks/domain/services/interaction_rules.dart';
 import 'package:qinghui_tasks/features/tasks/completion_feedback.dart';
 import 'package:qinghui_tasks/features/tasks/task_row.dart';
 
+import 'navigation_gallery.dart';
 import 'button_gallery.dart';
 import 'card_gallery.dart';
 
@@ -530,6 +531,16 @@ class _UiGalleryState extends State<UiGallery> {
             trailing: const Icon(Symbols.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const CardGallery()),
+            ),
+          ),
+          ListTile(
+            key: const ValueKey('gallery-navigation-samples'),
+            title: const Text('一级侧滑与底栏'),
+            trailing: const Icon(Symbols.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NavigationGallery(),
+              ),
             ),
           ),
         ],

@@ -69,9 +69,11 @@ class BackupImportResult {
     this.importedHabits = 0,
     this.skippedHabits = 0,
     this.habitSettings = 0,
+    this.navigationChanged = false,
   });
   final int importedCalendars;
   final int importedHabits, skippedHabits, habitSettings;
+  final bool navigationChanged;
 
   final int imported;
   final int skipped;

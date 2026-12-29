@@ -587,6 +587,14 @@ GET /external-events 保留 from、to 日期参数。客户端同时发送 start
 - scheduleReminderEnabled 字段控制排程时刻产生的自动提醒。单次例外缺键时继承，额外提醒独立使用 reminderTimes 与 reminderAnchors。曾保存静音设置的工作区对不支持该语义的同步拉取及推送返回 426，避免旧客户端错误响铃。
 - /sync/push 的撤销删除携带 importUndo 分组键，同一关联组按子项在前的顺序发送。工作区事务内校验版本和活动引用。父项还有活跃子项时保留冲突，离线创建遇到父墓碑不会自动转为顶层任务。超过请求批次上限的关联组暂留本机。
 
+### 7.3 主导航偏好
+
+请求协商 `navigation-preferences-v1`，元数据仅向声明能力的客户端返回该能力。登录验证、工作区归属和实例绑定沿用同步接口。未授权导航不调用下列接口，缺能力保留本机设置。
+
+- `POST /v1/navigation/pull` 请求空对象，返回当前工作区独立的 `heads` 列表，最多 64 个写入者。
+- `POST /v1/navigation/push` 请求和成功回执均为 `{body, digest}`。body 是 UTF-8 JSON 字符串，digest 是其 SHA-256 十六进制摘要。正文格式 `qinghui.navigation` v1，带来源指纹、写入者 UUID、正整数序号、values 和 clocks。values 只允许非空无重复的 `shell.main_tabs` 稳定标识数组及 `shell.main_tabs_mode`（more 或 scroll），clocks 为两键各自的版本向量。单份正文至多 32 KiB。
+- 同一工作区内写入者和序号标识一次提交，首次序号为 1。相同最新序号同文重试返回原回执，过期、跳号或同序异文返回 409，重新读取比较。未协商返回 403，格式错误返回 422。服务端不更改任务修订号。不同写入者并发由客户端逐键比较，冲突由用户选择。协议见[服务端实现](../server/internal/httpapi/navigation.go)和[双端测试](../test/support/navigation_sync_smoke.dart)。
+
 ## 8. 兼容策略
 
 - URL 主版本升级才允许破坏性变更；新增字段向后兼容。

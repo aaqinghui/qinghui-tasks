@@ -3,6 +3,7 @@
 // or display a transport exception, which could include Authorization.
 import 'dart:async';
 import 'calendar_gateway.dart';
+import '../app/app_preferences.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -191,6 +192,20 @@ abstract class FileSyncController<C extends FileLocation>
     // File-backed S3 applies use a separate connection and cannot recursively
     // trigger this listener. Ignore local preferences and calendar cache writes.
     var changed = false;
+    if (ref.read(navigationRepositoryProvider) != null) {
+      ref.listen(appPreferencesProvider, (previous, next) {
+        if (_enabled &&
+            (previous?.mainTabs != next.mainTabs ||
+                previous?.bottomMode != next.bottomMode)) {
+          final nav = ref.read(navigationRepositoryProvider);
+          if (nav != null &&
+              nav.authorized &&
+              nav.book.get(nav.target, 'navigation:pending') != null) {
+            _schedule.request(edit: true);
+          }
+        }
+      });
+    }
     final updates = db.updatesSync.listen((event) {
       if (const {
         'tasks',

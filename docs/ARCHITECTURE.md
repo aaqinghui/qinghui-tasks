@@ -64,6 +64,10 @@ lib/
 - [切换及回退](WEBDAV_SYNC_PROGRESS.md)使用同一数据库内的短事务，不跨网络持锁。清除配置保留业务数据，网络响应不明先核对，旧位置恢复之前需重新选择。清辉服务器接入新客户端前须先升级身份校验接口。
 - 新 Flutter 应用使用自己的 `deviceId`，不复制旧应用待发送队列。个人数据交接优先由服务端同步完成。
 
+### 主导航偏好
+
+导航顺序和底栏模式由 [NavigationRepository](../lib/data/repositories/navigation_repository.dart) 在现有 SQLite 键值表按数据集存储，原 SharedPreferences 用于迁移和兼容镜像。授权、待发、冲突和写入者信息按同步目标隔离。当前页与任务位置只留本机。同步和个人备份仅允许[两项导航值](MAIN_NAVIGATION_IMPLEMENTATION.md)，禁止导出存储表或整个偏好文件。
+
 ## 工具链
 
 - Flutter 官方 SDK 负责 Android/iOS。鸿蒙发行物固定 CPF 正式标签及其 commit；候选分支只做独立试验。

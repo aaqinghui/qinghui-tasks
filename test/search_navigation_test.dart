@@ -83,6 +83,49 @@ Future<void> _enterSearchQuery(
 }
 
 void main() {
+  for (final label in ['任务', '矩阵', '日历']) {
+    testWidgets('更多模式直接重选退出搜索 $label', (t) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      await _pumpApp(
+        t,
+        db,
+        initialValues: const {'shell.main_tabs_mode': 'more'},
+      );
+      await _openSearch(t, label);
+      final input = find.byKey(ValueKey(_searchInputKey(label)));
+      expect(input, findsOneWidget);
+      await t.tap(_bottomTab(label));
+      await t.pumpAndSettle();
+      expect(input, findsNothing);
+    });
+  }
+  testWidgets('从更多选择当前矩阵不退出搜索', (t) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final prefs = await _pumpApp(
+      t,
+      db,
+      initialValues: const {
+        'shell.main_tab': 'matrix',
+        'shell.main_tabs_mode': 'more',
+        'shell.main_tabs': ['tasks', 'mine', 'calendar', 'assistant', 'matrix'],
+      },
+    );
+    await t.tap(find.byTooltip('搜索任务'));
+    await t.pumpAndSettle();
+    await t.tap(_bottomTab('更多'));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(MainMorePanel),
+        matching: find.text('矩阵'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('matrix-search-input')), findsOneWidget);
+    expect(prefs.getString('shell.main_tab'), 'matrix');
+  });
   testWidgets(
     'one local ID survives page changes, edit, undo, trash and reopen',
     (tester) async {

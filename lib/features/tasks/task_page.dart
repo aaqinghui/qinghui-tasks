@@ -1,6 +1,7 @@
 // Task list page for today, inbox, upcoming, all tasks, lists, categories/filters.
 // Uses domain projections for overdue and recurrence rules, persists sort and
 // filter state, and keeps search/drawer back priority aligned with Android.
+import '../../design/main_drawer.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -498,13 +499,15 @@ class _TaskPageState extends ConsumerState<TaskPage>
                               overflow: TextOverflow.ellipsis,
                             ),
                           )
-                        : QhSegmented(
-                            width: QhControl.boardHeaderWidth,
-                            labels: const ['列表', '看板'],
-                            selectedIndex: projectBoard ? 1 : 0,
-                            onSelect: (i) => ref
-                                .read(taskBoardModeProvider.notifier)
-                                .select(i == 1),
+                        : DrawerShield(
+                            child: QhSegmented(
+                              width: QhControl.boardHeaderWidth,
+                              labels: const ['列表', '看板'],
+                              selectedIndex: projectBoard ? 1 : 0,
+                              onSelect: (i) => ref
+                                  .read(taskBoardModeProvider.notifier)
+                                  .select(i == 1),
+                            ),
                           ))
                   : null,
               title: selection.selecting
@@ -514,7 +517,7 @@ class _TaskPageState extends ConsumerState<TaskPage>
                 tooltip: selection.selecting ? '退出多选' : '打开清单导航',
                 onPressed: selection.selecting
                     ? () => ref.read(taskSelectionProvider.notifier).exit()
-                    : () => Scaffold.of(context).openDrawer(),
+                    : () => MainDrawerScope.show(context),
                 icon: Icon(
                   selection.selecting
                       ? Symbols.close_rounded

@@ -17,6 +17,8 @@ import '../data/sync/s3_wire.dart';
 import '../data/sync/http_switch.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../data/sync/habit_exchange.dart';
+import '../data/repositories/navigation_repository.dart';
+import '../data/sync/navigation_exchange.dart';
 import 'habit_controller.dart';
 import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
@@ -688,6 +690,32 @@ class SyncController extends Notifier<SyncViewState> {
       final habitNotes = <String>[];
       final before = habits.revision;
       try {
+        final nav = NavigationRepository(habits.database);
+        if (nav.authorized) {
+          if (!_habitCapabilities.contains(navigationCapability)) {
+            habitNotes.add('服务器尚不支持主导航，已保留本机变更');
+          } else {
+            final result = await NavigationExchange(nav, ticket).syncHttp((
+              push,
+              body,
+            ) {
+              _ensureSessionForToken(token, generation);
+              return _client.navigationRequest(
+                serverUrl: state.serverUrl,
+                token: token,
+                deviceId: state.deviceId,
+                push: push,
+                body: body,
+              );
+            });
+            _ensureSessionForToken(token, generation);
+            if (result.conflicts > 0) {
+              habitNotes.add('主导航有待核对的设置');
+            } else if (result.pulled + result.pushed > 0) {
+              habitNotes.add('主导航已同步');
+            }
+          }
+        }
         for (final scope in habitCapabilities.keys) {
           if (!HabitExchange.enabled(habits, ticket.source, scope)) continue;
           if (!_habitCapabilities.contains(habitCapabilities[scope])) {

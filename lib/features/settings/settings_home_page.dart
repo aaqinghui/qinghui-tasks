@@ -1,3 +1,4 @@
+import '../../design/main_drawer.dart';
 import 'dart:io';
 
 import 'package:qinghui_tasks/design/material.dart';
@@ -157,7 +158,7 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
               if (widget.standalone) {
                 context.pop();
               } else {
-                Scaffold.of(context).openDrawer();
+                MainDrawerScope.show(context);
               }
             },
             icon: Icon(

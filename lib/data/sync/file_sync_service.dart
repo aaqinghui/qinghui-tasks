@@ -16,6 +16,8 @@ import 's3_merge.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
 import 'habit_exchange.dart';
+import 'navigation_exchange.dart';
+import '../repositories/navigation_repository.dart';
 import 'habit_files.dart';
 import 's3_versioned_store.dart';
 import 's3_wire.dart';
@@ -608,6 +610,19 @@ abstract class FileSyncService<C extends FileLocation> {
     S3Result initial,
   ) async {
     var result = initial;
+    // Also entered on the verified directory fast path, before any early return.
+    final navigation = NavigationRepository(repo.habits.database);
+    if (navigation.authorized) {
+      final extra = await NavigationExchange(
+        navigation,
+        ticket,
+      ).syncFiles(c, client);
+      result = (
+        pulled: result.pulled + extra.pulled,
+        pushed: result.pushed + extra.pushed,
+        conflicts: result.conflicts + extra.conflicts,
+      );
+    }
     for (final scope in habitCapabilities.keys) {
       if (!HabitExchange.enabled(repo.habits, c.source, scope)) continue;
       final stream = HabitExchange(repo.habits, ticket, scope);

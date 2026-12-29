@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_preferences.dart';
+import 'data/repositories/navigation_repository.dart';
 import 'features/assistant/assistant_page.dart';
 import 'app/qinghui_app.dart';
 import 'app/system_accent.dart';
@@ -64,6 +65,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
   final support = await getApplicationSupportDirectory();
+  final dbFile = File(p.join(support.path, 'qinghui_tasks.sqlite'));
+  final freshNavigation =
+      !await dbFile.exists() && preferences.getKeys().isEmpty;
   final QhDatabase database;
   try {
     database = QhDatabase.open(p.join(support.path, 'qinghui_tasks.sqlite'));
@@ -93,6 +97,11 @@ Future<void> main() async {
     return;
   }
   configureSystemTimezone(await readSystemTimezone());
+  initializeNavigation(
+    NavigationRepository(database),
+    preferences,
+    fresh: freshNavigation,
+  );
   TaskRepository(database).cleanHistory(afterRestart: true);
   final systemAccentColor = await readSystemAccentColor();
   // Native queues peek without consuming. Avoid starting a WebView that would
@@ -104,6 +113,9 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
+        navigationRepositoryProvider.overrideWithValue(
+          NavigationRepository(database),
+        ),
         desktopAssistantBootProvider.overrideWithValue(readOnly),
         qhDatabaseProvider.overrideWithValue(database),
         systemAccentColorValueProvider.overrideWithValue(systemAccentColor),

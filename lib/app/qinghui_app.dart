@@ -60,6 +60,10 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   late NativeSurfaces _nativeSurfaces;
   Timer? _midnight;
   void _applyHabitTab() {
+    if (ref.read(navigationRepositoryProvider) != null) {
+      ref.read(appPreferencesProvider.notifier).refreshNavigation();
+      return;
+    }
     if (!mounted) return;
     final pos =
         ref.read(habitRepositoryProvider).setting('tabPosition') as int?;

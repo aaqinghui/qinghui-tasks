@@ -17,37 +17,37 @@ abstract interface class HabitFiles {
   Future<void> write(String key, String body);
 }
 
-class _Storage implements HabitFiles {
-  _Storage(this.client, this.path, this.prefix, this.stream);
+class ScopedFiles implements HabitFiles {
+  ScopedFiles(this.client, this.path, this.prefix, this.guard);
   final FileStore client;
   final String path, prefix;
-  final HabitExchange stream;
+  final void Function() guard;
   S3Wire get s3 => (client as VersionedS3Store).wire;
   WebDavWire get dav => client as WebDavWire;
   @override
   Future<List<String>> list() async {
-    stream.guard();
-    if (client is WebDavWire) return dav.habitListing(path, stream.guard);
-    if (client is! VersionedS3Store) throw const S3Error('当前存储未提供习惯分组支持');
+    guard();
+    if (client is WebDavWire) return dav.habitListing(path, guard);
+    if (client is! VersionedS3Store) throw const S3Error('当前存储未提供分组支持');
     final keys = await s3.listSlots('${prefix}devices/');
     return keys.map((key) => key.substring(prefix.length)).toList();
   }
 
   @override
   Future<String?> read(String key) async {
-    stream.guard();
-    if (client is WebDavWire) return dav.readHabit(path, key, stream.guard);
+    guard();
+    if (client is WebDavWire) return dav.readHabit(path, key, guard);
     return s3.read('$prefix$key');
   }
 
   @override
   Future<void> write(String key, String body) async {
-    stream.guard();
+    guard();
     if (client is WebDavWire) {
-      return dav.writeHabit(path, key, body, stream.guard);
+      return dav.writeHabit(path, key, body, guard);
     }
     if (utf8.encode('$prefix$key').length > 850) {
-      throw const S3Error('习惯文件路径过长');
+      throw const S3Error('分组文件路径过长');
     }
     await s3.put('$prefix$key', body);
   }
@@ -63,7 +63,7 @@ Future<({int pulled, int pushed, int conflicts})> syncHabitFiles(
   final prefix = location is S3Config ? '${location.key}.sync/$path/' : '';
   return exchangeHabitFiles(
     stream,
-    _Storage(client, path, prefix, stream),
+    ScopedFiles(client, path, prefix, stream.guard),
     compare: compare,
   );
 }

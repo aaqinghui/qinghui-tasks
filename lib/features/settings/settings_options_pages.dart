@@ -2,6 +2,7 @@
 // tasks, trash retention and external calendar subscriptions.
 // Values persist through AppPreferences; platform capabilities clamp drafts.
 import 'package:qinghui_tasks/design/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -27,16 +28,31 @@ class MainTabsSettingsPage extends ConsumerWidget {
         .toList(growable: false);
     final tabs = preferences.mainTabs;
 
-    void saveTabs(List<MainTab> next) {
-      if (next.indexOf(MainTab.habits) != tabs.indexOf(MainTab.habits)) {
-        ref
-            .read(habitRevisionProvider.notifier)
-            .run(
-              (r) =>
-                  r.setPreference('tabPosition', next.indexOf(MainTab.habits)),
-            );
+    final more = preferences.bottomMode == BottomMode.more;
+    void saveTabs(List<MainTab> next, {BottomMode? mode}) {
+      try {
+        final desired = NavigationLayout(next, mode ?? preferences.bottomMode);
+        controller.saveNavigation(desired, expected: preferences.navigation);
+        if (!MediaQuery.disableAnimationsOf(context) &&
+            ModalRoute.isCurrentOf(context) == true) {
+          HapticFeedback.lightImpact();
+        }
+        if (next.indexOf(MainTab.habits) != tabs.indexOf(MainTab.habits)) {
+          ref.read(habitRevisionProvider.notifier).refresh();
+        }
+      } on Object {
+        controller.refreshNavigation();
+        showQhMessage(
+          ScaffoldMessenger.of(context),
+          '底栏设置保存失败',
+          actionLabel: '重试',
+          onAction: () {
+            if (context.mounted && ModalRoute.isCurrentOf(context) == true) {
+              saveTabs(next, mode: mode);
+            }
+          },
+        );
       }
-      controller.setMainTabs(next);
     }
 
     void move(int index, int delta) {
@@ -61,6 +77,36 @@ class MainTabsSettingsPage extends ConsumerWidget {
           QhSpacing.xxl,
         ),
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.xs,
+              QhSpacing.xs,
+              QhSpacing.xs,
+              QhSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('底栏显示', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: QhSpacing.xs),
+                LayoutBuilder(
+                  builder: (context, box) => QhSegmented(
+                    labels: const ['更多模式', '横向滑动'],
+                    width: box.maxWidth,
+                    selectedIndex: more ? 0 : 1,
+                    onSelect: (i) {
+                      if (i != (more ? 0 : 1)) {
+                        saveTabs(
+                          tabs,
+                          mode: i == 0 ? BottomMode.more : BottomMode.scroll,
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
           // Card consumes the appearance `card` radius from CardTheme;
           // antiAlias clips ripples and per-row semantics stay separate.
           Card(
@@ -90,14 +136,25 @@ class MainTabsSettingsPage extends ConsumerWidget {
                       ),
                       const SizedBox(width: QhSpacing.sm),
                       Text(
-                        '底栏页面',
+                        more ? '常用页面' : '底栏页面',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ],
                   ),
                   const SizedBox(height: QhSpacing.xs),
-                  for (var index = 0; index < tabs.length; index++)
+                  for (var index = 0; index < tabs.length; index++) ...[
+                    if (more && index == NavigationLayout.limit)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: QhSpacing.sm,
+                        ),
+                        child: Text(
+                          '更多',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
                     _MainTabRow(
+                      key: ValueKey(tabs[index]),
                       tab: tabs[index],
                       index: index,
                       count: tabs.length,
@@ -111,6 +168,7 @@ class MainTabsSettingsPage extends ConsumerWidget {
                             )
                           : null,
                     ),
+                  ],
                   if (hidden.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -167,6 +225,7 @@ class MainTabsSettingsPage extends ConsumerWidget {
 
 class _MainTabRow extends StatelessWidget {
   const _MainTabRow({
+    super.key,
     required this.tab,
     required this.index,
     required this.count,
