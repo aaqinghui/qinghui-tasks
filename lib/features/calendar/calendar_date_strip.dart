@@ -32,7 +32,16 @@ class _CalendarDateStrip extends StatefulWidget {
 
 class _CalendarDateStripState extends State<_CalendarDateStrip>
     with SingleTickerProviderStateMixin {
-  late final _shift = AnimationController.unbounded(vsync: this);
+  late final AnimationController _shift;
+
+  @override
+  void initState() {
+    super.initState();
+    // Fixed week/three-day strips never animate their own offset. Initialise
+    // the ticker while mounted, not on its first access during disposal.
+    _shift = AnimationController.unbounded(vsync: this);
+  }
+
   double _origin = 0;
   double _travel = 0;
   int _generation = 0;

@@ -195,4 +195,4 @@
 
 ## 9. 文档交接
 
-开发从 A 批的周五到周六场景开始，先证明当前蓝圈和加号与阅读日不一致。若实施基线已前移，先比对本方案涉及的文件和测试。完成后按 [迁移状态](MIGRATION_STATUS.md) 分列实现、自动化、构建和设备证据。上述新增测试、五视图交互及跨端验证目前均为计划。
+实现与验证见[迁移状态](MIGRATION_STATUS.md)。日期计算沿用现有导航扩展和本地日期函数。列表分组、定位和完成过渡分别见 [日期组](../lib/features/calendar/calendar_agenda_task_card.dart)、[滚动协调](../lib/features/calendar/calendar_agenda_scroll.dart)和[任务归位](../lib/features/calendar/calendar_agenda_completion.dart)。时间轴与年历复用[分页手势](../lib/features/calendar/calendar_period_pager.dart)。交叉用例由 [边界测试](../test/calendar_view_edges_test.dart)、[排期与翻页](../test/calendar_period_paging_test.dart)和[三种传输与个人备份](../tool/calendar_view_roundtrip.dart)覆盖。文中的计划拆分不要求为每个用例单独建文件。
