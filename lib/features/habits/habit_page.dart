@@ -2,6 +2,7 @@
 // Selected calendar days belong to a route; a live "today" follows midnight.
 // Keep the management action outside content so an empty list can be restored.
 import 'dart:async';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../design/material.dart';
@@ -15,9 +16,11 @@ import '../../domain/services/habit_projector.dart';
 import '../../data/repositories/habit_repository.dart';
 import '../../data/repositories/habit_reports.dart';
 import 'habit_tiles.dart';
+import 'habit_action.dart';
 
 part 'habit_editor.dart';
 part 'habit_detail.dart';
+part 'habit_record_feedback.dart';
 part 'habit_management.dart';
 part 'habit_integrations.dart';
 
@@ -107,53 +110,44 @@ Future<void> _record(
   WidgetRef ref,
   HabitProjector p,
   DateTime date, {
-  int? amount,
+  ValueChanged<String>? onAdded,
 }) async {
   final d = p.day(date), h = p.habit;
   if (!d.writable || h.kind == HabitKind.check && d.done) {
     await _daySheet(c, p, date);
     return;
   }
+  final repo = ref.read(habitRepositoryProvider);
+  final lease = repo.ledger.lease;
   if (isoDate(DateTime.now()) != d.day &&
       !await _confirm(c, '补记「${h.name}」', '记录到 ${d.day}', '补记')) {
     return;
   }
   if (!c.mounted) return;
-  late String key;
-  final repo = ref.read(habitRepositoryProvider);
-  if (!_write(c, ref, (r) {
-    key = r.record(h.id, d.day, amount: amount);
-  })) {
-    return;
-  }
-  final entry = repo.find('entry', key);
+  bool current() =>
+      c.mounted &&
+      identical(ref.read(habitRepositoryProvider), repo) &&
+      repo.ledger.lease == lease;
+  if (!current()) return;
   final messenger = ScaffoldMessenger.of(c);
-  final commands = ref.read(habitRevisionProvider.notifier);
-  final lease = repo.ledger.lease;
+  final error = _commitRecord(c, ref, p, date, onAdded: onAdded);
+  if (error == null) return;
+  messenger.removeCurrentSnackBar();
   showQhMessage(
     messenger,
-    h.kind == HabitKind.check
-        ? '已打卡「${h.name}」'
-        : '${h.name} +${amount ?? h.step} ${h.unit}',
-    actionLabel: '撤销',
+    error,
+    actionLabel: '重试',
     onAction: () {
-      try {
-        if (lease != repo.ledger.lease) throw const FormatException('数据空间已变化');
-        commands.run((r) {
-          if (entry != null) {
-            r.changeEntry(entry, null);
-          } else {
-            r.removeObserved(h.id, d.day, {key});
-          }
-        });
-        if (entry == null &&
-            repo.one(h.id, date: date).day(date).done &&
-            messenger.mounted) {
-          showQhMessage(messenger, '另一台设备也已打卡');
+      // The previous SnackBarAction finishes dismissing before a retry can
+      // publish its own undo. Never redirect the retry to a different day.
+      scheduleMicrotask(() {
+        if (!current() || ModalRoute.of(c)?.isCurrent == false) return;
+        if (repo.find('habit', h.id)?.stamp != h.fact.stamp) {
+          showQhMessage(messenger, '习惯已变化，请重新查看');
+          return;
         }
-      } catch (_) {
-        if (messenger.mounted) showQhMessage(messenger, '记录已变化，请在明细中核对');
-      }
+        _record(c, ref, p, date, onAdded: onAdded);
+      });
     },
   );
 }
@@ -189,26 +183,34 @@ Widget _tile(
   final binary = h.kind == HabitKind.check;
   final can = d.writable && !calendar;
   final progress = [
-    if (!binary) '${d.amount}/${d.rule.target} ${h.unit}',
     if (w != null)
       '${h.period.label} · 本周 ${w.done}/${w.target} 天${w.assessed ? '' : ' · 免考核'}',
     if (binary || !can || d.done) d.status,
   ].join(' · ');
-  return HabitRow(
-    key: ValueKey('habit-${h.id}'),
-    name: h.name,
-    icon: _icons[h.icon],
-    tint: _colors(c)[h.color],
-    progress: progress,
-    done: d.done,
-    step: can && !binary ? h.step : null,
-    onMenu: menu,
-    onOpen: () => calendar
-        ? _daySheet(c, p, date)
-        : _page(c, HabitDetail(id: h.id, date: date)),
-    onValue: can && !binary ? () => _amountDialog(c, ref, p, date) : null,
-    actionLabel: !can ? '查看当日明细' : null,
-    onRecord: () => can ? _record(c, ref, p, date) : _daySheet(c, p, date),
+  // A retry must expire if this slot is reused for another date.
+  return Builder(
+    key: ValueKey((h.id, d.day, calendar)),
+    builder: (rowContext) => HabitRow(
+      key: ValueKey('habit-${h.id}'),
+      name: h.name,
+      icon: _icons[h.icon],
+      tint: _colors(c)[h.color],
+      progress: progress,
+      meter: binary
+          ? null
+          : (value: d.amount, goal: d.rule.target, unit: h.unit),
+      done: d.done,
+      step: can && !binary ? h.step : null,
+      onMenu: menu,
+      onOpen: () => calendar
+          ? _daySheet(c, p, date, readOnly: true)
+          : _page(c, HabitDetail(id: h.id, date: date)),
+      onValue: can && !binary ? () => _amountDialog(c, ref, p, date) : null,
+      actionLabel: !can ? '查看当日明细' : null,
+      onRecord: () => can
+          ? _record(rowContext, ref, p, date)
+          : _daySheet(c, p, date, readOnly: calendar),
+    ),
   );
 }
 

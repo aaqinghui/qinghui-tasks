@@ -71,6 +71,7 @@ Future<TaskSchedule?> showTaskDateTimeSheet(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
+    sheetAnimationStyle: qhSheetMotion(context),
     showDragHandle: false,
     clipBehavior: Clip.antiAlias,
     isDismissible: false,

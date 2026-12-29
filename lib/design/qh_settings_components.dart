@@ -32,7 +32,7 @@ class QhSettingsSectionTitle extends StatelessWidget {
   }
 }
 
-class QhSettingsActionRow extends StatelessWidget {
+class QhSettingsActionRow extends StatefulWidget {
   const QhSettingsActionRow({
     super.key,
     required this.icon,
@@ -49,53 +49,210 @@ class QhSettingsActionRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  State<QhSettingsActionRow> createState() => _QhSettingsActionRowState();
+}
+
+class _QhSettingsActionRowState extends State<QhSettingsActionRow>
+    with SingleTickerProviderStateMixin {
+  late final _pressure = AnimationController.unbounded(vsync: this);
+  late final _states = WidgetStatesController()..addListener(_updatePress);
+  bool _down = false;
+  bool _reduce = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduce = MediaQuery.disableAnimationsOf(context);
+    if (_reduce) _pressure.value = 0;
+  }
+
+  @override
+  void didUpdateWidget(QhSettingsActionRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && oldWidget.onTap != null) {
+      _down = false;
+      _pressure.value = 0;
+    }
+  }
+
+  // The ListTile owns gesture arbitration and keyboard activation. A scroll
+  // cancels the press without committing a tap or playing a success bounce.
+  void _updatePress() {
+    final down =
+        widget.onTap != null && _states.value.contains(WidgetState.pressed);
+    if (_down == down) return;
+    _down = down;
+    if (_reduce) return;
+    _pressure.animateTo(
+      down ? 1 : 0,
+      duration: const Duration(milliseconds: QhMotionMs.pressMs),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _activate() {
+    if (!_reduce) {
+      _pressure.value = 1;
+      _pressure.animateTo(
+        0,
+        duration: const Duration(milliseconds: QhMotionMs.standardMs),
+        curve: Curves.easeOutBack,
+      );
+    }
+    widget.onTap?.call();
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    _pressure.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    // Material ListTile owns tap semantics, focus and ink. Per-tile styles keep
-    // the settings row contract (34 icon tile, titleSmall, right-aligned value
-    // and 16 trailing arrow) without restyling other pages' ListTiles through
-    // ListTileTheme.
-    return ListTile(
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-      horizontalTitleGap: QhSpacing.sm,
-      minLeadingWidth: QhControl.settingsIconTile,
-      leading: Container(
-        width: QhControl.settingsIconTile,
-        height: QhControl.settingsIconTile,
-        decoration: BoxDecoration(
-          color: palette.canvas,
-          borderRadius: BorderRadius.circular(QhRadii.icon),
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final hasValue = widget.value.isNotEmpty;
+    final title = Text(
+      widget.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: textTheme.titleSmall,
+    );
+    return Theme(
+      data: theme.copyWith(
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: palette.primarySoft.withValues(
+          alpha: QhControl.rowWashOpacity,
         ),
-        child: Icon(icon, size: 19, color: palette.mutedStrong),
       ),
-      title: Row(
-        children: [
-          Text(title, style: textTheme.titleSmall),
-          if (value.isNotEmpty) ...[
-            const SizedBox(width: QhSpacing.sm),
-            Expanded(
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: palette.mutedStrong,
+      child: ListTile(
+        onTap: widget.onTap == null ? null : _activate,
+        statesController: _states,
+        contentPadding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+        horizontalTitleGap: QhSpacing.sm,
+        minLeadingWidth: QhControl.settingsIconTile,
+        leading: AnimatedBuilder(
+          animation: _pressure,
+          builder: (context, child) {
+            final p = _pressure.value;
+            return Transform.scale(
+              scale: 1 - (1 - QhControl.settingPressScale) * p,
+              transformHitTests: false,
+              child: Container(
+                width: QhControl.settingsIconTile,
+                height: QhControl.settingsIconTile,
+                decoration: BoxDecoration(
+                  color: Color.lerp(palette.canvas, palette.primarySoft, p),
+                  borderRadius: BorderRadius.circular(QhRadii.icon),
+                ),
+                child: Icon(
+                  widget.icon,
+                  size: QhControl.settingIconSize,
+                  color: Color.lerp(
+                    palette.mutedStrong,
+                    palette.primaryPressed,
+                    p,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ],
+            );
+          },
+        ),
+        title: !hasValue
+            ? title
+            : LayoutBuilder(
+                builder: (context, box) {
+                  // Reserve a readable value slot while keeping the ordinary
+                  // title at its natural width and the value flush with the end.
+                  final reserve = math.min(
+                    box.maxWidth / 3,
+                    MediaQuery.textScalerOf(
+                          context,
+                        ).scale(QhType.bodyMediumSize) *
+                        2,
+                  );
+                  return Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(
+                            0,
+                            box.maxWidth - reserve - QhSpacing.sm,
+                          ),
+                        ),
+                        child: title,
+                      ),
+                      const SizedBox(width: QhSpacing.sm),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: Duration(
+                            milliseconds: _reduce ? 0 : QhMotionMs.standardMs,
+                          ),
+                          layoutBuilder: (current, previous) => current!,
+                          transitionBuilder: _valueTransition,
+                          child: Text(
+                            widget.value,
+                            key: ValueKey(widget.value),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: palette.mutedStrong,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+        trailing:
+            widget.trailing ?? _SettingsChevron(_pressure, palette.mutedStrong),
       ),
-      trailing:
-          trailing ??
-          Icon(
-            Symbols.chevron_right_rounded,
-            size: 16,
-            color: palette.mutedStrong,
-          ),
+    );
+  }
+
+  static Widget _valueTransition(Widget child, Animation<double> animation) =>
+      AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (_, child) {
+          final progress = Curves.easeOut.transform(animation.value);
+          return Transform.translate(
+            offset: Offset(0, QhControl.settingValueTravel * (1 - progress)),
+            child: Opacity(opacity: .25 + .75 * progress, child: child),
+          );
+        },
+      );
+}
+
+// Keep the standard Icon slot and hit geometry while moving only its glyph.
+class _SettingsChevron extends Icon {
+  const _SettingsChevron(this.pressure, Color color)
+    : super(
+        Symbols.chevron_right_rounded,
+        size: QhControl.settingArrowSize,
+        color: color,
+      );
+  final Animation<double> pressure;
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return AnimatedBuilder(
+      animation: pressure,
+      child: super.build(context),
+      builder: (_, child) => Transform.translate(
+        offset: Offset(
+          direction * QhControl.settingArrowTravel * pressure.value,
+          0,
+        ),
+        transformHitTests: false,
+        child: child,
+      ),
     );
   }
 }

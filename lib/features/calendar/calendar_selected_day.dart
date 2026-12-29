@@ -301,26 +301,76 @@ class _CalendarSelectedDayPanelState
             ),
             Divider(height: 1, color: palette.line),
             Expanded(
-              child:
-                  widget.tasks.isEmpty &&
-                      widget.events.isEmpty &&
-                      habits.isEmpty
-                  ? Center(
-                      child: Text(
-                        '当天没有安排',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: palette.mutedStrong,
+              child: _DayContents(
+                date: widget.date,
+                inline: widget.inline,
+                child:
+                    widget.tasks.isEmpty &&
+                        widget.events.isEmpty &&
+                        habits.isEmpty
+                    ? Center(
+                        child: Text(
+                          '当天没有安排',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: palette.mutedStrong),
                         ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                        children: content,
                       ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                      children: content,
-                    ),
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+// Swap just the day contents. The surrounding expansion owns the week
+// anchor, and an outgoing task must never remain clickable or readable.
+class _DayContents extends StatelessWidget {
+  const _DayContents({
+    required this.date,
+    required this.inline,
+    required this.child,
+  });
+  final DateTime date;
+  final bool inline;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!inline) return child;
+    return AnimatedSwitcher(
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context)
+            ? 0
+            : QhMotionMs.standardMs,
+      ),
+      switchInCurve: Curves.easeOut,
+      layoutBuilder: (current, previous) => current!,
+      transitionBuilder: _transition,
+      child: KeyedSubtree(key: ValueKey(date), child: child),
+    );
+  }
+
+  static Widget _transition(Widget child, Animation<double> progress) =>
+      AnimatedBuilder(
+        animation: progress,
+        child: child,
+        builder: (_, body) => Opacity(
+          key: const ValueKey('month-content-entry'),
+          opacity: .28 + .72 * progress.value,
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              QhControl.calendarDayTravel * (1 - progress.value),
+            ),
+            transformHitTests: false,
+            child: body,
+          ),
+        ),
+      );
 }

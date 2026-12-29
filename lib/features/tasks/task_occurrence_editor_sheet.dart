@@ -651,6 +651,7 @@ class _TaskOccurrenceEditorSheetState
                               QhDraftCheck(
                                 key: ValueKey(item.id),
                                 value: item.completed,
+                                semanticLabel: item.title,
                                 onChanged: (value) => setState(() {
                                   _checkedAt[item.id] = DateTime.now();
                                   _checklist = [
@@ -666,6 +667,10 @@ class _TaskOccurrenceEditorSheetState
                               Expanded(
                                 child: TextFormField(
                                   initialValue: item.title,
+                                  style: qhDraftTextStyle(
+                                    context,
+                                    item.completed,
+                                  ),
                                   decoration: const InputDecoration(
                                     filled: false,
                                     isDense: true,

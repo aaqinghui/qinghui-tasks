@@ -334,6 +334,44 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
+  testWidgets('紧凑录入保留右侧添加位置，键盘开合不重排图标和输入框', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(
+      tester,
+      database: database,
+      appearance: const AppearanceConfig(preset: 'compact'),
+      size: const Size(390, 844),
+    );
+    showQuickAddSheet(
+      tester.element(find.byType(Scaffold).first),
+      initialText: '准备行程',
+    );
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('quick-add-submit'));
+    final input = find.byKey(const ValueKey('quick-add-input'));
+    final tools = find.byKey(const ValueKey('quick-add-tools'));
+    final bounds = tester.getRect(submit);
+    final text = tester.getRect(input);
+    final center = tester.getCenter(tools);
+    expect(bounds.right, closeTo(text.right, 1));
+    expect(bounds.width, lessThan(text.width));
+    expect(tester.getSize(tools).height, 48);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(544));
+    expect(tester.getRect(submit).size, bounds.size);
+    expect(tester.getCenter(tools).dx, center.dx);
+    expect(tester.getRect(input).size, text.size);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(submit), bounds);
+    expect(tester.getCenter(tools), center);
+    expect(tester.widget<TextField>(input).controller!.text, '准备行程');
+    expect(TaskRepository(database).listActive(), isEmpty);
+  });
+
   testWidgets('quick add menus follow today page scope', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

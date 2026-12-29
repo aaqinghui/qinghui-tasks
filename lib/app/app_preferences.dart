@@ -343,23 +343,49 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     }
   }
 
-  void setFilterVisible(String key, bool visible) {
-    if (key.isEmpty) return;
-    final next = {...state.hiddenFilterKeys};
-    if (visible) {
-      next.remove(key);
-    } else {
-      next.add(key);
-    }
-    state = state.copyWith(hiddenFilterKeys: next);
-    if (next.isEmpty) {
-      _preferences.remove(_hiddenFilterKeysKey);
-    } else {
-      _preferences.setStringList(
-        _hiddenFilterKeysKey,
-        next.toList(growable: false)..sort(),
-      );
-    }
+  Future<void> _filterWrites = Future<void>.value();
+
+  /// Visibility is stored as one list. Derive each edit after the preceding
+  /// write settles so a failed change cannot leak into another filter.
+  Future<bool> setFilterVisible(String key, bool visible) {
+    final store = _preferences;
+    final write = _filterWrites.then((_) async {
+      if (key.isEmpty || !ref.mounted || !identical(store, _preferences)) {
+        return false;
+      }
+      final previous = state.hiddenFilterKeys;
+      final alreadyVisible = !previous.contains(key);
+      if (alreadyVisible == visible) return true;
+      final next = {...previous};
+      if (visible) {
+        next.remove(key);
+      } else {
+        next.add(key);
+      }
+      Future<bool> persist(Set<String> hidden) async {
+        try {
+          return hidden.isEmpty
+              ? await store.remove(_hiddenFilterKeysKey)
+              : await store.setStringList(
+                  _hiddenFilterKeysKey,
+                  hidden.toList()..sort(),
+                );
+        } catch (_) {
+          return false;
+        }
+      }
+
+      if (!await persist(next)) {
+        // SharedPreferences also mutates its in-process cache on rejection.
+        await persist(previous);
+        return false;
+      }
+      if (!ref.mounted || !identical(store, _preferences)) return false;
+      state = state.copyWith(hiddenFilterKeys: next);
+      return true;
+    });
+    _filterWrites = write.then<void>((_) {});
+    return write;
   }
 
   /// Applies one complete appearance draft and rolls back on storage failure.

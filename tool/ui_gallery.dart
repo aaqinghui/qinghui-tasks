@@ -15,6 +15,9 @@ import 'package:qinghui_tasks/domain/services/interaction_rules.dart';
 import 'package:qinghui_tasks/features/tasks/completion_feedback.dart';
 import 'package:qinghui_tasks/features/tasks/task_row.dart';
 
+import 'button_gallery.dart';
+import 'card_gallery.dart';
+
 void main() => runApp(const UiGallery());
 
 /// Local examples for manual inspection and widget regression tests.
@@ -33,6 +36,8 @@ class _UiGalleryState extends State<UiGallery> {
   QhPaletteName palette = QhPaletteName.qinghui;
   int tab = 0;
   bool showDone = false;
+  bool filterVisible = true;
+  String previewCondition = '高优先级';
   bool checked = false;
   bool invalid = false;
   String project = 'inbox';
@@ -257,6 +262,31 @@ class _UiGalleryState extends State<UiGallery> {
               value: showDone,
               onChanged: (v) => setState(() => showDone = v),
             ),
+            ListTile(
+              title: const Text('工作日重点'),
+              subtitle: Text(previewCondition),
+              onTap: () async {
+                final next = await showChoiceSheet<String>(
+                  context,
+                  title: '编辑筛选条件',
+                  selected: previewCondition,
+                  choices: const {
+                    '高优先级': '高优先级',
+                    '未来 7 天': '未来 7 天',
+                    '未完成': '未完成',
+                  },
+                );
+                if (mounted && next != null) {
+                  setState(() => previewCondition = next);
+                }
+              },
+              trailing: QhSwitch(
+                key: const ValueKey('preview-filter-visible'),
+                semanticLabel: '在侧栏显示工作日重点',
+                value: filterVisible,
+                onChanged: (v) => setState(() => filterVisible = v),
+              ),
+            ),
             const QhSwitchTile(
               title: Text('暂不可用'),
               value: false,
@@ -306,33 +336,36 @@ class _UiGalleryState extends State<UiGallery> {
 
   void toggle(BuildContext context, int index) {
     if (pending.containsKey(index)) return;
-    if (done.contains(index)) {
-      setState(() => done.remove(index));
-      return;
-    }
-    void finish() {
+    final restoring = done.contains(index);
+    void setDone(bool completed) {
       if (!mounted) return;
       setState(() {
-        pending.remove(index);
-        done.add(index);
+        pending.remove(index)?.cancel();
+        if (completed) {
+          done.add(index);
+        } else {
+          done.remove(index);
+        }
       });
-      if (context.mounted && tab == 1 && index < count) {
-        showCompletion(
-          context,
-          '已完成第 ${index + 1} 项',
-          undo: () => setState(() => done.remove(index)),
-        );
-      }
     }
 
+    showCompletion(
+      context,
+      '${restoring ? '已恢复' : '已完成'}第 ${index + 1} 项',
+      undo: () => setDone(restoring),
+    );
     if (MediaQuery.disableAnimationsOf(context)) {
-      finish();
+      setDone(!restoring);
       return;
     }
     setState(
       () => pending[index] = Timer(
-        Duration(milliseconds: QhInteractionRules.completionHoldMillis),
-        finish,
+        Duration(
+          milliseconds: restoring
+              ? QhMotionMs.standardMs
+              : QhInteractionRules.completionHoldMillis,
+        ),
+        () => setDone(!restoring),
       ),
     );
   }
@@ -395,7 +428,8 @@ class _UiGalleryState extends State<UiGallery> {
               color: '#0F7C83',
               icon: '🌿',
             ),
-            completing: pending.containsKey(id),
+            completing: pending.containsKey(id) && !task.completed,
+            restoring: pending.containsKey(id) && task.completed,
             onToggle: () => toggle(context, id),
             onLongPress: null,
             onTap: () => showDialog<void>(
@@ -480,6 +514,26 @@ class _UiGalleryState extends State<UiGallery> {
       const SizedBox(height: QhSpacing.md),
       const LinearProgressIndicator(value: .6, semanticsLabel: '示例进度'),
       const QhEmptyState(icon: Symbols.search_off_rounded, title: '没有匹配结果'),
+      Column(
+        children: [
+          ListTile(
+            key: const ValueKey('gallery-button-samples'),
+            title: const Text('按钮组件'),
+            trailing: const Icon(Symbols.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ButtonGallery()),
+            ),
+          ),
+          ListTile(
+            key: const ValueKey('gallery-card-samples'),
+            title: const Text('分组与空状态'),
+            trailing: const Icon(Symbols.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const CardGallery()),
+            ),
+          ),
+        ],
+      ),
     ],
   );
 }

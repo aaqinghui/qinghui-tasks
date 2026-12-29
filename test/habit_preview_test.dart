@@ -4,6 +4,27 @@ import 'package:qinghui_tasks/design/qh_theme.dart';
 import '../tool/habit_preview.dart';
 
 void main() {
+  testWidgets('独立示例复用饮水加量和水波，连续三笔可单独回退', (t) async {
+    await t.pumpWidget(
+      MaterialApp(theme: QhTheme.light(), home: const HabitPreview(count: 5)),
+    );
+    await t.pumpAndSettle();
+    final add = find.byTooltip('饮水，增加 250');
+    await t.ensureVisible(add);
+    for (var i = 0; i < 3; i++) {
+      await t.tap(add);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect(find.byKey(const ValueKey('habit-water-wave')), findsNWidgets(3));
+    await t.pumpAndSettle();
+    expect(find.text('今日 1/4'), findsOneWidget);
+    await t.tap(find.text('撤销'));
+    await t.pumpAndSettle();
+    expect(find.text('今日 0/4'), findsOneWidget);
+    expect(find.textContaining('1,250', findRichText: true), findsOneWidget);
+  });
+
   for (final n in [0, 3, 4, 10, 30]) {
     testWidgets('T0 五入口与点击位置 $n', (tester) async {
       tester.view.physicalSize = const Size(390, 844);

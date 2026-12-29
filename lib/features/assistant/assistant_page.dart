@@ -12,6 +12,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../application/agent_controller.dart';
 import '../../application/desktop_controller.dart';
 import '../../application/task_controller.dart';
+import '../../application/task_action_scope.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';

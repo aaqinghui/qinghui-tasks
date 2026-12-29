@@ -71,6 +71,128 @@ void main() {
     repo = TaskRepository(db);
   });
   tearDown(() => db.close());
+  for (final reduced in [false, true]) {
+    testWidgets('第六批 柱体按压不动数字，明细返回只提示来源柱，切换周期自底生长 reduced=$reduced', (t) async {
+      final now = DateTime(2026, 12, 17, 11);
+      final first = repo.createTask(TaskDraft(title: '周四核对', dueDate: now));
+      repo.createTask(
+        TaskDraft(title: '月底核对', dueDate: DateTime(2026, 12, 30)),
+      );
+      if (reduced) {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      await _pumpApp(t, db, now: now);
+      appRouter.push('/statistics');
+      await t.pumpAndSettle();
+      final bucket = find.byKey(const ValueKey('stat-bucket-scheduled-3'));
+      final bar = find.byKey(const ValueKey('stat-bar-scheduled-3'));
+      final arrival = find.byKey(const ValueKey('stat-return-scheduled-3'));
+      expect(bucket, findsOneWidget);
+      await t.ensureVisible(bucket);
+      await t.pumpAndSettle();
+      final rect = t.getRect(bucket);
+      final digit = find.descendant(of: bucket, matching: find.text('1'));
+      final digitRect = t.getRect(digit);
+      final press = await t.startGesture(rect.center);
+      await t.pump(const Duration(milliseconds: 130));
+      await t.pump(const Duration(milliseconds: 120));
+      final scale = t.widget<Transform>(bar).transform;
+      expect(scale.getColumn(0).length, closeTo(reduced ? 1 : .93, .004));
+      expect(scale.getColumn(1).length, closeTo(reduced ? 1 : .96, .004));
+      expect(t.getRect(digit), digitRect);
+      expect(t.getRect(bucket), rect);
+      await press.up();
+      await t.pumpAndSettle();
+      expect(find.text('周四核对'), findsOneWidget);
+      expect(find.text('月底核对'), findsNothing);
+      await t.tap(find.byType(BackButton).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+      expect(arrival, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('stat-return-scheduled-2')),
+        findsNothing,
+      );
+      await t.pump(const Duration(milliseconds: 650));
+      await t.pumpAndSettle();
+      expect(arrival, findsNothing);
+      expect(t.getRect(bucket), rect);
+      await t.ensureVisible(find.text('月').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('月').first);
+      await t.pump();
+      final month = find.byKey(const ValueKey('stat-bar-scheduled-2'));
+      for (int i = 0; i < 15 && find.text('每周安排').evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 12));
+      }
+      await t.pump(const Duration(milliseconds: 70));
+      final matrix = t.widget<Transform>(month);
+      expect(matrix.alignment, Alignment.bottomCenter);
+      if (reduced) {
+        expect(matrix.transform.getColumn(1).length, 1);
+      } else {
+        expect(matrix.transform.getColumn(1).length, inExclusiveRange(.35, 1));
+      }
+      await t.pumpAndSettle();
+      expect(t.widget<Transform>(month).transform.getColumn(1).length, 1);
+      expect(repo.findById(first.id)!.completed, isFalse);
+      appRouter.pop();
+      await t.pumpAndSettle();
+    });
+  }
+
+  testWidgets('第六批 大字横滚明细返回保留原柱位置，未来完成柱不响应', (t) async {
+    final now = DateTime(2026, 12, 17, 11);
+    final done = repo.createTask(TaskDraft(title: '普通任务', dueDate: now));
+    repo.saveTask(
+      done.copyWith(status: TaskStatus.completed, completedAt: now),
+    );
+    repo.createTask(TaskDraft(title: '周日任务', dueDate: DateTime(2026, 12, 20)));
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await _pumpApp(t, db, now: now);
+    t.view.physicalSize = const Size(320, 1530);
+    appRouter.push('/statistics');
+    await t.pumpAndSettle();
+    final end = find.byKey(const ValueKey('stat-bucket-scheduled-6'));
+    await t.ensureVisible(end);
+    await t.pumpAndSettle();
+    final before = t.getRect(end);
+    expect(before.right, lessThanOrEqualTo(320));
+    await t.tap(end);
+    await t.pumpAndSettle();
+    expect(find.text('周日任务'), findsOneWidget);
+    await t.tap(find.byType(BackButton).first);
+    await t.pumpAndSettle();
+    expect(t.getRect(end), before);
+    final chart = find.text('普通任务完成趋势');
+    final scroller = find.descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    await t.scrollUntilVisible(chart, 360, scrollable: scroller.last);
+    final future = find.byKey(const ValueKey('stat-bucket-finished-6'));
+    await t.ensureVisible(future);
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(of: future, matching: find.text('—')),
+      findsOneWidget,
+    );
+    await t.tap(future);
+    await t.pumpAndSettle();
+    expect(chart, findsOneWidget);
+    expect(find.text('完成的普通任务'), findsWidgets);
+    expect(t.takeException(), isNull);
+    appRouter.pop();
+    await t.pumpAndSettle();
+  });
+
   testWidgets('H07 只有习惯也能从统计和每周回顾进入，任务统计仍为空', (t) async {
     final r = repo.habits;
     final id = r.create(

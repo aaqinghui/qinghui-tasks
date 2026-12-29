@@ -4,6 +4,7 @@
 import '../../design/material.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
+import 'habit_action.dart';
 
 /// Separate daily and weekly totals, excluding periods with no obligations.
 class HabitSummary extends StatelessWidget {
@@ -16,9 +17,13 @@ class HabitSummary extends StatelessWidget {
     Widget progress(String label, (int, int) pair, Color color) {
       final value = pair.$1 / pair.$2;
       return Column(
+        key: ValueKey(label),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('$label ${pair.$1}/${pair.$2}', style: text.titleSmall),
+          Semantics(
+            liveRegion: true,
+            child: Text('$label ${pair.$1}/${pair.$2}', style: text.titleSmall),
+          ),
           const SizedBox(height: QhSpacing.xs),
           TweenAnimationBuilder<double>(
             tween: Tween(end: value),
@@ -27,6 +32,7 @@ class HabitSummary extends StatelessWidget {
                 : const Duration(milliseconds: QhMotionMs.standardMs),
             builder: (_, v, child) => ExcludeSemantics(
               child: LinearProgressIndicator(
+                minHeight: QhControl.habitBarHeight,
                 borderRadius: BorderRadius.circular(QhRadii.sm),
                 value: v,
                 color: color,
@@ -66,6 +72,7 @@ class HabitRow extends StatelessWidget {
     required this.onOpen,
     required this.onRecord,
     this.step,
+    this.meter,
     this.tint,
     this.onValue,
     this.onMenu,
@@ -75,6 +82,7 @@ class HabitRow extends StatelessWidget {
   final IconData icon;
   final Color? tint;
   final int? step;
+  final ({int value, int goal, String unit})? meter;
   final bool done;
   final VoidCallback onOpen;
   final VoidCallback? onRecord, onValue, onMenu;
@@ -90,34 +98,75 @@ class HabitRow extends StatelessWidget {
             : done
             ? '查看记录'
             : '打卡');
-    final button = IconButton(
+    final button = HabitAction(
       tooltip: '$name，$label',
-      onPressed: onRecord,
-      color: done ? p.green : color,
-      icon: AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: QhMotionMs.quickMs),
-        child: step != null
-            ? FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '+$step',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: onRecord == null
-                        ? p.muted
-                        : done
-                        ? p.green
-                        : color,
-                  ),
-                ),
-              )
-            : Icon(
-                done ? Icons.check_circle_rounded : Icons.circle_outlined,
-                key: ValueKey(done),
-              ),
-      ),
+      onTap: onRecord,
+      color: color,
+      step: step,
+      water: icon == Icons.water_drop_outlined,
+      readOnly: actionLabel != null,
+      done: done,
     );
+    final current = meter;
+    final textColor = done ? p.green : p.mutedStrong;
+    final body = Theme.of(
+      context,
+    ).textTheme.bodyMedium!.copyWith(color: textColor);
+    Widget caption() {
+      if (current == null) {
+        return Text(
+          progress,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: textColor),
+        );
+      }
+      TextSpan label(int value, String status) => TextSpan(
+        style: body,
+        children: [
+          TextSpan(
+            text: _digits(value),
+            style: TextStyle(
+              color: done ? p.green : color,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          TextSpan(text: ' / ${_digits(current.goal)} ${current.unit}'),
+          if (status.isNotEmpty) TextSpan(text: ' · $status'),
+        ],
+      );
+      final result = Text.rich(
+        label(current.value, progress),
+        semanticsLabel:
+            '${current.value} / ${current.goal} ${current.unit} $progress',
+      );
+      if (done || onValue == null) return result;
+      // Reserve the actual reached label's height at this width, not a fixed
+      // extra line. Crossing the goal should not move the next tap target.
+      return LayoutBuilder(
+        builder: (context, box) {
+          final status = progress.isEmpty ? '已达标' : '$progress · 已达标';
+          final measured = TextPainter(
+            text: label(current.goal, status),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+          )..layout(maxWidth: box.maxWidth);
+          final height = measured.height;
+          measured.dispose();
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
+              child: result,
+            ),
+          );
+        },
+      );
+    }
+
     return Row(
       children: [
         Expanded(
@@ -151,26 +200,22 @@ class HabitRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         if (onValue == null)
-                          Text(
-                            progress,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: done ? p.green : p.mutedStrong,
-                                ),
-                          )
+                          caption()
                         else
-                          InkWell(
-                            onTap: onValue,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: kMinInteractiveDimension,
-                              ),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  progress,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(color: done ? p.green : color),
+                          Semantics(
+                            button: true,
+                            liveRegion: true,
+                            hint: '精确录入$name',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(QhRadii.row),
+                              onTap: onValue,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: QhControl.minTouch,
+                                ),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: caption(),
                                 ),
                               ),
                             ),
@@ -196,3 +241,9 @@ class HabitRow extends StatelessWidget {
     );
   }
 }
+
+// Formatting never changes the underlying amount or the user's unit.
+String _digits(int amount) => amount.toString().replaceAllMapped(
+  RegExp(r'(\d)(?=(\d{3})+$)'),
+  (match) => '${match[1]},',
+);

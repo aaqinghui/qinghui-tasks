@@ -2,6 +2,21 @@
 // A cancelled sheet leaves the caller's draft untouched.
 part of 'quick_add_sheet.dart';
 
+/// Edits the caller's temporary steps without committing the parent task.
+/// Pass a copy of the timestamp map and adopt it only on confirmation.
+Future<List<TaskChecklistItem>?> showQuickChecklistSheet(
+  BuildContext context, {
+  required List<TaskChecklistItem> items,
+  required Map<String, DateTime> checkedAt,
+}) => showModalBottomSheet<List<TaskChecklistItem>>(
+  context: context,
+  isScrollControlled: true,
+  sheetAnimationStyle: qhSheetMotion(context),
+  useSafeArea: true,
+  showDragHandle: false,
+  builder: (_) => _QuickChecklistSheet(items: items, checkedAt: checkedAt),
+);
+
 class _QuickChecklistSheet extends StatefulWidget {
   const _QuickChecklistSheet({required this.items, required this.checkedAt});
 
@@ -106,11 +121,16 @@ class _QuickChecklistSheetState extends State<_QuickChecklistSheet> {
                         QhDraftCheck(
                           key: ValueKey(_items[index].id),
                           value: _items[index].completed,
+                          semanticLabel: _items[index].title,
                           title: TextFormField(
                             key: ValueKey(
                               'quick-checklist-${_items[index].id}',
                             ),
                             initialValue: _items[index].title,
+                            style: qhDraftTextStyle(
+                              context,
+                              _items[index].completed,
+                            ),
                             decoration: const InputDecoration(
                               filled: false,
                               isDense: true,

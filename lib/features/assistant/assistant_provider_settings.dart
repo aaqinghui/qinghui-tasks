@@ -220,7 +220,11 @@ class _ProviderProfileRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: QhSpacing.xs),
-              QhSwitch(value: profile.enabled, onChanged: onToggle),
+              QhSwitch(
+                value: profile.enabled,
+                onChanged: onToggle,
+                semanticLabel: '启用${profile.name}',
+              ),
             ],
           ),
         ),

@@ -7,6 +7,7 @@ import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/material.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
@@ -83,9 +84,12 @@ class TaskGroupSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    final holdingRows = tasks.any(
-      (task) => completingKeys.contains(taskSelectionKey(task)),
-    );
+    final radius =
+        QhAppearanceScope.maybeOf(context)?.radiusFor('card') ??
+        QhRadii.section;
+    final holdingRows =
+        expanded != false &&
+        tasks.any((task) => completingKeys.contains(taskSelectionKey(task)));
     Task? neighborInGroup(int index, int step) {
       final group = manualTaskGroup(tasks[index]);
       for (
@@ -102,6 +106,9 @@ class TaskGroupSection extends StatelessWidget {
     Widget rowFor(Task task, {bool handle = false, int? index}) {
       final id = taskSelectionKey(task);
       final transfer = transfers[id];
+      final landing =
+          transfer != null && task.completed == transfer.toCompleted;
+      final atSource = !landing && completingKeys.contains(id);
       final row = TaskRow(
         key: ValueKey('task-row-${task.id}-${task.occurrenceDate ?? ''}'),
         task: task,
@@ -114,8 +121,9 @@ class TaskGroupSection extends StatelessWidget {
             ? null
             : _kanbanColor(organizer, task),
         selecting: selecting,
-        completing: !task.completed && completingKeys.contains(id),
-        arrived: task.completed && recent == id,
+        completing: !task.completed && atSource,
+        restoring: task.completed && atSource,
+        arrived: landing && task.completed && transfer.moving,
         selected: selectedKeys.contains(taskSelectionKey(task)),
         onTap: () => selecting ? onToggleSelection(task) : onOpen(task),
         onToggle: () => selecting ? onToggleSelection(task) : onToggle(task),
@@ -126,16 +134,22 @@ class TaskGroupSection extends StatelessWidget {
             : null,
         showDate: true,
       );
-      if (transfer != null && (task.completed || completingKeys.contains(id))) {
-        return transfer.slot(row, landing: task.completed);
-      }
-      if (!handle || holdingRows || index == null) return row;
+      // A settled row keeps its locator while manual sorting is available.
+      final content = QhRowRule(
+        visible: task != tasks.last && !atSource && !landing,
+        start: QhSpacing.sm + QhControl.minTouch,
+        end: QhSpacing.sm,
+        child: transfer != null && (landing || atSource)
+            ? transfer.slot(context, row, landing: landing)
+            : row,
+      );
+      if (!handle || holdingRows || index == null) return content;
       final previous = neighborInGroup(index, -1);
       final next = neighborInGroup(index, 1);
-      if (previous == null && next == null) return row;
+      if (previous == null && next == null) return content;
       return Row(
         children: [
-          Expanded(child: row),
+          Expanded(child: content),
           Semantics(
             button: true,
             label: '拖动排序',
@@ -165,7 +179,10 @@ class TaskGroupSection extends StatelessWidget {
 
     final heading = QhGroupHeading(
       key: completedHeader,
-      animateCount: completedHeader != null,
+      animateCount: true,
+      countColor: completedHeader == null
+          ? null
+          : Color.lerp(palette.green, palette.ink, .34),
       recentTitle: completedHeader == null
           ? null
           : transfers[recent]?.task.title,
@@ -181,7 +198,7 @@ class TaskGroupSection extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: Material(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(QhRadii.section),
+        borderRadius: BorderRadius.circular(radius),
         child: SizedBox(
           width: double.infinity,
           child: Padding(
@@ -199,80 +216,92 @@ class TaskGroupSection extends StatelessWidget {
         ),
       ),
     );
-    Widget content;
-    if (expanded == false) {
-      content = const SizedBox.shrink();
-    } else if (tasks.isEmpty) {
-      content = emptyPanel();
-    } else if (onReorder != null) {
-      content = Padding(
-        padding: EdgeInsets.zero,
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(QhRadii.section),
-          clipBehavior: Clip.antiAlias,
-          child: ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: tasks.length,
-            onReorderItem: (oldIndex, newIndex) {
-              // Retained rows are already complete in SQLite. Exclude the
-              // visual order from write commands until they have moved out.
-              if (holdingRows) return;
-              var adjusted = newIndex.clamp(0, tasks.length - 1);
-              if (adjusted == oldIndex) return;
-              final moved = tasks[oldIndex];
-              final reordered = [...tasks]
-                ..removeAt(oldIndex)
-                ..insert(adjusted, moved);
-              final group = manualTaskGroup(moved);
-              if (onMoveRelative != null) {
-                // Match Android: only the row under the drop position can be
-                // the anchor, and only within the moved task's manual group.
-                final anchor = adjusted < oldIndex
-                    ? reordered[adjusted + 1]
-                    : reordered[adjusted - 1];
-                if (manualTaskGroup(anchor) == group) {
-                  onMoveRelative!(moved, anchor, adjusted < oldIndex);
+    Widget buildContent(BuildContext context) {
+      if (tasks.isEmpty) {
+        return emptyPanel();
+      } else if (onReorder != null) {
+        return Padding(
+          padding: EdgeInsets.zero,
+          child: Material(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(radius),
+            clipBehavior: Clip.antiAlias,
+            child: ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: tasks.length,
+              onReorderItem: (oldIndex, newIndex) {
+                // Retained rows are already complete in SQLite. Exclude the
+                // visual order from write commands until they have moved out.
+                if (holdingRows) return;
+                var adjusted = newIndex.clamp(0, tasks.length - 1);
+                if (adjusted == oldIndex) return;
+                final moved = tasks[oldIndex];
+                final reordered = [...tasks]
+                  ..removeAt(oldIndex)
+                  ..insert(adjusted, moved);
+                final group = manualTaskGroup(moved);
+                if (onMoveRelative != null) {
+                  // Match Android: only the row under the drop position can be
+                  // the anchor, and only within the moved task's manual group.
+                  final anchor = adjusted < oldIndex
+                      ? reordered[adjusted + 1]
+                      : reordered[adjusted - 1];
+                  if (manualTaskGroup(anchor) == group) {
+                    onMoveRelative!(moved, anchor, adjusted < oldIndex);
+                  }
+                  return;
                 }
-                return;
-              }
-              final groupIds = [
-                for (final task in reordered)
-                  if (manualTaskGroup(task) == group) task.id,
-              ];
-              onReorder!(groupIds);
-            },
-            itemBuilder: (context, index) => Column(
-              key: ValueKey(
-                'reorder-${tasks[index].id}-${tasks[index].occurrenceDate ?? ''}',
+                final groupIds = [
+                  for (final task in reordered)
+                    if (manualTaskGroup(task) == group) task.id,
+                ];
+                onReorder!(groupIds);
+              },
+              itemBuilder: (context, index) => Column(
+                key: ValueKey(
+                  'reorder-${tasks[index].id}-${tasks[index].occurrenceDate ?? ''}',
+                ),
+                mainAxisSize: MainAxisSize.min,
+                children: [rowFor(tasks[index], handle: true, index: index)],
               ),
-              mainAxisSize: MainAxisSize.min,
-              children: [rowFor(tasks[index], handle: true, index: index)],
             ),
           ),
-        ),
-      );
-    } else {
-      content = QhSectionCard(
-        margin: EdgeInsets.zero,
-        showDividers: false,
-        children: [for (final task in tasks) rowFor(task)],
-      );
+        );
+      } else {
+        return QhSectionCard(
+          radius: radius,
+          margin: EdgeInsets.zero,
+          showDividers: false,
+          children: [for (final task in tasks) rowFor(task)],
+        );
+      }
     }
+
+    final content = expanded == null
+        ? buildContent(context)
+        : QhGroupReveal(
+            expanded: expanded!,
+            child: Builder(builder: buildContent),
+          );
     if (headerInCard) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
         child: Material(
           color: palette.surface,
-          borderRadius: BorderRadius.circular(QhRadii.section),
+          borderRadius: BorderRadius.circular(radius),
+          animationDuration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context)
+                ? 0
+                : QhMotionMs.standardMs,
+          ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               heading,
-              if (expanded != false) content,
+              content,
               if (incomingEmpty != null)
                 SizeTransition(sizeFactor: incomingEmpty!, child: emptyPanel()),
             ],
@@ -284,16 +313,41 @@ class TaskGroupSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         heading,
-        if (expanded != false)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-            child: content,
-          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+          child: content,
+        ),
       ],
     );
   }
 
-  String _kanbanLabel(OrganizerStoreState organizer, Task task) {
+  /// Paint the real content of the moving row without a second hit target.
+  static Widget flightRow(
+    TaskTransfer move,
+    TaskStoreState store,
+    OrganizerStoreState organizer,
+    DateTime today,
+    Map<String, String> tagNames,
+  ) {
+    final task = move.task;
+    return TaskRow(
+      task: task,
+      today: today,
+      category: store.category(task.categoryId),
+      tagNames: tagNames,
+      kanbanLabel: _kanbanLabel(organizer, task),
+      kanbanColor: task.kanbanColumnId.isEmpty
+          ? null
+          : _kanbanColor(organizer, task),
+      flightCompleted: move.toCompleted,
+      onTap: () {},
+      onLongPress: null,
+      onToggle: () {},
+      onSkipInstance: task.occurrenceDate == null ? null : () {},
+    );
+  }
+
+  static String _kanbanLabel(OrganizerStoreState organizer, Task task) {
     if (task.kanbanColumnId.isEmpty) return '';
     return resolveBoardColumnLabel(
       task.kanbanColumnId,
@@ -301,7 +355,7 @@ class TaskGroupSection extends StatelessWidget {
     );
   }
 
-  Color _kanbanColor(OrganizerStoreState organizer, Task task) {
+  static Color _kanbanColor(OrganizerStoreState organizer, Task task) {
     final columns = organizer.columnsFor(task.projectId);
     final column = columns
         .where((item) => item.id == task.kanbanColumnId)

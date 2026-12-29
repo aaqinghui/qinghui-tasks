@@ -25,6 +25,7 @@ class _ExpandingMonthState extends State<_ExpandingMonth>
   late final AnimationController _motion;
   late final Animation<double> _progress;
   int _anchor = 0;
+  bool _reduced = false;
   Widget? _panel;
 
   @override
@@ -40,6 +41,12 @@ class _ExpandingMonthState extends State<_ExpandingMonth>
           }
         });
     _progress = _motion.drive(CurveTween(curve: Curves.fastOutSlowIn));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
     _sync();
   }
 
@@ -53,10 +60,14 @@ class _ExpandingMonthState extends State<_ExpandingMonth>
     if (widget.panel != null && widget.anchor >= 0) {
       _panel = widget.panel;
       _anchor = widget.anchor;
-      if (_motion.isDismissed || _motion.status == AnimationStatus.reverse) {
+      if (_reduced) {
+        _motion.value = 1;
+      } else if (_motion.isDismissed ||
+          _motion.status == AnimationStatus.reverse) {
         _motion.forward();
       }
-    } else if (_motion.isDismissed) {
+    } else if (_reduced || _motion.isDismissed) {
+      if (!_motion.isDismissed) _motion.value = 0;
       _panel = null;
     } else if (_motion.status != AnimationStatus.reverse) {
       _motion.reverse();

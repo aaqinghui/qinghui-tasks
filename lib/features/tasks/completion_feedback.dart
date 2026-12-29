@@ -31,6 +31,7 @@ void showCompletion(
   String message, {
   required VoidCallback undo,
   VoidCallback? view,
+  ValueNotifier<bool>? offerView,
 }) {
   final duration = Duration(
     milliseconds: QhInteractionRules.completionFeedbackMillis,
@@ -48,7 +49,7 @@ void showCompletion(
   }
   // An earlier action (for example a sort) may still have an undo button.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
-  host.show(message, duration, undo, view);
+  host.show(message, duration, undo, view, offerView);
 }
 
 class _CompletionSurfaceState extends State<CompletionSurface> {
@@ -72,6 +73,7 @@ class _CompletionSurfaceState extends State<CompletionSurface> {
     Duration duration,
     VoidCallback undo,
     VoidCallback? view,
+    ValueNotifier<bool>? offerView,
   ) {
     if (!widget.active) return;
     _release();
@@ -87,6 +89,7 @@ class _CompletionSurfaceState extends State<CompletionSurface> {
           undo();
         },
         view: view,
+        offerView: offerView,
         close: MediaQuery.accessibleNavigationOf(context) ? clear : null,
       ),
     );
@@ -141,19 +144,30 @@ class TaskCompletionNotice extends StatelessWidget {
     required this.undo,
     this.close,
     this.view,
+    this.offerView,
   });
   final String message;
   final Duration duration;
   final VoidCallback undo;
   final VoidCallback? close;
   final VoidCallback? view;
+  final ValueNotifier<bool>? offerView;
   @override
   Widget build(BuildContext context) {
     final colors = QhPalette.of(context);
     final actions = Wrap(
       alignment: WrapAlignment.end,
       children: [
-        if (view != null) TextButton(onPressed: view, child: const Text('查看')),
+        if (view != null)
+          if (offerView == null)
+            TextButton(onPressed: view, child: const Text('查看'))
+          else
+            ValueListenableBuilder<bool>(
+              valueListenable: offerView!,
+              builder: (_, enabled, button) =>
+                  enabled ? button! : const SizedBox.shrink(),
+              child: TextButton(onPressed: view, child: const Text('查看')),
+            ),
         TextButton(onPressed: undo, child: const Text('撤销')),
         if (close != null)
           IconButton(

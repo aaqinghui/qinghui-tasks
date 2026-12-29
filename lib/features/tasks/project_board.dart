@@ -18,11 +18,14 @@ import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/board.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/recurrence.dart';
 import 'task_row.dart';
 import 'completion_feedback.dart';
 import '../../application/navigation_controller.dart';
+
+part 'project_board_motion.dart';
 
 enum _RepeatScope { series, occurrence }
 
@@ -46,11 +49,26 @@ class ProjectBoard extends ConsumerStatefulWidget {
   ConsumerState<ProjectBoard> createState() => _ProjectBoardState();
 }
 
-class _ProjectBoardState extends ConsumerState<ProjectBoard> {
+class _ProjectBoardState extends ConsumerState<ProjectBoard>
+    with TickerProviderStateMixin, _BoardFeedback {
   bool _busy = false;
+  Offset? _dropAt;
   final _completing = <String, ({Task task, Timer timer})>{};
   @override
+  void didUpdateWidget(ProjectBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectId != widget.projectId) {
+      _clearMoves();
+      for (final hold in _completing.values) {
+        hold.timer.cancel();
+      }
+      _completing.clear();
+    }
+  }
+
+  @override
   void dispose() {
+    _clearMoves();
     for (final hold in _completing.values) {
       hold.timer.cancel();
     }
@@ -64,9 +82,13 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     String columnId,
     List<BoardColumn> columns,
     ScaffoldMessengerState messenger,
-    VoidCallback undo,
+    bool Function() undo,
   ) {
     final id = taskSelectionKey(card);
+    // A single occurrence selected from its series must never animate
+    // the unrelated master card, even when both share the same task ID.
+    final source = taskBoardColumnId(task);
+    _placeCard(task, source, columnId, drop: _dropAt);
     final completed = columnId == 'completed';
     if (completed) {
       completionHaptic(context);
@@ -99,7 +121,9 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
           return;
         }
         if (mounted) setState(() => _completing.remove(id)?.timer.cancel());
-        undo();
+        if (undo() && mounted) {
+          _placeCard(task, columnId, source);
+        }
       },
     );
   }
@@ -115,8 +139,9 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
 
   Future<void> _runExclusive(
     Task task,
-    Future<void> Function(TaskActionScope, Task) action,
-  ) async {
+    Future<void> Function(TaskActionScope, Task) action, {
+    Offset? dropAt,
+  }) async {
     if (_busy) return;
     final scope = TaskActionScope(
       ProviderScope.containerOf(context, listen: false),
@@ -132,9 +157,11 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       return;
     }
     setState(() => _busy = true);
+    _dropAt = dropAt;
     try {
       await action(scope, before);
     } finally {
+      _dropAt = null;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -344,11 +371,13 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
               ),
           operation: operation,
         );
+        return true;
       } on TaskValidationException catch (error) {
         showQhMessage(messenger, error.message);
       } catch (_) {
         showQhMessage(messenger, '撤销失败');
       }
+      return false;
     });
   }
 
@@ -425,11 +454,13 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
               ),
           operation: operation,
         );
+        return true;
       } on TaskValidationException catch (error) {
         showQhMessage(messenger, error.message);
       } catch (_) {
         showQhMessage(messenger, '撤销失败');
       }
+      return false;
     });
   }
 
@@ -461,6 +492,7 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       for (final group in groups)
         _BoardColumn(
           group: group,
+          wrapCard: _wrapCard,
           completing: _completing.keys.toSet(),
           vertical: sections,
           store: widget.store,
@@ -470,10 +502,11 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
           onOpen: widget.onOpen,
           onToggle: (task) => _toggle(task, columns),
           onChooseColumn: (task) => _chooseColumn(task, columns),
-          onDropTask: (task) => _runExclusive(
+          onDropTask: (task, offset) => _runExclusive(
             task,
             (scope, before) =>
                 _moveTaskLocked(task, group.column.id, columns, scope, before),
+            dropAt: task.repeats ? null : offset,
           ),
         ),
     ];
@@ -488,7 +521,8 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       ),
       children: children,
     );
-    if (boardSync.conflictId == null && !boardSync.pending) return list;
+    final board = _boardWithFeedback(list, groups, tagNames, sections);
+    if (boardSync.conflictId == null && !boardSync.pending) return board;
     return Column(
       children: [
         _BoardSyncStatus(
@@ -508,7 +542,7 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
             }
           },
         ),
-        Expanded(child: list),
+        Expanded(child: board),
       ],
     );
   }
@@ -584,6 +618,7 @@ class _BoardSyncStatus extends StatelessWidget {
 class _BoardColumn extends StatelessWidget {
   const _BoardColumn({
     required this.group,
+    required this.wrapCard,
     required this.completing,
     required this.vertical,
     required this.store,
@@ -606,7 +641,8 @@ class _BoardColumn extends StatelessWidget {
   final ValueChanged<Task> onOpen;
   final ValueChanged<Task> onToggle;
   final ValueChanged<Task> onChooseColumn;
-  final ValueChanged<Task> onDropTask;
+  final Widget Function(Task, Widget) wrapCard;
+  final void Function(Task, Offset) onDropTask;
 
   Widget _card(BuildContext context, Task task) {
     final card = _BoardTaskCard(
@@ -620,32 +656,38 @@ class _BoardColumn extends StatelessWidget {
       onToggle: () => onToggle(task),
       onChoose: () => onChooseColumn(task),
     );
-    if (card.busy) return IgnorePointer(child: card);
-    return LongPressDraggable<Task>(
-      data: task,
-      delay: const Duration(milliseconds: 350),
-      feedback: Material(
-        color: Colors.transparent,
-        child: SizedBox(
-          width: QhControl.boardColumnWidth - QhSpacing.xs * 2,
-          child: Opacity(
-            opacity: 0.92,
-            child: _BoardTaskCard(
-              task: task,
-              store: store,
-              today: today,
-              tagNames: tagNames,
-              palette: palette,
-              busy: false,
-              onTap: () {},
-              onToggle: () {},
-              onChoose: () {},
+    if (card.busy) return wrapCard(task, IgnorePointer(child: card));
+    return wrapCard(
+      task,
+      LongPressDraggable<Task>(
+        data: task,
+        delay: const Duration(milliseconds: QhMotionMs.boardHoldMs),
+        feedback: Material(
+          key: ValueKey('board-lift-${taskSelectionKey(task)}'),
+          elevation: QhControl.boardDragElevation,
+          borderRadius: BorderRadius.circular(QhRadii.lg),
+          color: Colors.transparent,
+          child: SizedBox(
+            width: QhControl.boardColumnWidth - QhSpacing.xs * 2,
+            child: Opacity(
+              opacity: 0.92,
+              child: _BoardTaskCard(
+                task: task,
+                store: store,
+                today: today,
+                tagNames: tagNames,
+                palette: palette,
+                busy: false,
+                onTap: () {},
+                onToggle: () {},
+                onChoose: () {},
+              ),
             ),
           ),
         ),
+        childWhenDragging: Opacity(opacity: 0.35, child: card),
+        child: card,
       ),
-      childWhenDragging: Opacity(opacity: 0.35, child: card),
-      child: card,
     );
   }
 
@@ -687,11 +729,27 @@ class _BoardColumn extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          Text(
-            '${group.tasks.length} 项',
-            style: Theme.of(
-              context,
-            ).textTheme.labelMedium?.copyWith(color: palette.mutedStrong),
+          AnimatedSwitcher(
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context)
+                  ? 0
+                  : QhMotionMs.standardMs,
+            ),
+            layoutBuilder: (current, previous) => current!,
+            transitionBuilder: (child, a) => ScaleTransition(
+              scale: Tween(
+                begin: QhControl.groupCountStart,
+                end: 1.0,
+              ).chain(CurveTween(curve: Curves.easeOutBack)).animate(a),
+              child: child,
+            ),
+            child: Text(
+              '${group.tasks.length} 项',
+              key: ValueKey(group.tasks.length),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Color.lerp(palette.ink, accent, .44),
+              ),
+            ),
           ),
         ],
       ),
@@ -752,7 +810,8 @@ class _BoardColumn extends StatelessWidget {
     return DragTarget<Task>(
       onWillAcceptWithDetails: (details) =>
           !group.sourceOnly && taskBoardColumnId(details.data) != column.id,
-      onAcceptWithDetails: (details) => onDropTask(details.data),
+      onAcceptWithDetails: (details) =>
+          onDropTask(details.data, details.offset),
       builder: (context, candidates, rejected) {
         final highlighted = candidates.isNotEmpty;
         return Container(
@@ -770,10 +829,30 @@ class _BoardColumn extends StatelessWidget {
                   ),
             borderRadius: BorderRadius.circular(QhRadii.lg),
           ),
-          child: Column(
-            mainAxisSize: vertical ? MainAxisSize.min : MainAxisSize.max,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [header, body],
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Column(
+                mainAxisSize: vertical ? MainAxisSize.min : MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [header, body],
+              ),
+              if (highlighted)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      key: ValueKey('board-receive-${column.id}'),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(QhRadii.lg),
+                        border: Border.all(
+                          color: palette.primary,
+                          width: QhControl.boardTargetStroke,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       },

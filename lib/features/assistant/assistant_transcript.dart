@@ -354,7 +354,7 @@ class _TaskResultCard extends ConsumerWidget {
         !deleted &&
         !result.readOnly &&
         !call.name.contains('delete');
-    final content = Row(
+    Widget content(Animation<double>? pressure) => Row(
       children: [
         Icon(
           result.readOnly
@@ -401,23 +401,17 @@ class _TaskResultCard extends ConsumerWidget {
             ],
           ),
         ),
-        if (interactive)
-          Icon(Symbols.chevron_right_rounded, color: palette.mutedStrong),
+        if (interactive) _AgentArrow(pressure: pressure!),
       ],
     );
     return _agentCardFrame(
       context,
       child: !interactive
-          ? content
-          : InkWell(
-              borderRadius: BorderRadius.circular(QhRadii.sm),
-              onTap: () async {
-                await showTaskEditor(context, result.taskId);
-                if (context.mounted) {
-                  ref.read(taskControllerProvider.notifier).refresh();
-                }
-              },
-              child: content,
+          ? content(null)
+          : _AgentEditTarget(
+              key: ValueKey(result.taskId),
+              taskId: result.taskId,
+              builder: content,
             ),
     );
   }

@@ -230,6 +230,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
                         trailing: online
                             ? QhSwitch(
                                 value: item.enabled,
+                                semanticLabel: '启用${item.name}',
                                 onChanged: busy
                                     ? null
                                     : (enabled) =>

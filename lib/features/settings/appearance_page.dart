@@ -483,7 +483,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
               Card(
                 clipBehavior: Clip.antiAlias,
                 semanticContainer: false,
-                child: Column(
+                child: QhSettingsActionGroup(
                   children: [
                     QhSettingsActionRow(
                       key: const ValueKey('appearance-scope'),

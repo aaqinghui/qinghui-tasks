@@ -42,6 +42,90 @@ Finder _day(DateTime date) =>
     find.byKey(ValueKey('month-day-${isoDate(date)}'));
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('第六批 月历只按压日期圆面，取消不选日，快速换日保持同一周和控制位置 reduced=$reduced', (
+      t,
+    ) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final today = dateOnly(DateTime.now());
+      final a = DateTime(today.year, today.month, 10),
+          b = DateTime(today.year, today.month, 17);
+      final repo = TaskRepository(db);
+      repo.createTask(TaskDraft(title: '第一周的记录', dueDate: a));
+      repo.createTask(TaskDraft(title: '第二周的记录', dueDate: b));
+      final pending = repo.pendingMutations().length;
+      if (reduced) {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      await _pumpApp(
+        t,
+        db,
+        initialValues: const {
+          'calendar.mode': 'month',
+          'calendar.month_style': 'schedule',
+        },
+      );
+      await _openMonth(t);
+      final face = find.descendant(of: _day(a), matching: find.text('10'));
+      double scale() => t
+          .renderObject<RenderBox>(face)
+          .getTransformTo(null)
+          .getColumn(0)
+          .length;
+      final rect = t.getRect(_day(a));
+      final press = await t.startGesture(rect.center);
+      await t.pump(const Duration(milliseconds: 120));
+      await t.pump(const Duration(milliseconds: 120));
+      expect(scale(), closeTo(reduced ? 1 : .88, .005));
+      expect(t.getRect(_day(a)), rect);
+      await press.cancel();
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('month-day-panel')), findsNothing);
+      expect(scale(), 1);
+      await t.tap(_day(a));
+      await t.pump();
+      if (reduced) {
+        expect(find.byKey(const ValueKey('month-day-panel')), findsOneWidget);
+      }
+      await t.pump(const Duration(milliseconds: 135));
+      if (!reduced) expect(scale(), greaterThan(1));
+      await t.pumpAndSettle();
+      final anchor = t.getRect(_day(a)),
+          plus = t.getRect(find.byTooltip('在当天添加任务'));
+      await t.tap(_day(b));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+      final incoming = find.byKey(const ValueKey('month-content-entry'));
+      expect(incoming, findsOneWidget);
+      final f = t.widget<Opacity>(incoming).opacity;
+      if (reduced) {
+        expect(f, 1);
+      } else {
+        expect(f, inExclusiveRange(.28, 1));
+      }
+      expect(t.getRect(_day(a)), anchor);
+      expect(t.getRect(find.byTooltip('在当天添加任务')), plus);
+      await t.tap(_day(a));
+      await t.pumpAndSettle();
+      expect(t.widget<Opacity>(incoming).opacity, 1);
+      expect(
+        find.descendant(of: incoming, matching: find.text('第一周的记录')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: incoming, matching: find.text('第二周的记录')),
+        findsNothing,
+      );
+      expect(repo.pendingMutations().length, pending);
+      await t.tap(_day(a));
+      await t.pumpAndSettle();
+      expect(incoming, findsNothing);
+    });
+  }
+
   testWidgets('expanded month day disables paging/FAB and back collapses', (
     tester,
   ) async {
