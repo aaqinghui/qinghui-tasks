@@ -97,6 +97,7 @@ class _SourcesState extends ConsumerState<CalendarSources> {
       });
       ref.invalidate(deviceChoicesProvider);
       if (selected.isNotEmpty) {
+        ref.read(deviceRevokedProvider.notifier).setRevoked(false);
         showQhMessage(
           ScaffoldMessenger.of(context),
           '已关联 ${selected.length} 个本地日历',

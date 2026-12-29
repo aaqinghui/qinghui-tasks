@@ -77,7 +77,7 @@ class _TimelineDropGrid extends StatefulWidget {
   final double hourHeight;
   final int firstHour;
   final int lastHour;
-  final Future<void> Function(Task task, DateTime date, int minutes) onDrop;
+  final ScheduleDrop onDrop;
   final Widget child;
 
   @override
@@ -86,6 +86,18 @@ class _TimelineDropGrid extends StatefulWidget {
 
 class _TimelineDropGridState extends State<_TimelineDropGrid> {
   final _gridKey = GlobalKey();
+  int? _preview;
+
+  int? _minute(Offset offset) {
+    final box = _gridKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached) return null;
+    return snappedTimelineDropMinutes(
+      localY: box.globalToLocal(offset).dy,
+      hourHeight: widget.hourHeight,
+      firstHour: widget.firstHour,
+      totalHours: widget.lastHour - widget.firstHour + 1,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,28 +106,55 @@ class _TimelineDropGridState extends State<_TimelineDropGrid> {
     return SizedBox(
       key: _gridKey,
       height: height,
-      child: DragTarget<Task>(
+      child: DragTarget<CalendarScheduleDrag>(
+        onMove: (details) {
+          final minute = _minute(details.offset);
+          if (minute != _preview) setState(() => _preview = minute);
+        },
+        onLeave: (_) => setState(() => _preview = null),
         onAcceptWithDetails: (details) {
-          final renderObject = _gridKey.currentContext?.findRenderObject();
-          if (renderObject is! RenderBox) return;
-          final local = renderObject.globalToLocal(details.offset);
-          final minutes = snappedTimelineDropMinutes(
-            localY: local.dy,
-            hourHeight: widget.hourHeight,
-            firstHour: widget.firstHour,
-            totalHours: widget.lastHour - widget.firstHour + 1,
-          );
-          widget.onDrop(details.data, widget.day, minutes);
+          final minute = _minute(details.offset);
+          setState(() => _preview = null);
+          if (minute != null) widget.onDrop(details.data, widget.day, minute);
         },
         builder: (context, candidates, rejected) {
-          final active = candidates.isNotEmpty;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: active
-                  ? palette.primary.withValues(alpha: 0.08)
-                  : Colors.transparent,
-            ),
-            child: widget.child,
+          final minute = _preview;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              widget.child,
+              if (candidates.isNotEmpty && minute != null)
+                Positioned(
+                  top:
+                      ((minute / 60 - widget.firstHour) * widget.hourHeight -
+                              46)
+                          .clamp(0.0, height - 48),
+                  left: 1,
+                  right: 1,
+                  child: IgnorePointer(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Material(
+                        key: const ValueKey('calendar-drop-preview'),
+                        borderRadius: BorderRadius.circular(QhRadii.row),
+                        color: palette.primary,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            '${widget.day.month}/${widget.day.day}\n${formatWallTime(minute)}',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: Colors.white),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       ),

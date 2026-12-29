@@ -381,6 +381,12 @@ extension _TaskTaskOrganization on TaskRepository {
           if (current == null ||
               current.deleted ||
               current.purged ||
+              (entry.afterTask != null &&
+                  !_sameTaskRevision(
+                    current,
+                    entry.afterTask!,
+                    entry.occurrenceDate,
+                  )) ||
               _organizationSignature(current) !=
                   entry.afterOrganizationSignature) {
             throw const _UndoGuardFailure();

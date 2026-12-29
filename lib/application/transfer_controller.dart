@@ -22,6 +22,23 @@ typedef CalendarWindow = ({DateTime start, DateTime end, bool tasks});
 final deviceChoicesProvider = Provider(
   (ref) => ref.watch(transferStoreProvider).deviceChoices,
 );
+
+/// A revocation remains visible after clearing the on-device selection.
+/// Reauthorising and selecting sources clears the notice in the same session.
+final deviceRevokedProvider = NotifierProvider<DeviceRevocation, bool>(
+  DeviceRevocation.new,
+);
+
+class DeviceRevocation extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(transferStoreProvider);
+    return false;
+  }
+
+  void setRevoked(bool value) => state = value;
+}
+
 final deviceEventsProvider = FutureProvider.autoDispose
     .family<List<ExternalEvent>, CalendarWindow>((ref, range) async {
       final choices = ref.watch(deviceChoicesProvider);
@@ -32,14 +49,36 @@ final deviceEventsProvider = FutureProvider.autoDispose
             e.key: (name: e.value.name, color: e.value.color),
       };
       if (sources.isEmpty) return [];
-      if (!await DeviceCalendarGateway.allowed()) {
-        if (ref.mounted) {
-          ref.read(transferStoreProvider).setDevices({});
-          ref.invalidate(deviceChoicesProvider);
-        }
+      final store = ref.watch(transferStoreProvider);
+      final lease = store.tasks.ledger.lease;
+      List<ExternalEvent> items;
+      try {
+        items = await DeviceCalendarGateway.events(
+          sources,
+          range.start,
+          range.end,
+        );
+      } on Exception {
+        // Native access may be revoked after the initial permission probe.
+        // Only a confirmed revocation may clear a user's source selection.
+        if (!ref.mounted || lease != store.tasks.ledger.lease) return [];
+        if (await DeviceCalendarGateway.allowed()) rethrow;
+        items = [];
+      }
+      if (!ref.mounted || lease != store.tasks.ledger.lease) return [];
+      final allowed = await DeviceCalendarGateway.allowed();
+      if (!ref.mounted ||
+          lease != store.tasks.ledger.lease ||
+          !identical(choices, ref.read(deviceChoicesProvider))) {
         return [];
       }
-      return DeviceCalendarGateway.events(sources, range.start, range.end);
+      if (!allowed) {
+        store.setDevices({});
+        ref.read(deviceRevokedProvider.notifier).setRevoked(true);
+        ref.invalidate(deviceChoicesProvider);
+        return [];
+      }
+      return items;
     });
 
 final calendarWindowProvider = Provider.autoDispose

@@ -416,11 +416,13 @@ class TaskController extends Notifier<TaskStoreState> {
 
   ({Task task, TaskScheduleUndo undo})? scheduleTaskInterval({
     required String taskId,
+    Task? expected,
     String? occurrenceDate,
     required DateTime start,
     required int durationMinutes,
   }) {
     final result = _repository.scheduleTaskInterval(
+      expected: expected,
       taskId: taskId,
       occurrenceDate: occurrenceDate,
       start: start,

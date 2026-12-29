@@ -148,6 +148,15 @@ abstract final class QhControl {
   static const double calendarStripGap = 6.0;
   static const double calendarExpandedRowHeight = 76.0;
   static const double calendarNowScrollLead = 120.0;
+  static const double timelineSummaryHeight = 48.0;
+  static const double timelineSummaryHeightLarge = 66.0;
+  static const double timelineBlockMinHeight = 28.0;
+  static const double timelineBlockMinHeightLarge = 42.0;
+  static const double timelineBlockNarrowWidth = 78.0;
+  static const double timelineBlockDetailWidth = 130.0;
+  static const double timelineBlockRadius = 5.0;
+  static const double calendarFlickSpeed = 700.0;
+  static const double calendarFlickTravel = 18.0;
   static const double timelineHourHeight = 60.0;
   static const double timelineHourHeightLarge = 96.0;
   static const double timelineHourHeightDense = 48.0;

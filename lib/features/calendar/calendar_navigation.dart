@@ -4,10 +4,31 @@
 part of 'calendar_page.dart';
 
 extension _CalendarNavigation on _CalendarPageState {
+  void _selectReadingDay(DateTime day) {
+    if (_selectedDate == day) return;
+    _updateState(() {
+      if (_mode == _CalendarMode.agenda) _listStart ??= _selectedDate;
+      _selectedDate = day;
+      _visibleMonth = DateTime(day.year, day.month);
+    });
+    if (widget.desktopFocus == null) {
+      ref.read(calendarSelectedDateProvider.notifier).select(day);
+    }
+  }
+
+  void _resetFocus() {
+    _listStart = null;
+    _resumeAgendaDay = null;
+    _searchWeekOffset = null;
+    _searchAnchor = null;
+    _jumpRevision++;
+  }
+
   void _goToday() {
-    final now = DateTime.now();
+    final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     _updateState(() {
+      _resetFocus();
       _selectedDate = today;
       _visibleMonth = DateTime(now.year, now.month);
       _expandedDate = null;
@@ -56,6 +77,14 @@ extension _CalendarNavigation on _CalendarPageState {
       case _CalendarMode.threeDay:
         next = addCalendarDays(_selectedDate, 3 * direction);
       case _CalendarMode.agenda:
+        final start = addCalendarDays(_agendaStart, direction);
+        final end = addCalendarDays(start, 6);
+        _listStart = start;
+        next = _selectedDate.isBefore(start)
+            ? start
+            : _selectedDate.isAfter(end)
+            ? end
+            : _selectedDate;
       case _CalendarMode.day:
         next = addCalendarDays(_selectedDate, direction);
     }
@@ -89,7 +118,7 @@ extension _CalendarNavigation on _CalendarPageState {
       _CalendarMode.threeDay =>
         '${_selectedDate.month}月${_selectedDate.day}日 · 三日',
       _CalendarMode.day => todayDisplayLabel(_selectedDate),
-      _CalendarMode.agenda => '${_selectedDate.month}月${_selectedDate.day}日 起',
+      _CalendarMode.agenda => '${_agendaStart.month}月${_agendaStart.day}日 起',
       _CalendarMode.year => '${_selectedDate.year}年',
     };
   }
@@ -105,7 +134,7 @@ extension _CalendarNavigation on _CalendarPageState {
       _CalendarMode.threeDay =>
         '${_selectedDate.month}.${_selectedDate.day} · 3日',
       _CalendarMode.day => '${_selectedDate.month}月${_selectedDate.day}日',
-      _CalendarMode.agenda => '${_selectedDate.month}月${_selectedDate.day}日',
+      _CalendarMode.agenda => '${_agendaStart.month}月${_agendaStart.day}日',
       _CalendarMode.year => '${_selectedDate.year}',
     };
   }
@@ -131,12 +160,16 @@ extension _CalendarNavigation on _CalendarPageState {
       case _CalendarMode.day:
         return (start: selected, end: selected);
       case _CalendarMode.agenda:
-        return (start: selected, end: addCalendarDays(selected, 6));
+        return (start: _agendaStart, end: addCalendarDays(_agendaStart, 6));
     }
   }
 
   void _setMode(_CalendarMode mode) {
     _updateState(() {
+      if (_mode != mode) {
+        _resetFocus();
+        _waitingOpen = false;
+      }
       _mode = mode;
       if (mode != _CalendarMode.week && mode != _CalendarMode.day) {
         _adjustSchedule = false;
@@ -151,6 +184,13 @@ extension _CalendarNavigation on _CalendarPageState {
       _closeSearch();
     } else {
       _updateState(() {
+        // Search replaces the body. Store the wall-clock position and
+        // the independent week-list offset before it loses its controllers.
+        _searchAnchor = _timelineKey.currentState?.anchor;
+        final week = _weekListKey.currentState?._scroll;
+        _searchWeekOffset = week != null && week.hasClients
+            ? week.offset
+            : null;
         _searchOpen = true;
         _expandedDate = null;
         _monthExpansionAnchor = null;
@@ -170,6 +210,12 @@ extension _CalendarNavigation on _CalendarPageState {
       _query = '';
       _searchAllLists = true;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_searchOpen) {
+        _searchAnchor = null;
+        _searchWeekOffset = null;
+      }
+    });
     if (widget.desktopFocus == null) {
       ref.read(searchOverlayActiveProvider.notifier).setActive(false);
     }
@@ -184,6 +230,7 @@ extension _CalendarNavigation on _CalendarPageState {
     );
     if (picked == null || !mounted) return;
     _updateState(() {
+      _resetFocus();
       _selectedDate = dateOnly(picked);
       _visibleMonth = DateTime(picked.year, picked.month);
       _expandedDate = null;

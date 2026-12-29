@@ -659,6 +659,10 @@ void main() {
       TaskDraft(title: '已完成较早', dueDate: today, dueTimeMinutes: 9 * 60 + 30),
     );
     repository.setCompleted(earlierCompleted.id, true);
+    final nextDone = repository.createTask(
+      TaskDraft(title: '明日已完成', dueDate: tomorrow),
+    );
+    repository.setCompleted(nextDone.id, true);
     ExternalCalendarRepository(database).replaceCache(
       subscriptions: const [
         ExternalCalendarSubscription(
@@ -700,9 +704,8 @@ void main() {
     );
     expect(find.text('已完成日程'), findsNothing);
     expect(find.text('已完成较早'), findsNothing);
-    expect(find.text('已完成'), findsOneWidget);
-
-    await tester.tap(find.text('已完成'));
+    expect(find.text('已完成'), findsNWidgets(2));
+    await tester.tap(find.text('已完成').first);
     await tester.pumpAndSettle();
     expect(find.text('已完成较早'), findsOneWidget);
     expect(find.text('已完成日程'), findsOneWidget);
@@ -712,8 +715,16 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.text('已完成较早')).dy,
+      lessThan(tester.getTopLeft(find.text('明日任务')).dy),
+    );
+    expect(find.text('明日已完成'), findsNothing);
+    await tester.tap(find.text('已完成').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('明日已完成')).dy,
       greaterThan(tester.getTopLeft(find.text('明日任务')).dy),
     );
+    expect(find.text('已完成较早'), findsOneWidget);
   });
 
   testWidgets('week list keeps scroll offset when selecting another day', (

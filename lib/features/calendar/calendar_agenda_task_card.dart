@@ -1,6 +1,6 @@
 // Date-grouped calendar agenda rows with separated completed section.
 // Shares the parent library so private state and callbacks stay private.
-// Keeps date grouping, entry ordering and completed modes aligned with Android.
+// The same TaskRow and original instance entry point serve both lists.
 part of 'calendar_page.dart';
 
 class _CalendarAgendaEntry {
@@ -12,7 +12,7 @@ class _CalendarAgendaEntry {
 
   String get key => task != null
       ? 'task-${task!.id}-${task!.occurrenceDate ?? ''}'
-      : 'event-${event!.id}';
+      : 'event-${event!.subscriptionId}-${event!.id}';
   int get timeMinutes =>
       task?.dueTimeMinutes ??
       task?.endTimeMinutes ??
@@ -42,6 +42,9 @@ int _compareAgendaEntries(
 class _CalendarAgendaList extends ConsumerStatefulWidget {
   const _CalendarAgendaList({
     super.key,
+    required this.owner,
+    required this.selected,
+    required this.revision,
     required this.tasks,
     required this.events,
     required this.rangeStart,
@@ -52,206 +55,311 @@ class _CalendarAgendaList extends ConsumerStatefulWidget {
     required this.completedMode,
     required this.emptyTitle,
     required this.emptyMessage,
-    this.expansionResetKey,
+    this.week = false,
+    this.sourcePending = false,
+    this.onOpen,
   });
-
+  final _CalendarPageState owner;
+  final ValueChanged<Task>? onOpen;
+  final DateTime selected;
+  final int revision;
+  final bool week, sourcePending;
   final List<Task> tasks;
   final List<ExternalEvent> events;
-  final DateTime rangeStart;
-  final DateTime rangeEnd;
-  final DateTime today;
+  final DateTime rangeStart, rangeEnd, today;
   final TaskStoreState store;
   final Map<String, String> tagNames;
   final CompletedDisplayMode completedMode;
-  final String emptyTitle;
-  final String emptyMessage;
-  final Object? expansionResetKey;
-
+  final String emptyTitle, emptyMessage;
   @override
   ConsumerState<_CalendarAgendaList> createState() =>
       _CalendarAgendaListState();
 }
 
-class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
-    with _CalendarCompletion<_CalendarAgendaList> {
-  @override
-  List<Task> get _calendarRows => widget.tasks;
-  late bool _completedExpanded;
+class _AgendaDay {
+  final rows = <_CalendarAgendaEntry>[];
+  final completed = <_CalendarAgendaEntry>[];
+  final continuing = <_CalendarAgendaEntry>[];
+}
 
+class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
+    with TickerProviderStateMixin, _AgendaScroll, _AgendaCompletion {
   @override
   void initState() {
     super.initState();
-    _completedExpanded = widget.completedMode == CompletedDisplayMode.show;
+    _requested = widget.week ? null : widget.selected;
+    if (!widget.week && widget.owner._resumeAgendaDay == widget.selected) {
+      locate(
+        widget.selected,
+        animated: false,
+        within: widget.owner._resumeAgendaOffset,
+      );
+    }
   }
 
   @override
-  void didUpdateWidget(covariant _CalendarAgendaList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.rangeStart != widget.rangeStart ||
-        oldWidget.expansionResetKey != widget.expansionResetKey) {
-      _resetCompletions();
+  void didUpdateWidget(_CalendarAgendaList old) {
+    super.didUpdateWidget(old);
+    if (old.rangeStart != widget.rangeStart ||
+        old.revision != widget.revision ||
+        old.completedMode != widget.completedMode) {
+      _cancelMoves();
     }
-    if (oldWidget.completedMode != widget.completedMode ||
-        oldWidget.expansionResetKey != widget.expansionResetKey) {
-      _completedExpanded = widget.completedMode == CompletedDisplayMode.show;
+    _restoreWindow(old);
+  }
+
+  Map<DateTime, _AgendaDay> _groups() {
+    final result = <DateTime, _AgendaDay>{};
+    final start = widget.rangeStart, end = widget.rangeEnd;
+    void put(_CalendarAgendaEntry item, DateTime? raw, DateTime? until) {
+      if (raw == null) return;
+      final date = dateOnly(raw);
+      final first = date.isBefore(start) ? start : date;
+      final last = until == null || until.isBefore(date)
+          ? date
+          : dateOnly(until);
+      if (last.isBefore(start) || first.isAfter(end)) return;
+      final group = result.putIfAbsent(first, _AgendaDay.new);
+      if (item.task?.completed == true) {
+        if (widget.completedMode != CompletedDisplayMode.hide) {
+          group.completed.add(item);
+        }
+        return;
+      }
+      group.rows.add(item);
+      for (
+        var d = addCalendarDays(first, 1);
+        !d.isAfter(end) && !d.isAfter(last);
+        d = addCalendarDays(d, 1)
+      ) {
+        result.putIfAbsent(d, _AgendaDay.new).continuing.add(item);
+      }
     }
+
+    for (final task in _agendaTasks()) {
+      final raw = task.dueDate ?? task.endDate;
+      put(_CalendarAgendaEntry.task(task), raw, _lastCalendarDay(task));
+    }
+    for (final event in widget.events) {
+      put(_CalendarAgendaEntry.event(event), event.startDate, event.endDate);
+    }
+    for (final group in result.values) {
+      group.rows.sort(_compareAgendaEntries);
+      group.completed.sort(_compareAgendaEntries);
+    }
+    return result;
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    final rangeStart = dateOnly(widget.rangeStart);
-    final rangeEnd = dateOnly(widget.rangeEnd);
-    final groups = <DateTime, List<_CalendarAgendaEntry>>{};
-    final completed = <({DateTime date, Task task})>[];
-    for (final task in _visibleTasks(widget.tasks)) {
-      final rawStart = task.dueDate ?? task.endDate;
-      var date = rawStart == null ? DateTime(9999) : dateOnly(rawStart);
-      if (rawStart != null && date.isBefore(rangeStart)) date = rangeStart;
-      if (task.completed) {
-        completed.add((date: date, task: task));
-        continue;
-      }
-      if (rawStart == null || date.isAfter(rangeEnd)) continue;
-      (groups[date] ??= []).add(_CalendarAgendaEntry.task(task));
+    final groups = _groups();
+    if (groups.isEmpty) {
+      _dates = const [];
+      return widget.sourcePending
+          ? const SizedBox.expand()
+          : QhEmptyState(
+              icon: Symbols.event_note_rounded,
+              title: widget.emptyTitle,
+              message: widget.emptyMessage,
+            );
     }
-    completed.sort((left, right) {
-      final byDate = left.date.compareTo(right.date);
-      if (byDate != 0) return byDate;
-      return _compareAgendaEntries(
-        _CalendarAgendaEntry.task(left.task),
-        _CalendarAgendaEntry.task(right.task),
-      );
-    });
-    for (final event in widget.events) {
-      final start = dateOnly(event.startDate);
-      final rawEnd = dateOnly(event.endDate);
-      final end = rawEnd.isBefore(start) ? start : rawEnd;
-      if (end.isBefore(rangeStart) || start.isAfter(rangeEnd)) continue;
-      final date = start.isBefore(rangeStart) ? rangeStart : start;
-      (groups[date] ??= []).add(_CalendarAgendaEntry.event(event));
+    final requested = _requested;
+    if (requested != null &&
+        !requested.isBefore(widget.rangeStart) &&
+        !requested.isAfter(widget.rangeEnd)) {
+      groups.putIfAbsent(requested, _AgendaDay.new);
     }
-    for (final entries in groups.values) {
-      entries.sort(_compareAgendaEntries);
-    }
-    final dates = groups.keys.toList()..sort();
-    final showCompleted =
-        completed.isNotEmpty &&
-        widget.completedMode != CompletedDisplayMode.hide;
-    if (dates.isEmpty && !showCompleted) {
-      return QhEmptyState(
-        icon: Symbols.event_note_rounded,
-        title: widget.emptyTitle,
-        message: widget.emptyMessage,
-      );
-    }
-    final completedCollapsible =
-        widget.completedMode == CompletedDisplayMode.collapse;
-    final completedVisible =
-        widget.completedMode == CompletedDisplayMode.show || _completedExpanded;
-    return ListView(
-      key: const ValueKey('calendar-agenda-list'),
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.xs,
-        QhSpacing.xxs,
-        QhSpacing.xs,
-        112,
-      ),
+    _dates = groups.keys.toList()..sort();
+    _sections.removeWhere((d, _) => !groups.containsKey(d));
+    _headers.removeWhere((d, _) => !groups.containsKey(d));
+    return Stack(
+      key: _viewport,
+      fit: StackFit.expand,
       children: [
-        for (final date in dates) ...[
-          _CalendarAgendaCard(
-            child: Column(
-              children: [
-                _CalendarAgendaHeader(
-                  title: calendarAgendaDateLabel(date, widget.today),
-                  count: groups[date]!.length,
-                ),
-                Divider(height: 1, color: palette.line),
-                for (var index = 0; index < groups[date]!.length; index++) ...[
-                  if (index > 0) Divider(height: 1, color: palette.line),
-                  _entryRow(context, date, groups[date]![index]),
-                ],
-              ],
-            ),
+        NotificationListener<ScrollNotification>(
+          onNotification: _observe,
+          child: CustomScrollView(
+            key: const ValueKey('calendar-agenda-list'),
+            controller: _scroll,
+            slivers: [
+              for (final d in _dates) _section(d, groups[d]!, palette),
+              SliverLayoutBuilder(
+                builder: (_, constraints) {
+                  final height = constraints.viewportMainAxisExtent;
+                  final remaining = height - _extent(_dates.last);
+                  return SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: widget.week && _requested == null
+                          ? 112
+                          : math.max(112.0, remaining),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: QhSpacing.sm),
-        ],
-        if (showCompleted)
-          _CalendarAgendaCard(
-            child: Column(
-              children: [
-                QhGroupHeading(
-                  title: '已完成',
-                  count: completed.length,
-                  dotColor: palette.green,
-                  expanded: completedCollapsible ? completedVisible : null,
-                  onToggle: completedCollapsible
-                      ? () => setState(
-                          () => _completedExpanded = !_completedExpanded,
-                        )
-                      : null,
-                ),
-                if (completedVisible) ...[
-                  Divider(height: 1, color: palette.line),
-                  for (var index = 0; index < completed.length; index++) ...[
-                    if (index > 0) Divider(height: 1, color: palette.line),
-                    _taskRow(context, completed[index].task, null),
-                  ],
-                ],
-              ],
+        ),
+        for (final move in _moves.values)
+          if (move.moving)
+            move.flight(
+              context,
+              _viewport,
+              _row(move.task, null, flight: true),
             ),
-          ),
       ],
     );
   }
 
-  Widget _entryRow(
-    BuildContext context,
-    DateTime date,
-    _CalendarAgendaEntry entry,
-  ) {
-    final task = entry.task;
-    if (task != null) return _taskRow(context, task, date);
-    return _CalendarAgendaExternalRow(event: entry.event!);
+  Widget _section(DateTime date, _AgendaDay day, QhPalette palette) {
+    final done = day.completed;
+    final key = (widget.week, date);
+    final canFold = widget.completedMode == CompletedDisplayMode.collapse;
+    final expanded = !canFold || widget.owner._expandedDays.contains(key);
+    final empty = day.rows.isEmpty && done.isEmpty && day.continuing.isEmpty;
+    Widget rows(List<_CalendarAgendaEntry> items) {
+      Widget buildRow(int index) {
+        final entry = items[index];
+        return Material(
+          color: palette.surface,
+          child: QhRowRule(
+            visible: index + 1 < items.length,
+            start: QhSpacing.sm + QhControl.minTouch,
+            end: QhSpacing.sm,
+            child: entry.task == null
+                ? _CalendarAgendaExternalRow(event: entry.event!)
+                : _row(entry.task!, date),
+          ),
+        );
+      }
+
+      Widget slice(int start, int end) => SliverList.builder(
+        itemCount: end - start,
+        itemBuilder: (_, i) => buildRow(i + start),
+      );
+      // Only an explicit View request needs a mounted distant target.
+      // Keep the rest of either section lazy, including variable-height rows.
+      final id = _sought;
+      final index = id == null
+          ? -1
+          : items.indexWhere(
+              (e) => e.task != null && taskSelectionKey(e.task!) == id,
+            );
+      if (index < 0) return slice(0, items.length);
+      return SliverMainAxisGroup(
+        slivers: [
+          if (index > 0) slice(0, index),
+          SliverToBoxAdapter(child: buildRow(index)),
+          if (index + 1 < items.length) slice(index + 1, items.length),
+        ],
+      );
+    }
+
+    return SliverMainAxisGroup(
+      key: _sections.putIfAbsent(date, GlobalKey.new),
+      slivers: [
+        PinnedHeaderSliver(
+          child: ColoredBox(
+            color: palette.canvas,
+            child: _CalendarAgendaHeader(
+              title: calendarAgendaDateLabel(date, widget.today),
+              count: day.rows.length,
+            ),
+          ),
+        ),
+        if (empty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                '当天暂无安排',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        if (day.continuing.isNotEmpty)
+          SliverToBoxAdapter(
+            child: TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                useSafeArea: true,
+                builder: (ctx) => SafeArea(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final entry in day.continuing)
+                        if (entry.task != null)
+                          ListTile(
+                            title: Text(entry.title),
+                            onTap: () => showTaskEntry(ctx, entry.task!),
+                          )
+                        else
+                          _CalendarAgendaExternalRow(event: entry.event!),
+                    ],
+                  ),
+                ),
+              ),
+              child: Text('跨日安排 · ${day.continuing.length}'),
+            ),
+          ),
+        if (day.rows.isNotEmpty) rows(day.rows),
+        if (done.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: Material(
+              color: palette.surface,
+              child: QhGroupHeading(
+                key: _headers.putIfAbsent(date, GlobalKey.new),
+                title: '已完成',
+                count: done.length,
+                dotColor: palette.green,
+                recentTitle: _recentTitle(date),
+                animateCount: true,
+                expanded: canFold ? expanded : null,
+                onToggle: canFold
+                    ? () => setState(() {
+                        if (expanded) {
+                          widget.owner._expandedDays.remove(key);
+                        } else {
+                          widget.owner._expandedDays.add(key);
+                        }
+                      })
+                    : null,
+              ),
+            ),
+          ),
+          if (expanded) rows(done),
+        ],
+      ],
+    );
   }
 
-  Widget _taskRow(BuildContext context, Task task, DateTime? date) {
-    return TaskRow(
-      key: ValueKey(
-        'calendar-agenda-task-${task.id}-${task.occurrenceDate ?? ''}',
-      ),
+  Widget _row(Task task, DateTime? date, {bool flight = false}) {
+    final id = taskSelectionKey(task);
+    final move = flight ? null : _moves[id];
+    final landing = move != null && move.toCompleted == task.completed;
+    final source = move != null && !landing;
+    final row = TaskRow(
+      key: flight
+          ? null
+          : ValueKey(
+              'calendar-agenda-task-${task.id}-${task.occurrenceDate ?? ''}',
+            ),
       task: task,
       category: widget.store.category(task.categoryId),
       today: widget.today,
       showDate: true,
       groupDate: date == null ? null : isoDate(date),
       tagNames: widget.tagNames,
-      onTap: () => showTaskEntry(context, task),
-      onToggle: () => _toggleCalendar(task),
-      completing: _holding(task),
-      arrived: task.completed && _latest == taskSelectionKey(task),
+      onTap: () => widget.onOpen != null
+          ? widget.onOpen!(task)
+          : showTaskEntry(context, task),
       onLongPress: () => showTaskEntry(context, task),
+      onToggle: () => _toggle(task),
+      completing: source && !task.completed,
+      restoring: source && task.completed,
+      flightCompleted: flight ? !task.completed : null,
     );
-  }
-}
-
-class _CalendarAgendaCard extends StatelessWidget {
-  const _CalendarAgendaCard({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return Material(
-      color: palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(QhRadii.lg),
-        side: BorderSide(color: palette.line, width: 0.6),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
+    return move == null ? row : move.slot(context, row, landing: landing);
   }
 }
 

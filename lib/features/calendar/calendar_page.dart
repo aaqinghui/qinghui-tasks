@@ -9,6 +9,9 @@ import '../../application/transfer_controller.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -38,9 +41,15 @@ import 'external_event_detail.dart';
 import '../tasks/task_delete_confirmation.dart';
 import '../tasks/task_editor_sheet.dart';
 import '../tasks/task_row.dart';
+import '../tasks/task_transfer.dart';
+import '../../data/repositories/task_repository.dart' show TaskHistory;
 import 'calendar_scheduling_ui.dart';
 
 part 'calendar_date_strip.dart';
+part 'calendar_period_pager.dart';
+part 'calendar_timeline_items.dart';
+part 'calendar_agenda_scroll.dart';
+part 'calendar_agenda_completion.dart';
 part 'calendar_completion.dart';
 part 'calendar_widgets.dart';
 
@@ -66,6 +75,11 @@ enum _CalendarMode { month, week, threeDay, day, year, agenda }
 
 enum _CalendarMonthStyle { compact, schedule }
 
+/// Local wall clock used by calendar navigation and timeline indicators.
+final calendarClockProvider = Provider<DateTime Function()>(
+  (_) => DateTime.now,
+);
+
 class CalendarPage extends ConsumerStatefulWidget {
   const CalendarPage({super.key, this.desktopFocus});
   final CalendarFocus? desktopFocus;
@@ -77,13 +91,40 @@ class CalendarPage extends ConsumerStatefulWidget {
 class _CalendarPageState extends ConsumerState<CalendarPage> {
   void _updateState(VoidCallback change) => setState(change);
 
+  DateTime get _now => ref.read(calendarClockProvider)();
+  Timer? _midnight;
+  late final AppLifecycleListener _lifecycle;
+  void _scheduleCalendarDay() {
+    _midnight?.cancel();
+    final now = _now;
+    _midnight = Timer(
+      addCalendarDays(dateOnly(now), 1).difference(now),
+      _refreshClock,
+    );
+  }
+
+  void _refreshClock() {
+    if (!mounted) return;
+    _scheduleCalendarDay();
+    setState(() {});
+  }
+
   bool _hasEnteredCalendar = false;
   AppPreferences? _desktopPreferences;
   late DateTime _selectedDate;
+  DateTime? _listStart;
+  DateTime get _agendaStart => _listStart ?? _selectedDate;
+  final _agendaKey = GlobalKey<_CalendarAgendaListState>();
+  final _weekListKey = GlobalKey<_CalendarAgendaListState>();
+  final _expandedDays = <(bool, DateTime)>{};
+  int _jumpRevision = 0;
+  DateTime? _resumeAgendaDay;
+  double _resumeAgendaOffset = 0;
   late DateTime _visibleMonth;
   _CalendarMode _mode = _CalendarMode.month;
   _CalendarMonthStyle _monthStyle = _CalendarMonthStyle.schedule;
   bool _weekGrid = true;
+  bool _largeYear = false;
   DateTime? _expandedDate;
   DateTime? _monthExpansionAnchor;
   bool _searchOpen = false;
@@ -93,7 +134,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   bool _adjustSchedule = false;
   List<ExternalEvent> _events = const [];
   List<ExternalEvent>? _fileInput, _remoteInput;
-  final _timelineController = ScrollController();
+  final _timelineController = ScrollController(keepScrollOffset: false);
+  final _timelineKey = GlobalKey<_CalendarTimelineState>();
+  _TimelineAnchor? _searchAnchor;
+  double? _searchWeekOffset;
+  bool _waitingOpen = false;
   String? _lastSavedCalendarState;
   String? _lastExternalRangeKey;
   final Expando<String> _projectedListKeys = Expando<String>();
@@ -117,8 +162,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshClock);
+    _scheduleCalendarDay();
     final preferences = ref.read(sharedPreferencesProvider);
-    final now = DateTime.now();
+    final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     // A browsing position is session state. Ignore legacy calendar.selected_date
     // without erasing display preferences or the user's preferred launch tab.
@@ -154,6 +201,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    _lifecycle.dispose();
     _cancelCalendarSearchTimer();
     _timelineController.dispose();
     _searchController.dispose();
@@ -200,7 +249,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     // Explicit widget navigation always takes precedence over the first visit.
     if (!_hasEnteredCalendar && (active || focused != null)) {
       _hasEnteredCalendar = true;
-      final date = dateOnly(focused?.date ?? DateTime.now());
+      final date = dateOnly(focused?.date ?? _now);
+      _listStart = null;
       _selectedDate = date;
       _visibleMonth = DateTime(date.year, date.month);
     }
@@ -211,6 +261,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         }
         setState(() {
           final requested = dateOnly(focused.date);
+          _listStart = null;
+          _jumpRevision++;
           _selectedDate = requested;
           _visibleMonth = DateTime(focused.date.year, focused.date.month);
           _expandedDate = null;
@@ -227,6 +279,15 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         ref.read(calendarFocusProvider.notifier).clear();
       });
     }
+    ref.listen(
+      appPreferencesProvider.select((p) => p.completedMode),
+      (_, _) => _expandedDays.clear(),
+    );
+    ref.listen(taskRepositoryProvider, (_, _) {
+      _expandedDays.clear();
+      _resumeAgendaDay = null;
+      _jumpRevision++;
+    });
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final rawPreferences =
@@ -258,7 +319,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             );
       });
     }
-    final today = dateOnly(DateTime.now());
+    final today = dateOnly(_now);
     if (widget.desktopFocus == null &&
         ref.read(calendarSelectedDateProvider) != dateOnly(_selectedDate)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -277,6 +338,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       tasks: false,
     );
     final projection = ref.watch(calendarWindowProvider(visibleWindow));
+    final devices = ref.watch(deviceEventsProvider(visibleWindow));
+    final revoked = ref.watch(deviceRevokedProvider);
+    final sourcePending =
+        revoked || devices.isLoading || projection.errors.isNotEmpty;
     final files = projection.events;
     final remote = ref.watch(externalEventsProvider).events;
     // Search debouncing keys the source by identity. Rebuilding the widget
@@ -290,13 +355,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     if (externalRangeKey != _lastExternalRangeKey) {
       _lastExternalRangeKey = externalRangeKey;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted || _lastExternalRangeKey != externalRangeKey) return;
         ref
             .read(externalEventsProvider.notifier)
             .ensureRange(range.start, range.end);
       });
     }
-    final rangeTasks = _projectedTasks(
+    final projected = _projectedTasks(
       store: store,
       preferences: preferences,
       start: range.start,
@@ -304,10 +369,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       tagNames: tagNames,
       maxPerTask: 1000,
     );
+    final rangeTasks = _mode == _CalendarMode.month
+        ? projected
+        : projected
+              .where((t) => _lastCalendarDay(t)?.isBefore(range.start) != true)
+              .toList(growable: false);
     final pendingCount = rangeTasks
         .where((task) => task.status == TaskStatus.open)
         .length;
-    final tasksByDate = _tasksByDate(range.start, range.end, tasks: rangeTasks);
+    final tasksByDate = _tasksByDate(
+      range.start,
+      range.end,
+      tasks: projected,
+      exclusiveMidnight: _mode != _CalendarMode.month,
+    );
     final selectedTasks = _tasksOnDate(
       _selectedDate,
       store: store,
@@ -400,31 +475,24 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           pendingCount: pendingCount,
           order: monthOrder,
         ),
-        _CalendarMode.week =>
-          _weekGrid
-              ? _buildWeekGrid(
-                  context,
-                  store: store,
-                  today: today,
-                  tasksByDate: tasksByDate,
-                )
-              : _buildWeekList(
-                  context,
-                  store: store,
-                  today: today,
-                  tagNames: tagNames,
-                ),
-        _CalendarMode.threeDay => _buildThreeDays(
+        _CalendarMode.week when !_weekGrid => _buildWeekList(
           context,
+          sourcePending: sourcePending,
           store: store,
           today: today,
-          tasksByDate: tasksByDate,
+          tagNames: tagNames,
         ),
-        _CalendarMode.day => _buildDay(
+        _CalendarMode.week ||
+        _CalendarMode.threeDay ||
+        _CalendarMode.day => _timeView(
           context,
           store: store,
           today: today,
+          start: range.start,
+          selected: _selectedDate,
           tasksByDate: tasksByDate,
+          controller: _timelineController,
+          tagNames: tagNames,
         ),
         _CalendarMode.year => _buildYear(
           context,
@@ -434,13 +502,26 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         ),
         _CalendarMode.agenda => _buildAgenda(
           context,
+          sourcePending: sourcePending,
           store: store,
           today: today,
           tasks: rangeTasks,
+          tasksByDate: tasksByDate,
           completedMode: preferences.completedMode,
           tagNames: tagNames,
         ),
       };
+    }
+    if (!_searchOpen &&
+        _mode != _CalendarMode.month &&
+        _mode != _CalendarMode.agenda) {
+      body = _CalendarPeriodPager(
+        period: (_mode, _weekGrid, range.start, _jumpRevision),
+        onChange: _shiftPeriod,
+        preview: (direction) =>
+            _neighbor(context, direction, store, preferences, today, tagNames),
+        child: body,
+      );
     }
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
     final overflowMenu = _CalendarOverflowMenu(
@@ -463,6 +544,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       }),
       onWeekGrid: (value) => setState(() {
         _weekGrid = value;
+        _waitingOpen = false;
+        _searchWeekOffset = null;
+        _searchAnchor = null;
         if (!value) _adjustSchedule = false;
         _expandedDate = null;
         _monthExpansionAnchor = null;
@@ -651,6 +735,19 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ],
             ),
           ),
+          if (revoked && _mode != _CalendarMode.month)
+            ListTile(
+              dense: true,
+              title: const Text('本地日历权限已关闭'),
+              trailing: TextButton(
+                onPressed: () => context.push('/external-calendars'),
+                child: const Text('管理日历'),
+              ),
+            ),
+          if (devices.isLoading &&
+              ref.watch(deviceChoicesProvider).isNotEmpty &&
+              _mode != _CalendarMode.month)
+            const LinearProgressIndicator(minHeight: 2),
           if (projection.errors.isNotEmpty)
             ListTile(
               dense: true,
@@ -661,8 +758,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ),
               trailing: TextButton(
                 onPressed: () {
-                  ref.invalidate(deviceEventsProvider(visibleWindow));
-                  ref.invalidate(fileCalendarsProvider);
+                  if (devices.hasError) {
+                    ref.invalidate(deviceEventsProvider(visibleWindow));
+                  } else {
+                    ref.invalidate(fileCalendarsProvider);
+                  }
                 },
                 child: const Text('重试'),
               ),
