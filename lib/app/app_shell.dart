@@ -2,6 +2,8 @@
 // Owns the shared visible-tab policy and the Android-parity drawer gestures.
 // Keep navigation/state rules here aligned with navigation_controller.dart.
 import 'package:flutter/services.dart';
+import '../design/main_drawer.dart';
+import '../application/agent_controller.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -31,6 +33,7 @@ import '../features/tasks/completion_feedback.dart';
 import 'app_preferences.dart';
 
 part 'app_drawer.dart';
+part 'main_more_panel.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -41,7 +44,64 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _drawerKey = GlobalKey<DrawerControllerState>();
+  final _drawerContent = GlobalKey();
+  final _moreKey = GlobalKey<MainMorePanelState>();
   bool _drawerOpen = false;
+  bool _more = false;
+  bool _editing = false;
+  int? _pointer;
+  bool _startedOpen = false;
+  void _dismissMore() {
+    if (mounted && _more) setState(() => _more = false);
+  }
+
+  void _openDrawer() {
+    if (!_more && ModalRoute.of(context)?.isCurrent == true) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      _drawerKey.currentState?.open();
+    }
+  }
+
+  Future<void> _editTabs() async {
+    if (_editing || !_more) return;
+    _editing = true;
+    _dismissMore();
+    try {
+      await context.push('/settings/tabs');
+    } finally {
+      _editing = false;
+    }
+  }
+
+  void _choose(MainTab tab) {
+    if (!ref.read(appPreferencesProvider).mainTabs.contains(tab)) return;
+    if (_more) {
+      _dismissMore();
+      if (tab == ref.read(mainTabProvider)) return;
+    }
+    if (tab == MainTab.mine) {
+      ref.read(profileRootProvider.notifier).selectProfile();
+    }
+    ref.read(mainTabProvider.notifier).select(tab);
+  }
+
+  void _cancelPointer(PointerCancelEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    final restore = _startedOpen;
+    // A cancelled drag can still settle by velocity after the raw event.
+    Future.microtask(() {
+      if (!mounted || _pointer != null) return;
+      final drawer = _drawerKey.currentState;
+      if (restore) {
+        drawer?.open();
+      } else if (_drawerContent.currentContext != null || _drawerOpen) {
+        drawer?.close();
+      }
+    });
+  }
+
   bool _visitedHabits = false;
 
   Future<void> _openDrawerPage(String path) async {
@@ -71,6 +131,15 @@ class _AppShellState extends ConsumerState<AppShell> {
         : preferences.mainTabs;
     final activeTab = ref.watch(mainTabProvider);
     if (activeTab == MainTab.habits) _visitedHabits = true;
+    final navigation = preferences.navigation;
+    ref.listen(mainTabProvider, (_, _) => _dismissMore());
+    ref.listen(appPreferencesProvider, (old, next) {
+      if (old?.mainTabs != next.mainTabs ||
+          old?.bottomMode != next.bottomMode) {
+        _dismissMore();
+      }
+    });
+    ref.listen(syncDestinationProvider, (_, _) => _dismissMore());
     final native = ref.watch(nativeIdentityProvider);
     final habitKey = ValueKey((
       native.dataSpaceId,
@@ -105,13 +174,34 @@ class _AppShellState extends ConsumerState<AppShell> {
     final searchActive = ref.watch(searchOverlayActiveProvider);
     final calendarExpanded = ref.watch(calendarExpandedActiveProvider);
     final taskSearchOrigin = ref.watch(taskSearchOriginProvider);
-    final drawerGestureEnabled =
-        ref.watch(drawerGestureEnabledProvider) &&
-        !searchActive &&
-        (activeTab != MainTab.calendar ||
-            !ref.watch(calendarDrawerBlockedProvider));
     final selection = ref.watch(taskSelectionProvider);
     final selecting = activeTab == MainTab.tasks && selection.selecting;
+    final approval =
+        activeTab == MainTab.assistant &&
+        ref.watch(
+          agentHostControllerProvider.select((s) => s.approval != null),
+        );
+    final range = activeTab.policy(
+      blocked:
+          !ref.watch(drawerGestureEnabledProvider) ||
+          searchActive ||
+          selecting ||
+          approval ||
+          _more,
+      board: ref.watch(taskBoardModeProvider),
+      calendarBlocked:
+          calendarExpanded || ref.watch(calendarDrawerBlockedProvider),
+    );
+    final showMore =
+        _more &&
+        navigation.folded &&
+        !selecting &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
+    if (_more && (!showMore || ModalRoute.isCurrentOf(context) != true)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _dismissMore();
+      });
+    }
     final calendarFabCircle = ref.watch(calendarFabCircleProvider);
     if (!visibleTabs.contains(activeTab)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -121,18 +211,23 @@ class _AppShellState extends ConsumerState<AppShell> {
         final current = ref.read(mainTabProvider);
         if (tabs.contains(current)) return;
         final profile = ref.read(profileRootProvider);
-        final target = profile.settingsMode
-            ? ref.read(profileRootProvider.notifier).closeSettings()
-            : tabs.contains(MainTab.tasks)
-            ? MainTab.tasks
-            : tabs.first;
-        if (!profile.settingsMode) {
+        final target = ref
+            .read(appPreferencesProvider)
+            .navigation
+            .resolve(
+              current,
+              origin: profile.settingsMode ? profile.returnTab : null,
+            );
+        if (profile.settingsMode) {
+          ref.read(profileRootProvider.notifier).closeSettings();
+        } else {
           ref.read(profileRootProvider.notifier).reset();
         }
         ref.read(mainTabProvider.notifier).select(target);
       });
     }
     final hasNestedBack =
+        showMore ||
         _drawerOpen ||
         selecting ||
         searchActive ||
@@ -154,9 +249,13 @@ class _AppShellState extends ConsumerState<AppShell> {
           _visitedHabits && visibleTabs.contains(MainTab.habits)
               ? HabitPage(key: habitKey, embedded: true)
               : const SizedBox.shrink(),
-        MainTab.assistant => const QhAppearancePage(
+        MainTab.assistant => QhAppearancePage(
           page: 'assistant',
-          child: AssistantPage(),
+          child: AssistantPage(
+            foreground:
+                activeTab == MainTab.assistant && !showMore && !_drawerOpen,
+            openDrawer: _openDrawer,
+          ),
         ),
       };
     }
@@ -165,8 +264,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       canPop: !hasNestedBack,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_drawerOpen) {
-          _scaffoldKey.currentState?.closeDrawer();
+        if (showMore) {
+          _dismissMore();
+        } else if (_drawerOpen || _drawerContent.currentContext != null) {
+          _drawerKey.currentState?.close();
         } else if (selecting) {
           ref.read(taskSelectionProvider.notifier).exit();
         } else if (searchActive) {
@@ -179,136 +280,239 @@ class _AppShellState extends ConsumerState<AppShell> {
           ref.read(searchOriginRestoreRequestProvider.notifier).restore();
         }
       },
-      child: Scaffold(
-        key: _scaffoldKey,
-        onDrawerChanged: (isOpened) {
-          if (_drawerOpen != isOpened) {
-            setState(() => _drawerOpen = isOpened);
-          }
+      child: CallbackShortcuts(
+        bindings: {
+          if (showMore)
+            const SingleActivator(LogicalKeyboardKey.escape): _dismissMore,
         },
-        drawer: _QinghuiDrawer(onNavigate: _openDrawerPage),
-        drawerEdgeDragWidth:
-            activeTab == MainTab.tasks && !ref.watch(taskBoardModeProvider)
-            ? MediaQuery.sizeOf(context).width
-            : QhControlPolicy.gesturesDrawerEdge.toDouble(),
-        drawerEnableOpenDragGesture: drawerGestureEnabled && !selecting,
-        body: Stack(
-          children: [
-            const Positioned(
-              left: 0,
-              top: 0,
-              width: 1,
-              height: 1,
-              child: AgentRuntimeSurface(),
-            ),
-            if (topInset > 0)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: topInset,
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value:
-                      (ThemeData.estimateBrightnessForColor(topColor) ==
-                                  Brightness.dark
-                              ? SystemUiOverlayStyle.light
-                              : SystemUiOverlayStyle.dark)
-                          .copyWith(statusBarColor: Colors.transparent),
-                  child: ColoredBox(
-                    key: const ValueKey('shell-top-inset'),
-                    color: topColor,
+        child: MainDrawerScope(
+          open: _openDrawer,
+          covered: () =>
+              _more || _drawerOpen || _drawerContent.currentContext != null,
+          child: Listener(
+            onPointerDown: (event) {
+              if (_pointer == null) {
+                _pointer = event.pointer;
+                _startedOpen = _drawerOpen;
+              }
+            },
+            onPointerCancel: _cancelPointer,
+            onPointerUp: (event) {
+              if (event.pointer == _pointer) _pointer = null;
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Scaffold(
+                  key: _scaffoldKey,
+                  body: Stack(
+                    children: [
+                      const Positioned(
+                        left: 0,
+                        top: 0,
+                        width: 1,
+                        height: 1,
+                        child: AgentRuntimeSurface(),
+                      ),
+                      if (topInset > 0)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: topInset,
+                          child: AnnotatedRegion<SystemUiOverlayStyle>(
+                            value:
+                                (ThemeData.estimateBrightnessForColor(
+                                              topColor,
+                                            ) ==
+                                            Brightness.dark
+                                        ? SystemUiOverlayStyle.light
+                                        : SystemUiOverlayStyle.dark)
+                                    .copyWith(
+                                      statusBarColor: Colors.transparent,
+                                    ),
+                            child: ColoredBox(
+                              key: const ValueKey('shell-top-inset'),
+                              color: topColor,
+                            ),
+                          ),
+                        ),
+                      Positioned.fill(
+                        child: SafeArea(
+                          bottom: false,
+                          child: ExcludeFocus(
+                            excluding: showMore,
+                            child: ExcludeSemantics(
+                              excluding: showMore,
+                              child: IndexedStack(
+                                index: MainTab.values.indexOf(activeTab),
+                                children: [
+                                  for (final tab in MainTab.values)
+                                    KeyedSubtree(
+                                      key: ValueKey(tab),
+                                      child: pageFor(tab),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (showMore)
+                        Positioned.fill(
+                          child: MainMorePanel(
+                            key: _moreKey,
+                            tabs: navigation.extra,
+                            active: activeTab,
+                            dismiss: _dismissMore,
+                            edit: _editTabs,
+                            choose: _choose,
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-              ),
-            Positioned.fill(
-              child: SafeArea(
-                bottom: false,
-                child: IndexedStack(
-                  index: MainTab.values.indexOf(activeTab),
-                  children: [
-                    for (final tab in MainTab.values)
-                      KeyedSubtree(key: ValueKey(tab), child: pageFor(tab)),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        floatingActionButton:
-            selecting ||
-                keyboardVisible ||
-                searchActive ||
-                (activeTab == MainTab.calendar && calendarExpanded)
-            ? null
-            : switch (activeTab) {
-                MainTab.tasks ||
-                MainTab.matrix ||
-                MainTab.calendar => QhButtonMotion(
-                  key: const ValueKey('task-add-motion'),
-                  icon: true,
-                  child: FloatingActionButton(
-                    tooltip: '添加任务',
-                    shape: activeTab == MainTab.calendar && calendarFabCircle
-                        ? const CircleBorder()
-                        : RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(QhRadii.fab),
-                          ),
-                    onPressed: () {
-                      final now = DateTime.now();
-                      DateTime? initialDate;
-                      String? initialProjectId;
-                      if (activeTab == MainTab.calendar) {
-                        initialDate = ref.read(calendarSelectedDateProvider);
-                      } else if (activeTab == MainTab.tasks) {
-                        final location = ref.read(taskLocationProvider);
-                        if (location.view == TaskView.project) {
-                          initialProjectId = location.projectId;
-                        } else if (location.view == TaskView.inbox) {
-                          initialProjectId = 'inbox';
-                        }
-                        initialDate = switch (location.view) {
-                          TaskView.today => DateTime(
-                            now.year,
-                            now.month,
-                            now.day,
-                          ),
-                          TaskView.upcoming => DateTime(
-                            now.year,
-                            now.month,
-                            now.day + 1,
+                  floatingActionButton:
+                      showMore ||
+                          selecting ||
+                          keyboardVisible ||
+                          searchActive ||
+                          (activeTab == MainTab.calendar && calendarExpanded)
+                      ? null
+                      : switch (activeTab) {
+                          MainTab.tasks ||
+                          MainTab.matrix ||
+                          MainTab.calendar => DrawerShield(
+                            child: QhButtonMotion(
+                              key: const ValueKey('task-add-motion'),
+                              icon: true,
+                              child: FloatingActionButton(
+                                tooltip: '添加任务',
+                                shape:
+                                    activeTab == MainTab.calendar &&
+                                        calendarFabCircle
+                                    ? const CircleBorder()
+                                    : RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          QhRadii.fab,
+                                        ),
+                                      ),
+                                onPressed: () {
+                                  final now = DateTime.now();
+                                  DateTime? initialDate;
+                                  String? initialProjectId;
+                                  if (activeTab == MainTab.calendar) {
+                                    initialDate = ref.read(
+                                      calendarSelectedDateProvider,
+                                    );
+                                  } else if (activeTab == MainTab.tasks) {
+                                    final location = ref.read(
+                                      taskLocationProvider,
+                                    );
+                                    if (location.view == TaskView.project) {
+                                      initialProjectId = location.projectId;
+                                    } else if (location.view ==
+                                        TaskView.inbox) {
+                                      initialProjectId = 'inbox';
+                                    }
+                                    initialDate = switch (location.view) {
+                                      TaskView.today => DateTime(
+                                        now.year,
+                                        now.month,
+                                        now.day,
+                                      ),
+                                      TaskView.upcoming => DateTime(
+                                        now.year,
+                                        now.month,
+                                        now.day + 1,
+                                      ),
+                                      _ => null,
+                                    };
+                                  }
+                                  showTaskEditor(
+                                    context,
+                                    null,
+                                    initialDate: initialDate,
+                                    initialProjectId: initialProjectId,
+                                  );
+                                },
+                                child: const Icon(Symbols.add_rounded),
+                              ),
+                            ),
                           ),
                           _ => null,
-                        };
+                        },
+                  bottomNavigationBar: selecting
+                      ? const _TaskSelectionBar()
+                      : keyboardVisible || visibleTabs.length <= 1
+                      ? null
+                      : DrawerShield(
+                          child: QhAppearancePage(
+                            page: scenePage,
+                            child: QhBottomBar(
+                              tabs: visibleTabs,
+                              selected: activeTab,
+                              mode: navigation.mode,
+                              expanded: showMore,
+                              onMore: () {
+                                if (showMore) {
+                                  _moreKey.currentState?.close();
+                                  return;
+                                }
+                                if (MediaQuery.viewInsetsOf(context).bottom >
+                                    0) {
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                  return;
+                                }
+                                if (!navigation.folded ||
+                                    _drawerOpen ||
+                                    _editing) {
+                                  return;
+                                }
+                                FocusManager.instance.primaryFocus?.unfocus();
+                                setState(() => _more = true);
+                              },
+                              onSelected: _choose,
+                            ),
+                          ),
+                        ),
+                ),
+                DrawerHitGate(
+                  protectedAt: (point) {
+                    if (_drawerContent.currentContext != null || _drawerOpen) {
+                      return false;
+                    }
+                    if (activeTab == MainTab.assistant &&
+                        FocusManager.instance.primaryFocus?.context
+                                ?.findAncestorWidgetOfExactType<
+                                  EditableText
+                                >() !=
+                            null) {
+                      return true;
+                    }
+                    return DrawerHitGate.protected(_scaffoldKey, point);
+                  },
+                  child: DrawerController(
+                    key: _drawerKey,
+                    alignment: DrawerAlignment.start,
+                    drawerCallback: (open) {
+                      if (open != _drawerOpen) {
+                        setState(() => _drawerOpen = open);
                       }
-                      showTaskEditor(
-                        context,
-                        null,
-                        initialDate: initialDate,
-                        initialProjectId: initialProjectId,
-                      );
                     },
-                    child: const Icon(Symbols.add_rounded),
+                    enableOpenDragGesture: range != DrawerRange.disabled,
+                    edgeDragWidth: range == DrawerRange.full
+                        ? MediaQuery.sizeOf(context).width
+                        : QhControlPolicy.gesturesDrawerEdge.toDouble(),
+                    child: KeyedSubtree(
+                      key: _drawerContent,
+                      child: _QinghuiDrawer(onNavigate: _openDrawerPage),
+                    ),
                   ),
                 ),
-                _ => null,
-              },
-        bottomNavigationBar: selecting
-            ? const _TaskSelectionBar()
-            : keyboardVisible || visibleTabs.length <= 1
-            ? null
-            : QhAppearancePage(
-                page: scenePage,
-                child: QhBottomBar(
-                  tabs: visibleTabs,
-                  selected: activeTab,
-                  onSelected: (tab) {
-                    if (tab == MainTab.mine) {
-                      ref.read(profileRootProvider.notifier).selectProfile();
-                    }
-                    ref.read(mainTabProvider.notifier).select(tab);
-                  },
-                ),
-              ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -516,13 +720,19 @@ class QhBottomBar extends StatelessWidget {
     required this.tabs,
     required this.selected,
     required this.onSelected,
+    this.mode = BottomMode.scroll,
+    this.expanded = false,
+    this.onMore,
   });
 
+  final BottomMode mode;
+  final bool expanded;
+  final VoidCallback? onMore;
   final List<MainTab> tabs;
   final MainTab selected;
   final ValueChanged<MainTab> onSelected;
 
-  IconData _iconFor(MainTab tab) {
+  static IconData iconFor(MainTab tab) {
     return switch (tab) {
       MainTab.tasks => Symbols.checklist_rounded,
       MainTab.matrix => Symbols.grid_view_rounded,
@@ -536,27 +746,48 @@ class QhBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    final layout = NavigationLayout(tabs, mode);
+    final direct = layout.direct;
+    final count = direct.length + (layout.folded ? 1 : 0);
+    final moreActive = layout.extra.contains(selected);
+    final moreLabel = moreActive ? '更多，当前为${selected.title}' : '更多';
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
     final inline =
         QhAppearanceScope.layoutOf(context, 'nav') == 'inline' &&
         !largeFont &&
-        MediaQuery.sizeOf(context).width >= 144 * tabs.length;
+        MediaQuery.sizeOf(context).width >= 144 * count;
     if (!inline) {
       // The shell may briefly retain a hidden tab until the post-frame fallback.
       // Resolve against visible order, never the enum index.
-      final index = tabs.indexOf(selected);
+      final index = layout.index(selected);
       final bar = NavigationBar(
         maintainBottomViewPadding: selected == MainTab.assistant,
-        selectedIndex: index < 0 ? 0 : index,
+        selectedIndex: index,
         // The SDK normally animates outgoing and incoming indicators together.
         animationDuration: Duration.zero,
-        onDestinationSelected: (index) => onSelected(tabs[index]),
+        onDestinationSelected: (index) {
+          if (index == direct.length) {
+            onMore?.call();
+          } else {
+            onSelected(direct[index]);
+          }
+        },
         destinations: [
-          for (final tab in tabs)
-            NavigationDestination(icon: Icon(_iconFor(tab)), label: tab.title),
+          for (final tab in direct)
+            NavigationDestination(icon: Icon(iconFor(tab)), label: tab.title),
+          if (layout.folded)
+            NavigationDestination(
+              tooltip: moreLabel,
+              icon: Semantics(
+                expanded: expanded,
+                label: moreActive ? '当前为${selected.title}' : null,
+                child: const Icon(Icons.more_horiz_rounded),
+              ),
+              label: '更多',
+            ),
         ],
       );
-      if (tabs.length < 6) return bar;
+      if (layout.folded || tabs.length < 6) return bar;
       final width = MediaQuery.sizeOf(context).width;
       final extent = largeFont ? QhSpacing.xxl * 3 : QhSpacing.xxl * 2;
       if (width >= extent * tabs.length) return bar;
@@ -577,13 +808,26 @@ class QhBottomBar extends StatelessWidget {
         maintainBottomViewPadding: selected == MainTab.assistant,
         child: Row(
           children: [
-            for (final tab in tabs)
+            for (final tab in direct)
               Expanded(
                 child: _InlineTab(
                   label: tab.title,
-                  icon: _iconFor(tab),
+                  icon: iconFor(tab),
                   selected: tab == selected,
                   onTap: () => onSelected(tab),
+                ),
+              ),
+            if (layout.folded)
+              Expanded(
+                child: Semantics(
+                  expanded: expanded,
+                  label: moreActive ? '当前为${selected.title}' : null,
+                  child: _InlineTab(
+                    label: '更多',
+                    icon: Icons.more_horiz_rounded,
+                    selected: moreActive,
+                    onTap: () => onMore?.call(),
+                  ),
                 ),
               ),
           ],

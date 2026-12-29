@@ -95,6 +95,26 @@ List<Color> _dotColors(WidgetTester tester, DateTime date) {
 }
 
 void main() {
+  testWidgets('日历仅左缘 24/47 可滑，48 及之外不打开', (t) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    await _pumpApp(t, database: db);
+    await _openCalendarView(t, 'list');
+    for (final dx in [24.0, 47.0, 48.0, 49.0, 145.0]) {
+      await t.dragFrom(Offset(dx, 480), const Offset(295, 0));
+      await t.pumpAndSettle();
+      expect(
+        find.byType(Drawer),
+        dx < 48 ? findsOneWidget : findsNothing,
+        reason: 'x=$dx',
+      );
+      if (dx < 48) {
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
+    }
+  });
+
   for (final limit in [3, 6]) {
     testWidgets('简约月历优先展示不同颜色，换日与切回日程月历保留完整安排（每日上限$limit）', (tester) async {
       final database = QhDatabase.inMemory();
@@ -790,16 +810,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<Scaffold>(find.byType(Scaffold).first)
-          .drawerEnableOpenDragGesture,
+          .widget<DrawerController>(find.byType(DrawerController).first)
+          .enableOpenDragGesture,
       isFalse,
     );
     await tester.tap(find.text('任务'));
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<Scaffold>(find.byType(Scaffold).first)
-          .drawerEnableOpenDragGesture,
+          .widget<DrawerController>(find.byType(DrawerController).first)
+          .enableOpenDragGesture,
       isTrue,
     );
     final body = tester.getRect(find.byType(Scaffold).first);

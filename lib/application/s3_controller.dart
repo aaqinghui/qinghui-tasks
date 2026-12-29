@@ -3,6 +3,7 @@
 // or display a transport exception, which could include Authorization.
 import 'dart:async';
 import 'calendar_gateway.dart';
+import '../app/app_preferences.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -233,6 +234,21 @@ abstract class FileSyncController<C extends FileLocation>
     var changed = false;
     var profileChange = false;
     String? previousPending;
+    if (ref.read(navigationRepositoryProvider) != null) {
+      ref.listen(appPreferencesProvider, (previous, next) {
+        if (_enabled &&
+            (previous?.mainTabs != next.mainTabs ||
+                previous?.bottomMode != next.bottomMode)) {
+          final nav = ref.read(navigationRepositoryProvider);
+          if (nav != null &&
+              nav.authorized &&
+              nav.book.get(nav.target, 'navigation:pending') != null) {
+            _otherGroups = true;
+            _schedule.request(edit: true);
+          }
+        }
+      });
+    }
     final updates = db.updatesSync.listen((event) {
       if (event.tableName == 'sync_local_state') profileChange = true;
       if (event.tableName == 'habit_operations' ||

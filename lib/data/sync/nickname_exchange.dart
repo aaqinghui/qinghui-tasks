@@ -41,11 +41,6 @@ class _Files {
   final FileStore client;
   final FileLocation location;
   final void Function() guard;
-  // Local leases include a device-specific grant. Only the shared storage
-  // location and the verified space identify a record on another device.
-  String get sharedSource => location.deltaSpace == null
-      ? location.source
-      : s3Hash(jsonEncode([location.storageSource, location.deltaSpace]));
   String get prefix => '${(location as S3Config).key}.sync/$_path/';
   S3Wire get storage {
     if (client is VersionedS3Store) return (client as VersionedS3Store).wire;
@@ -77,7 +72,7 @@ class _Files {
       final v = jsonDecode(raw);
       if (v is! Json ||
           v['schema'] != 1 ||
-          v['source'] != sharedSource ||
+          v['source'] != location.sharedSource ||
           k != 'devices/${v["id"]}.json' ||
           v['value'] is! String ||
           !NicknameRepository.valid(v['value'])) {
@@ -148,7 +143,7 @@ class NicknameExchange {
     if (c.source != source) throw _bad;
     final files = _Files(client, c, guard);
     await _run(files.heads, (flight) async {
-      await files.put({...flight, 'source': files.sharedSource});
+      await files.put({...flight, 'source': c.sharedSource});
       return true;
     });
   }

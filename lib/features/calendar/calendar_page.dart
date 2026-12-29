@@ -2,6 +2,7 @@
 // Owns gesture priority, expanded-day state, filters and read-only external
 // events; task writes go through TaskController so sync outbox stays atomic.
 // Layout values come from design tokens and shared interaction rules.
+import '../../design/main_drawer.dart';
 import 'dart:async';
 import 'package:go_router/go_router.dart';
 import '../../application/transfer_controller.dart';
@@ -484,8 +485,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                           ? const BackButton()
                           : IconButton(
                               tooltip: '打开清单导航',
-                              onPressed: () =>
-                                  Scaffold.of(context).openDrawer(),
+                              onPressed: () => MainDrawerScope.show(context),
                               icon: const Icon(Symbols.menu_rounded),
                             ),
                       IconButton(
@@ -549,7 +549,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       ? const BackButton()
                       : IconButton(
                           tooltip: '打开清单导航',
-                          onPressed: () => Scaffold.of(context).openDrawer(),
+                          onPressed: () => MainDrawerScope.show(context),
                           icon: const Icon(Symbols.menu_rounded),
                         ),
                   IconButton(

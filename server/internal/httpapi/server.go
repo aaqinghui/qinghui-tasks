@@ -68,6 +68,7 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.Handle("DELETE /v1/tasks/{id}", server.authenticate(http.HandlerFunc(server.deleteTask)))
 	mux.Handle("POST /v1/preferences/profile/pull", server.authenticate(http.HandlerFunc(server.pullProfile)))
 	mux.Handle("POST /v1/preferences/profile/push", server.authenticate(http.HandlerFunc(server.pushProfile)))
+	mux.Handle("POST /v1/navigation/{action}", server.authenticate(http.HandlerFunc(server.navigation)))
 	mux.Handle("POST /v1/habits/{group}/pull", server.authenticate(http.HandlerFunc(server.habitPull)))
 	mux.Handle("POST /v1/habits/{group}/push", server.authenticate(http.HandlerFunc(server.habitPush)))
 	mux.Handle("POST /v1/sync/pull", server.authenticate(http.HandlerFunc(server.syncPull)))

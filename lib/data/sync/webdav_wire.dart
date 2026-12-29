@@ -98,6 +98,7 @@ class WebDavWire implements DirectoryStore, DeltaWire {
       'habits/v1/journal',
       'habits/v1/preferences',
       'preferences/v1/profile',
+      'preferences/navigation/v1',
     ].contains(path)) {
       throw invalidListing;
     }

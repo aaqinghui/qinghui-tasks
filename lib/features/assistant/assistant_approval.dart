@@ -15,7 +15,11 @@ class _ApprovalOverlay extends StatelessWidget {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) onDecision(false);
+        if (!didPop &&
+            !MainDrawerScope.covers(context) &&
+            ModalRoute.isCurrentOf(context) != false) {
+          onDecision(false);
+        }
       },
       child: Stack(
         children: [

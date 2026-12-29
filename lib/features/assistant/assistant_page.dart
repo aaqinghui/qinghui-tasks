@@ -1,6 +1,7 @@
 // Assistant conversation page: host state, messages, tool cards and approvals.
 // Rendering is driven by AgentController snapshots; approval actions are
 // one-shot and scoped to the active workspace conversation.
+import '../../design/main_drawer.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -60,7 +61,14 @@ final _composerMemory = Provider<Map<String, TextEditingValue>>((ref) {
 });
 
 class AssistantPage extends ConsumerStatefulWidget {
-  const AssistantPage({super.key, this.fromDesktop = false});
+  const AssistantPage({
+    super.key,
+    this.fromDesktop = false,
+    this.foreground = true,
+    this.openDrawer,
+  });
+  final bool foreground;
+  final VoidCallback? openDrawer;
   final bool fromDesktop;
 
   @override
@@ -373,6 +381,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                       position: PopupMenuPosition.under,
                       onSelected: (value) async {
                         switch (value) {
+                          case 'drawer':
+                            _composerFocusNode.unfocus();
+                            widget.openDrawer?.call();
                           case 'history':
                             await _openHistory();
                           case 'settings':
@@ -380,6 +391,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                         }
                       },
                       itemBuilder: (context) => [
+                        if (widget.openDrawer != null)
+                          const PopupMenuItem<String>(
+                            value: 'drawer',
+                            child: Row(
+                              children: [
+                                Icon(Symbols.menu_rounded, size: QhSpacing.lg),
+                                SizedBox(width: QhSpacing.sm),
+                                Flexible(child: Text('打开清单导航')),
+                              ],
+                            ),
+                          ),
                         for (final (value, label, icon) in const [
                           ('history', '历史记录', Symbols.history_rounded),
                           ('settings', '助手设置', Symbols.settings_rounded),
@@ -631,77 +653,81 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                     ),
                   ),
                 ),
-              SafeArea(
-                top: false,
-                bottom: MediaQuery.paddingOf(context).bottom > 0,
-                child: Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: QhSpacing.md,
-                    vertical: QhSpacing.xxs,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: QhSpacing.xs,
-                    vertical: QhSpacing.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    border: Border.all(color: palette.line),
-                    borderRadius: BorderRadius.circular(QhRadii.xl),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        key: const ValueKey('agent-composer'),
-                        controller: _composerController,
-                        focusNode: _composerFocusNode,
-                        minLines: 1,
-                        maxLines: _compact ? 2 : 5,
-                        readOnly: !configured,
-                        onTap: configured ? null : _openModelSettings,
-                        textInputAction: TextInputAction.send,
-                        decoration: InputDecoration(
-                          hintText: configured ? '输入任务或问题' : '配置模型后开始',
-                          filled: false,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.all(QhSpacing.xs),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
+              DrawerShield(
+                child: SafeArea(
+                  top: false,
+                  bottom: MediaQuery.paddingOf(context).bottom > 0,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: QhSpacing.md,
+                      vertical: QhSpacing.xxs,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: QhSpacing.xs,
+                      vertical: QhSpacing.xxs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      border: Border.all(color: palette.line),
+                      borderRadius: BorderRadius.circular(QhRadii.xl),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          key: const ValueKey('agent-composer'),
+                          controller: _composerController,
+                          focusNode: _composerFocusNode,
+                          minLines: 1,
+                          maxLines: _compact ? 2 : 5,
+                          readOnly: !configured,
+                          onTap: configured ? null : _openModelSettings,
+                          textInputAction: TextInputAction.send,
+                          decoration: InputDecoration(
+                            hintText: configured ? '输入任务或问题' : '配置模型后开始',
+                            filled: false,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.all(QhSpacing.xs),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                          onChanged: (value) {
+                            // Rebuild the transcript only when command availability changes.
+                            final refresh =
+                                value.trim().isEmpty != _draft.trim().isEmpty ||
+                                value.isEmpty != _draft.isEmpty;
+                            _draft = value;
+                            if (refresh) setState(() {});
+                          },
+                          onSubmitted: (_) {
+                            if (!state.awaiting && canSend) _send();
+                          },
                         ),
-                        onChanged: (value) {
-                          // Rebuild the transcript only when command availability changes.
-                          final refresh =
-                              value.trim().isEmpty != _draft.trim().isEmpty ||
-                              value.isEmpty != _draft.isEmpty;
-                          _draft = value;
-                          if (refresh) setState(() {});
-                        },
-                        onSubmitted: (_) {
-                          if (!state.awaiting && canSend) _send();
-                        },
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: _ComposerAction(
-                          busy: state.awaiting,
-                          onPressed: state.awaiting
-                              ? () => ref
-                                    .read(agentHostControllerProvider.notifier)
-                                    .stop()
-                              : canSend
-                              ? _send
-                              : null,
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: _ComposerAction(
+                            busy: state.awaiting,
+                            onPressed: state.awaiting
+                                ? () => ref
+                                      .read(
+                                        agentHostControllerProvider.notifier,
+                                      )
+                                      .stop()
+                                : canSend
+                                ? _send
+                                : null,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-          if (approval != null)
+          if (approval != null && widget.foreground)
             Positioned.fill(
               child: _ApprovalOverlay(
                 approval: approval,

@@ -23,3 +23,19 @@ func TestFileSyncSwitch(t *testing.T) {
 		t.Logf("%s", output)
 	}
 }
+
+func TestNavigationRoundTrip(t *testing.T) {
+	if os.Getenv("QH_TEST_MINIO") == "" || os.Getenv("QH_DAV_TEST_SERVER") == "" {
+		t.Skip("requires isolated MinIO and HTTPS WebDAV fixture")
+	}
+	api, closeAPI := newTestAPI(t)
+	defer closeAPI()
+	cmd := exec.Command("flutter", "test", "--no-pub", "--concurrency=1", "-r", "expanded", "test/support/navigation_sync_smoke.dart")
+	cmd.Dir = "../../.."
+	cmd.Env = append(os.Environ(), "QH_TEST_URL="+api.URL)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("Flutter: %v\n%s", err, out)
+	}
+	t.Logf("%s", out)
+}

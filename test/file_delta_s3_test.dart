@@ -3,6 +3,11 @@
 // before and after visibility. No public network or account is involved.
 import 'dart:convert';
 import 'dart:io';
+import 'package:qinghui_tasks/data/repositories/navigation_repository.dart';
+import 'package:qinghui_tasks/domain/models/main_navigation.dart';
+import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
 
 import 'package:qinghui_tasks/data/repositories/nickname_repository.dart';
 
@@ -136,6 +141,58 @@ void main() {
       tmp.deleteSync(recursive: true);
     });
   });
+  test('delta preferences independent navigation and nickname', () async {
+    await a.join();
+    await b.join();
+    final initial = NavigationLayout(MainTab.defaults, BottomMode.scroll);
+    final first = NavigationRepository(a.db)
+      ..initialize(initial)
+      ..authorize(true);
+    final second = NavigationRepository(b.db)
+      ..initialize(initial)
+      ..authorize(true);
+    await a.sync.sync();
+    await b.sync.sync();
+    first.save(
+      NavigationLayout(MainTab.defaults.reversed.toList(), BottomMode.more),
+    );
+    final names = NicknameRepository(a.repo)..edit('合成昵称');
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(second.current!.toJson(), first.current!.toJson());
+    expect(NicknameRepository(b.repo).value, isNull);
+    names.grant(first.target, true);
+    NicknameRepository(b.repo).grant(second.target, true);
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(NicknameRepository(b.repo).value, '合成昵称');
+    second.authorize(false);
+    first.save(initial);
+    names.edit('再改昵称');
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(second.current!.mode, BottomMode.more);
+    expect(NicknameRepository(b.repo).value, '再改昵称');
+  });
+  test(
+    'delta preferences habit records can travel between separate grants',
+    () async {
+      await a.join();
+      await b.join();
+      for (final d in [a, b]) {
+        HabitExchange.authorize(
+          d.repo.habits,
+          d.sync.config!.source,
+          'core',
+          true,
+        );
+      }
+      final id = a.repo.habits.create(const HabitDraft(name: '合成习惯'));
+      await a.sync.sync();
+      await b.sync.sync();
+      expect(b.repo.habits.one(id).habit.name, '合成习惯');
+    },
+  );
   test('delta nickname S3 shares a space, never the local grant', () async {
     final id = a.add('first');
     await a.join();

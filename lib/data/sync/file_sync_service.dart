@@ -23,6 +23,8 @@ import 'delta_store.dart';
 import 'delta_decisions.dart';
 import 'delta_codec.dart';
 import 'habit_exchange.dart';
+import 'navigation_exchange.dart';
+import '../repositories/navigation_repository.dart';
 import 'habit_files.dart';
 import 's3_versioned_store.dart';
 import 's3_wire.dart';
@@ -860,17 +862,27 @@ abstract class FileSyncService<C extends FileLocation> {
     S3Result initial,
   ) async {
     var result = initial;
+    // Also entered on the verified directory fast path, before any early return.
+    final groupClient = client is DeltaStore ? client.base : client;
+    final navigation = NavigationRepository(repo.habits.database);
+    if (navigation.authorized) {
+      final extra = await NavigationExchange(
+        navigation,
+        ticket,
+      ).syncFiles(c, groupClient);
+      result = (
+        pulled: result.pulled + extra.pulled,
+        pushed: result.pushed + extra.pushed,
+        conflicts: result.conflicts + extra.conflicts,
+      );
+    }
     for (final scope in habitCapabilities.keys) {
       if (!HabitExchange.enabled(repo.habits, c.source, scope)) continue;
       final stream = HabitExchange(repo.habits, ticket, scope);
       if (scope == 'journal' && c is S3Config && c.origin.scheme != 'https') {
         throw const S3Error('日志传输需要 HTTPS');
       }
-      final extra = await syncHabitFiles(
-        c,
-        client is DeltaStore ? client.base : client,
-        stream,
-      );
+      final extra = await syncHabitFiles(c, groupClient, stream);
       result = (
         pulled: result.pulled + extra.pulled,
         pushed: result.pushed + extra.pushed,
@@ -881,10 +893,7 @@ abstract class FileSyncService<C extends FileLocation> {
         ledger.lease == ticket &&
         ledger.get(ticket.source, 'nick.grant') != null) {
       try {
-        await NicknameExchange(
-          repo,
-          ticket,
-        ).files(c, client is DeltaStore ? client.base : client);
+        await NicknameExchange(repo, ticket).files(c, groupClient);
       } on DavError catch (error) {
         if (error.code == 401) ledger.pause(expected: ticket);
         throw const S3HistoryWarning('任务已同步，请核对昵称同步的访问权限');

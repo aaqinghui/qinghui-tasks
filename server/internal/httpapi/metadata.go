@@ -37,6 +37,9 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		}
 		payload["capabilities"] = capabilities
 	}
+	if supportsCapability(r, navigationCapability) {
+		payload["capabilities"] = append(payload["capabilities"].([]string), navigationCapability)
+	}
 	if supportsCapability(r, scheduleCapability) {
 		payload["capabilities"] = append(payload["capabilities"].([]string), scheduleCapability)
 	}

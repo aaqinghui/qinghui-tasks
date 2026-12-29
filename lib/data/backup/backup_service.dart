@@ -6,6 +6,8 @@ import 'dart:convert';
 import '../repositories/nickname_repository.dart';
 import 'package:uuid/uuid.dart';
 import '../../domain/models/habit.dart';
+import '../../domain/models/main_navigation.dart';
+import '../repositories/navigation_repository.dart';
 import '../repositories/habit_repository.dart';
 
 import '../../domain/models/organizer.dart';
@@ -39,6 +41,7 @@ class BackupService {
     'habitData',
     'habitNotes',
     'habitPreferences',
+    'navigationPreferences',
     'format',
     'version',
   };
@@ -50,7 +53,10 @@ class BackupService {
     required bool history,
     required bool habits,
     required bool transfer,
+    bool navigation = false,
+    bool profile = false,
   }) {
+    if (navigation || profile) return profileVersion;
     if (transfer && (history || habits)) return 4;
     if (history && habits) return 3;
     return history || habits || transfer ? 2 : version;
@@ -75,7 +81,14 @@ class BackupService {
     bool includeHabitNotes = false,
     bool includeHabitPreferences = false,
     bool includeNickname = false,
+    bool includeNavigation = false,
   }) {
+    final nav = includeNavigation
+        ? NavigationRepository(_repository.habits.database).current
+        : null;
+    if (includeNavigation && nav == null) {
+      throw const BackupException('主导航尚未初始化');
+    }
     final habits = HabitBackup.encode(
       _repository.habits,
       notes: includeHabitNotes,
@@ -106,14 +119,15 @@ class BackupService {
     final root = <String, Object?>{
       'format': format,
       if (nickname != null) 'profile': {'nickname': nickname},
-      'version': nickname != null
-          ? profileVersion
-          : _layout(
-              history: includeHistory,
-              habits: habits.isNotEmpty,
-              transfer: files.isNotEmpty || tasks.any(_requiresTransfer),
-            ),
+      'version': _layout(
+        history: includeHistory,
+        navigation: nav != null,
+        profile: nickname != null,
+        habits: habits.isNotEmpty,
+        transfer: files.isNotEmpty || tasks.any(_requiresTransfer),
+      ),
       ...habits,
+      if (nav != null) 'navigationPreferences': {'version': 1, ...nav.toJson()},
       if (includeHistory)
         'history': _repository
             .historyBundle(includeText: includeHistoryText)
@@ -278,6 +292,7 @@ class BackupService {
     bool save = true,
     bool restoreHabitPreferences = false,
     bool restoreNickname = false,
+    bool restoreNavigation = false,
   }) {
     final decoded = decode(raw, preserveTagIds: true);
     if (!save) {
@@ -361,6 +376,22 @@ class BackupService {
           importedProjects: freshProjects,
         );
       }
+      final nav = NavigationRepository(_repository.habits.database);
+      final restore = restoreNavigation ? decoded.navigation : null;
+      final oldPosition = restoreHabitPreferences
+          ? decoded.habits.rows
+                .where((f) => f.type == 'setting' && f.id == 'tabPosition')
+                .firstOrNull
+          : null;
+      final layout =
+          restore ??
+          (oldPosition == null
+              ? null
+              : nav.current?.withPosition(oldPosition.value['value'] as int));
+      final navigationChanged =
+          layout != null &&
+          jsonEncode(layout.toJson()) != jsonEncode(nav.current?.toJson());
+      if (navigationChanged) nav.restoreLocal(layout);
       final (added, skipped, prefs) = decoded.habits.restore(
         _repository.habits,
         preferences: restoreHabitPreferences,
@@ -371,7 +402,8 @@ class BackupService {
         importedCalendars: importedCalendars,
         importedHabits: added,
         skippedHabits: skipped,
-        habitSettings: prefs,
+        habitSettings: prefs + (oldPosition == null ? 0 : 1),
+        navigationChanged: navigationChanged,
       );
     });
   }
@@ -401,12 +433,24 @@ class BackupService {
         }.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
     }
+    NavigationLayout? navigation;
+    if (decoded.containsKey('navigationPreferences')) {
+      final part = decoded['navigationPreferences'];
+      if (part is! Map<String, dynamic> || part['version'] != 1) {
+        throw const BackupException('导航备份版本不兼容');
+      }
+      try {
+        navigation = NavigationLayout.parse({...part}..remove('version'));
+      } on FormatException {
+        throw const BackupException('主导航备份损坏或包含不支持的页面');
+      }
+    }
     final hasHistory = decoded.containsKey('history');
     final hasHabits = decoded.containsKey('habitData');
     final layout = decoded['version'];
     final data = decoded['profile'];
     String? nickname;
-    if (layout == profileVersion) {
+    if (decoded.containsKey('profile')) {
       if (data is! Map ||
           data.length != 1 ||
           data['nickname'] is! String ||
@@ -414,8 +458,6 @@ class BackupService {
         throw const BackupException('备份昵称无效');
       }
       nickname = data['nickname'];
-    } else if (decoded.containsKey('profile')) {
-      throw const BackupException('备份版本与昵称数据不匹配');
     }
     if (!hasHabits &&
         (decoded.containsKey('habitNotes') ||
@@ -455,13 +497,14 @@ class BackupService {
     final calendars = <Map<String, dynamic>>[];
     final rawCalendars = decoded['fileCalendars'];
     final hasFiles = decoded.containsKey('fileCalendars');
-    if (layout != profileVersion &&
-        layout !=
-            _layout(
-              history: hasHistory,
-              habits: hasHabits,
-              transfer: hasFiles || tasks.any(_requiresTransfer),
-            )) {
+    if (layout !=
+        _layout(
+          history: hasHistory,
+          navigation: navigation != null,
+          profile: nickname != null,
+          habits: hasHabits,
+          transfer: hasFiles || tasks.any(_requiresTransfer),
+        )) {
       throw const BackupException('备份版本与数据分卷不一致，未导入');
     }
     if (hasFiles) {
@@ -505,6 +548,7 @@ class BackupService {
     return BackupDecodeResult(
       nickname: nickname,
       history: history,
+      navigation: navigation,
       habits: hasHabits
           ? HabitBackup.decode(decoded, _repository.habits)
           : const HabitBackup([], 0),

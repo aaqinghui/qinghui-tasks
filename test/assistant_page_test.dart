@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:qinghui_tasks/domain/models/main_navigation.dart';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,6 +112,216 @@ Future<_PageFakeRuntime> _openAssistant(
 }
 
 void main() {
+  for (final type in ['table', 'code']) {
+    testWidgets('评审 R2 助手横向内容右拖不抢侧栏 $type', (t) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final runtime = await _openAssistant(t, db);
+      runtime.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'status': 'idle',
+        'messages': [
+          {'id': 'a-wide', 'role': 'assistant', 'text': '横向内容'},
+        ],
+      });
+      final block = type == 'code'
+          ? {'kind': 'code', 'lang': 'dart', 'text': 'long line ' * 50}
+          : {
+              'kind': 'table',
+              'align': List.filled(9, 'left'),
+              'header': [
+                [
+                  for (var i = 0; i < 9; i++)
+                    [
+                      {'kind': 'text', 'text': '长表格中的第$i列内容'},
+                    ],
+                ],
+              ],
+              'rows': [],
+            };
+      runtime.onEvent({
+        'type': 'agentMarkdown',
+        'v': 1,
+        'conversationId': 'page-conversation',
+        'reset': true,
+        'messages': [
+          {
+            'id': 'a-wide',
+            'blocks': [block],
+          },
+        ],
+        'streaming': null,
+      });
+      await t.pumpAndSettle();
+      final horizontal = find.descendant(
+        of: find.byType(AssistantPage),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+        ),
+      );
+      expect(horizontal, findsOneWidget);
+      final position = t.state<ScrollableState>(horizontal).position;
+      expect(position.maxScrollExtent, greaterThan(150));
+      position.jumpTo(150);
+      await t.pumpAndSettle();
+      final rect = t.getRect(horizontal);
+      if (type == 'code') {
+        // The middle of code belongs to SelectableText. Movement there must
+        // not open the drawer; the gutter is owned by horizontal scrolling.
+        await t.dragFrom(
+          Offset(rect.left + 95, rect.center.dy),
+          const Offset(265, 0),
+        );
+        await t.pumpAndSettle();
+        expect(find.byType(Drawer), findsNothing);
+        position.jumpTo(150);
+        await t.pumpAndSettle();
+      }
+      await t.dragFrom(
+        Offset(rect.left + 95, type == 'code' ? rect.top + 3 : rect.center.dy),
+        const Offset(265, 0),
+      );
+      await t.pumpAndSettle();
+      expect(position.pixels, lessThan(100));
+      expect(find.byType(Drawer), findsNothing);
+    });
+  }
+  for (final closing in [false, true]) {
+    testWidgets('评审 R2 抽屉拖动或关闭过程中返回不会拒绝审批 closing=$closing', (t) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final runtime = await _openAssistant(t, db);
+      runtime.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'messages': <Object>[],
+      });
+      final g = await t.startGesture(const Offset(100, 240));
+      await g.moveBy(const Offset(30, 0));
+      await t.pump();
+      await g.moveBy(Offset(closing ? 251 : 95, 0));
+      await t.pump();
+      if (closing) {
+        await g.up();
+        await t.pumpAndSettle();
+        await t.binding.handlePopRoute();
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      expect(find.byType(Drawer), findsOneWidget);
+      runtime.onEvent({
+        'type': 'agentApproval',
+        'operationId': 'page-conversation:pending',
+        'name': 'task_create',
+        'label': '创建任务',
+        'title': '创建任务',
+        'summary': '待审批',
+      });
+      await t.pump();
+      await t.binding.handlePopRoute();
+      if (!closing) await g.cancel();
+      await t.pumpAndSettle();
+      expect(runtime.approvals, isEmpty);
+      expect(find.byType(Drawer), findsNothing);
+      expect(find.text('确认创建任务'), findsOneWidget);
+    });
+  }
+
+  testWidgets('更多不抢助手草稿，编辑区不响应侧滑', (t) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final runtime = await _openAssistant(t, db);
+    final box = ProviderScope.containerOf(t.element(find.byType(QinghuiApp)));
+    box
+        .read(appPreferencesProvider.notifier)
+        .saveNavigation(NavigationLayout(MainTab.values, BottomMode.more));
+    await t.pumpAndSettle();
+    final composer = find.byKey(const ValueKey('agent-composer'));
+    await t.enterText(composer, '周末草稿');
+    await t.pump();
+    expect(t.widget<TextField>(composer).controller!.text, '周末草稿');
+    await t.dragFrom(
+      t.getCenter(composer) - const Offset(80, 0),
+      const Offset(220, 0),
+    );
+    await t.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    await t.dragFrom(const Offset(72, 376), const Offset(230, 0));
+    await t.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    t.view.viewInsets = const FakeViewPadding(bottom: 200);
+    addTearDown(t.view.resetViewInsets);
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(composer).controller!.text, '周末草稿');
+    t.view.resetViewInsets();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(composer).focusNode!.hasFocus, isFalse);
+    await t.tap(find.text('更多'));
+    await t.pumpAndSettle();
+    await t.drag(find.text('编辑'), const Offset(0, 125));
+    await t.pumpAndSettle();
+    expect(find.text('编辑'), findsNothing);
+    expect(t.widget<TextField>(composer).controller!.text, '周末草稿');
+    await t.tap(find.text('更多'));
+    await t.pumpAndSettle();
+    runtime.onEvent({
+      'type': 'agentSnapshot',
+      'conversationId': 'page-conversation',
+      'messages': <Object>[],
+    });
+    runtime.onEvent({
+      'type': 'agentApproval',
+      'operationId': 'page-conversation:pending',
+      'name': 'task_create',
+      'label': '创建任务',
+      'title': '创建任务',
+      'summary': '待审批',
+    });
+    await t.pumpAndSettle();
+    expect(find.text('编辑'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(runtime.approvals, isEmpty);
+    expect(find.text('确认创建任务'), findsOneWidget);
+  });
+
+  testWidgets('后台助手审批不消费其他页面的返回', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final runtime = await _openAssistant(tester, database);
+    await tester.tap(find.text('矩阵'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    runtime.onEvent({
+      'type': 'agentSnapshot',
+      'conversationId': 'page-conversation',
+      'messages': <Object>[],
+    });
+    runtime.onEvent({
+      'type': 'agentApproval',
+      'operationId': 'page-conversation:pending',
+      'name': 'task_create',
+      'label': '创建任务',
+      'title': '创建任务',
+      'summary': '待审批',
+    });
+    expect(
+      ProviderScope.containerOf(
+        tester.element(find.byType(QinghuiApp)),
+      ).read(agentHostControllerProvider).approval,
+      isNotNull,
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(runtime.approvals, isEmpty);
+    await tester.tap(find.text('助手'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认创建任务'), findsOneWidget);
+  });
   for (final batch in [false, true]) {
     testWidgets('第六批 助手展开时卡头固定，已保存行单独反馈，取消无反馈 batch=$batch', (t) async {
       t.view.physicalSize = const Size(770, 1750);

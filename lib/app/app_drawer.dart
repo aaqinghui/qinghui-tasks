@@ -83,6 +83,10 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
     };
 
     void select(TaskLocation next) {
+      if (!preferences.mainTabs.contains(MainTab.tasks)) {
+        showQhMessage(ScaffoldMessenger.of(context), '请先在底栏页面添加任务');
+        return;
+      }
       if (_navigating) return;
       ref.read(searchCloseRequestProvider.notifier).close();
       ref.read(searchOverlayActiveProvider.notifier).setActive(false);

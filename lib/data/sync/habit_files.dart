@@ -17,37 +17,37 @@ abstract interface class HabitFiles {
   Future<void> write(String key, String body);
 }
 
-class _Storage implements HabitFiles {
-  _Storage(this.client, this.path, this.prefix, this.stream);
+class ScopedFiles implements HabitFiles {
+  ScopedFiles(this.client, this.path, this.prefix, this.guard);
   final FileStore client;
   final String path, prefix;
-  final HabitExchange stream;
+  final void Function() guard;
   S3Wire get s3 => (client as VersionedS3Store).wire;
   WebDavWire get dav => client as WebDavWire;
   @override
   Future<List<String>> list() async {
-    stream.guard();
-    if (client is WebDavWire) return dav.habitListing(path, stream.guard);
-    if (client is! VersionedS3Store) throw const S3Error('当前存储未提供习惯分组支持');
+    guard();
+    if (client is WebDavWire) return dav.habitListing(path, guard);
+    if (client is! VersionedS3Store) throw const S3Error('当前存储未提供分组支持');
     final keys = await s3.listSlots('${prefix}devices/');
     return keys.map((key) => key.substring(prefix.length)).toList();
   }
 
   @override
   Future<String?> read(String key) async {
-    stream.guard();
-    if (client is WebDavWire) return dav.readHabit(path, key, stream.guard);
+    guard();
+    if (client is WebDavWire) return dav.readHabit(path, key, guard);
     return s3.read('$prefix$key');
   }
 
   @override
   Future<void> write(String key, String body) async {
-    stream.guard();
+    guard();
     if (client is WebDavWire) {
-      return dav.writeHabit(path, key, body, stream.guard);
+      return dav.writeHabit(path, key, body, guard);
     }
     if (utf8.encode('$prefix$key').length > 850) {
-      throw const S3Error('习惯文件路径过长');
+      throw const S3Error('分组文件路径过长');
     }
     await s3.put('$prefix$key', body);
   }
@@ -63,8 +63,9 @@ Future<({int pulled, int pushed, int conflicts})> syncHabitFiles(
   final prefix = location is S3Config ? '${location.key}.sync/$path/' : '';
   return exchangeHabitFiles(
     stream,
-    _Storage(client, path, prefix, stream),
+    ScopedFiles(client, path, prefix, stream.guard),
     compare: compare,
+    sharedSource: location.sharedSource,
   );
 }
 
@@ -80,9 +81,11 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
   HabitExchange stream,
   HabitFiles files, {
   int partBytes = 6 * 1024 * 1024,
+  String? sharedSource,
   void Function(List<HabitJson>, Map<String, String>)? compare,
 }) async {
   stream.guard();
+  final identity = sharedSource ?? stream.target;
   final previous = stream.get('flight');
   if (previous != null && stream.get('rotate') != 'yes') {
     throw const S3Error('习惯上传结果待核对，请到同步与备份确认更换写入标识');
@@ -120,7 +123,7 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
       m['format'] == 'qinghui.habits' &&
           m['version'] == 1 &&
           m['group'] == stream.scope &&
-          m['source'] == stream.target &&
+          m['source'] == identity &&
           m['writer'] == writer &&
           s3Uuid.hasMatch(m['binding']) &&
           m['sequence'] is int &&
@@ -320,7 +323,7 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
   final manifest = <String, dynamic>{
     'format': 'qinghui.habits',
     'version': 1,
-    'source': stream.target,
+    'source': identity,
     'group': stream.scope,
     'writer': writer,
     'binding': binding,

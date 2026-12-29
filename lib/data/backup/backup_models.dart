@@ -7,6 +7,7 @@ class BackupDecodeResult {
   const BackupDecodeResult({
     this.history,
     this.nickname,
+    this.navigation,
     required this.tasks,
     required this.metadata,
     required this.organizer,
@@ -16,6 +17,7 @@ class BackupDecodeResult {
   });
 
   final String? nickname;
+  final NavigationLayout? navigation;
   final HabitBackup habits;
   final List<Task> tasks;
   final HistoryBundle? history;

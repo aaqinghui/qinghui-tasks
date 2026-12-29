@@ -3,6 +3,8 @@
 // The fixture records actual bodies; item counts are not a transport metric.
 import 'dart:convert';
 import 'dart:io';
+import 'package:qinghui_tasks/data/repositories/navigation_repository.dart';
+import 'package:qinghui_tasks/domain/models/main_navigation.dart';
 
 import 'package:qinghui_tasks/data/repositories/nickname_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,8 +83,11 @@ void main() {
       await service.setAutomatic(true);
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
+      final navigation = NavigationRepository(db)
+        ..initialize(NavigationLayout(MainTab.defaults, BottomMode.scroll));
       final providers = ProviderContainer(
         overrides: [
+          navigationRepositoryProvider.overrideWithValue(navigation),
           sharedPreferencesProvider.overrideWithValue(prefs),
           qhDatabaseProvider.overrideWithValue(db),
           agentCredentialStoreProvider.overrideWithValue(secure),
@@ -112,6 +117,20 @@ void main() {
       await tester.pump(Duration.zero);
       expect(cloud.files.values.join(), contains('立秋'));
       expect(service.ledger.get(source, 'nick.pending'), isNull);
+      cloud.requests.clear();
+      navigation.authorize(true);
+      providers
+          .read(appPreferencesProvider.notifier)
+          .saveNavigation(NavigationLayout(MainTab.defaults, BottomMode.more));
+      await tester.pump(Duration.zero);
+      await tester.pump(Duration.zero);
+      expect(service.ledger.get(source, NavigationRepository.dirtyKey), isNull);
+      expect(
+        cloud.requests.any(
+          (r) => r.method == 'PUT' && r.url.path.contains('/navigation/'),
+        ),
+        isTrue,
+      );
       cloud.requests.clear();
       controller.foreground(false);
       service.repo.createTask(const TaskDraft(title: 'resume'));

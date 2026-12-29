@@ -53,6 +53,27 @@ Future<void> _openBoard(WidgetTester tester, String projectName) async {
 }
 
 void main() {
+  testWidgets('清单分段横拖只切换看板，不能同时打开抽屉', (t) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    TaskRepository(db).createProject(name: '导航测试');
+    await _pumpApp(t, db, size: const Size(760, 820));
+    await t.tap(find.byTooltip('打开清单导航'));
+    await t.pumpAndSettle();
+    await t.tap(
+      find
+          .descendant(of: find.byType(Drawer), matching: find.text('导航测试'))
+          .last,
+    );
+    await t.pumpAndSettle();
+    final start = t.getCenter(find.text('列表').first);
+    final end = t.getCenter(find.text('看板').first);
+    await t.dragFrom(start, end - start);
+    await t.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    final box = ProviderScope.containerOf(t.element(find.byType(QinghuiApp)));
+    expect(box.read(taskBoardModeProvider), isTrue);
+  });
   for (final reduced in [false, true]) {
     testWidgets('第六批 看板拖拽只标出合法目标，成功落位与撤销按同一任务反馈 reduced=$reduced', (t) async {
       final db = QhDatabase.inMemory();

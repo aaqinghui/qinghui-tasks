@@ -1,6 +1,7 @@
 // Matrix page with persisted filters and quadrant task cards.
 // Filter identifiers are sanitized when lists, categories or tags disappear;
 // task state and selection are shared with the task repository.
+import '../../design/main_drawer.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -383,7 +384,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
                     children: [
                       IconButton(
                         tooltip: '打开清单导航',
-                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        onPressed: () => MainDrawerScope.show(context),
                         icon: const Icon(Symbols.menu_rounded),
                       ),
                       Expanded(

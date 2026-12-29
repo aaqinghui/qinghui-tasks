@@ -1,11 +1,14 @@
 // Single persisted-preferences boundary for display, navigation and layout.
 // Appearance V2 rules are validated before storage and legacy display keys
 // stay synchronized; task data never depends on these UI preferences.
+import 'dart:async';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../application/navigation_controller.dart';
+import '../data/repositories/navigation_repository.dart';
 import '../design/qh_appearance.dart';
 import '../design/qh_theme.dart';
 import '../domain/models/appearance.dart';
@@ -14,6 +17,38 @@ import '../domain/services/appearance_codec.dart';
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw StateError('sharedPreferencesProvider must be overridden at startup');
 });
+
+final navigationRepositoryProvider = Provider<NavigationRepository?>(
+  (ref) => null,
+);
+NavigationLayout _storedNavigation(
+  SharedPreferences prefs, {
+  bool fresh = false,
+}) {
+  T? read<T>(T? Function(String) lookup, String key) {
+    try {
+      return lookup(key);
+    } on TypeError {
+      return null;
+    }
+  }
+
+  final ids = read(prefs.getStringList, NavigationLayout.tabsKey);
+  final mode = read(prefs.getString, NavigationLayout.modeKey);
+  return NavigationLayout(
+    _mainTabs(ids),
+    BottomMode.values.where((m) => m.name == mode).firstOrNull ??
+        (fresh ? BottomMode.more : BottomMode.scroll),
+  );
+}
+
+void initializeNavigation(
+  NavigationRepository repo,
+  SharedPreferences prefs, {
+  required bool fresh,
+}) {
+  repo.initialize(_storedNavigation(prefs, fresh: fresh));
+}
 
 enum QhTextSize {
   compact('紧凑', 0.92),
@@ -67,6 +102,7 @@ class AppPreferences {
     this.palette = QhPaletteName.qinghui,
     this.textSize = QhTextSize.standard,
     this.dynamicColor = false,
+    this.bottomMode = BottomMode.scroll,
     this.mainTabs = const [
       MainTab.tasks,
       MainTab.matrix,
@@ -94,6 +130,8 @@ class AppPreferences {
   final QhTextSize textSize;
   final bool dynamicColor;
   final List<MainTab> mainTabs;
+  final BottomMode bottomMode;
+  NavigationLayout get navigation => NavigationLayout(mainTabs, bottomMode);
   final CompletedDisplayMode completedMode;
   final int trashRetentionDays;
   final int calendarMaxTasksPerDay;
@@ -114,6 +152,7 @@ class AppPreferences {
     QhTextSize? textSize,
     bool? dynamicColor,
     List<MainTab>? mainTabs,
+    BottomMode? bottomMode,
     CompletedDisplayMode? completedMode,
     int? trashRetentionDays,
     int? calendarMaxTasksPerDay,
@@ -134,6 +173,7 @@ class AppPreferences {
       textSize: textSize ?? this.textSize,
       dynamicColor: dynamicColor ?? this.dynamicColor,
       mainTabs: mainTabs ?? this.mainTabs,
+      bottomMode: bottomMode ?? this.bottomMode,
       completedMode: completedMode ?? this.completedMode,
       trashRetentionDays: trashRetentionDays ?? this.trashRetentionDays,
       calendarMaxTasksPerDay:
@@ -175,6 +215,9 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     final appearance = _decodeAppearance(
       _preferences.getString(_appearanceRulesKey),
     );
+    final navigation =
+        ref.watch(navigationRepositoryProvider)?.current ??
+        _storedNavigation(_preferences);
     final storedMode = _themeMode(_preferences.getString(_themeModeKey));
     final storedPalette = _palette(_preferences.getString(_paletteKey));
     return AppPreferences(
@@ -186,7 +229,8 @@ class AppPreferencesController extends Notifier<AppPreferences> {
           : _paletteFromAppearance(appearance.brand!),
       textSize: _textSize(_preferences.getString(_textSizeKey)),
       dynamicColor: _preferences.getBool(_dynamicColorKey) ?? false,
-      mainTabs: _mainTabs(_preferences.getStringList(_mainTabsKey)),
+      mainTabs: navigation.tabs,
+      bottomMode: navigation.mode,
       completedMode: _completedMode(_preferences.getString(_completedModeKey)),
       trashRetentionDays: QhPreferenceOptions.normalizeTrashRetention(
         _preferences.getInt(_trashRetentionDaysKey),
@@ -253,11 +297,42 @@ class AppPreferencesController extends Notifier<AppPreferences> {
   void setMainTabs(List<MainTab> tabs) {
     final normalized = tabs.toSet().toList(growable: false);
     final safe = normalized.isEmpty ? const [MainTab.tasks] : normalized;
-    state = state.copyWith(mainTabs: safe);
-    _preferences.setStringList(
-      _mainTabsKey,
-      safe.map((tab) => tab.name).toList(growable: false),
-    );
+    saveNavigation(NavigationLayout(safe, state.bottomMode));
+  }
+
+  void saveNavigation(NavigationLayout next, {NavigationLayout? expected}) {
+    ref
+        .read(navigationRepositoryProvider)
+        ?.save(next, expected: expected ?? state.navigation);
+    _publishNavigation(next);
+  }
+
+  void refreshNavigation() {
+    final next = ref.read(navigationRepositoryProvider)?.reconcile();
+    if (next != null) _publishNavigation(next);
+  }
+
+  void _publishNavigation(NavigationLayout next) {
+    if (state.bottomMode == next.mode &&
+        listEquals(state.mainTabs, next.tabs)) {
+      return;
+    }
+    state = state.copyWith(mainTabs: next.tabs, bottomMode: next.mode);
+    unawaited(_mirrorNavigation(next));
+  }
+
+  Future<void> _mirrorNavigation(NavigationLayout layout) async {
+    try {
+      await Future.wait([
+        _preferences.setStringList(
+          NavigationLayout.tabsKey,
+          layout.tabs.map((t) => t.name).toList(),
+        ),
+        _preferences.setString(NavigationLayout.modeKey, layout.mode.name),
+      ]);
+    } on Object {
+      // The committed SQLite record remains authoritative after cache failure.
+    }
   }
 
   void setCompletedMode(CompletedDisplayMode value) {
@@ -470,7 +545,7 @@ const _themeModeKey = 'appearance.theme_mode';
 const _paletteKey = 'appearance.palette';
 const _textSizeKey = 'appearance.text_size';
 const _dynamicColorKey = 'appearance.dynamic_color';
-const _mainTabsKey = 'shell.main_tabs';
+
 const _completedModeKey = 'tasks.completed_mode';
 const _trashRetentionDaysKey = 'tasks.trash_retention_days';
 const _calendarMaxTasksPerDayKey = 'calendar.max_tasks_per_day';
@@ -532,15 +607,14 @@ QhPaletteName _paletteFromAppearance(AppearanceBrand value) {
 }
 
 List<MainTab> _mainTabs(List<String>? values) {
-  const defaults = AppPreferences();
-  if (values == null || values.isEmpty) return defaults.mainTabs;
+  if (values == null || values.isEmpty) return MainTab.defaults;
   final decoded = <MainTab>[];
   for (final value in values) {
     for (final tab in MainTab.values) {
       if (tab.name == value && !decoded.contains(tab)) decoded.add(tab);
     }
   }
-  return decoded.isEmpty ? defaults.mainTabs : decoded;
+  return decoded.isEmpty ? MainTab.defaults : decoded;
 }
 
 CompletedDisplayMode _completedMode(String? value) {

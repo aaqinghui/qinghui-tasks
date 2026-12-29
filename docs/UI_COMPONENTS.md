@@ -20,6 +20,7 @@ flutter run -t tool/ui_gallery.dart
 
 | 用户意图 | 优先复用 | 例子与限制 |
 | --- | --- | --- |
+| 切换主页面 | [QhBottomBar](../lib/app/app_shell.dart)、[MainMorePanel](../lib/app/main_more_panel.dart) | 由[完整启用顺序](../lib/domain/models/main_navigation.dart)计算前四个常用页与其余入口。开关面板不切页。独立示例见[一级侧滑与底栏](../tool/navigation_gallery.dart)。 |
 | 切换同一级内容 | [`QhSegmented`](../lib/design/qh_segmented.dart) | [管理页](../lib/features/settings/management_page.dart)常规四段等宽，大字号按标签实测宽度调整。拖动预览，松手选择，滑出取消。条件筛选用单选项，不用导航语义。 |
 | 打开、关闭一个状态 | [`QhSwitchTile`](../lib/design/qh_selection_controls.dart)、[`QhSwitch`](../lib/design/qh_selection_controls.dart) | 整行切换用前者。正文还需打开编辑页时，给尾部独立开关加上读屏名称。禁用传 `onChanged: null`。见[真实管理入口与手势回归](../test/selection_motion_test.dart)。 |
 | 从设置进入子页，或当场单选 | [`QhSettingsActionRow`](../lib/design/qh_settings_components.dart)、[`QhSettingsChoiceGrid`](../lib/design/qh_settings_components.dart) | [外观页](../lib/features/settings/appearance_page.dart)。设置分组用主题 `Card` 与 [`QhSettingsActionGroup`](../lib/design/qh_group_components.dart)。保留各行的焦点和读屏节点，缩进线从标题起边绘制，手指滑出只复位。 |

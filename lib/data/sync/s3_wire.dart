@@ -92,6 +92,15 @@ enum S3Provider {
 }
 
 String s3Hash(String value) => sha256.convert(utf8.encode(value)).toString();
+
+/// Shared file records identify the verified space, never a device grant.
+/// The local ledger and all consent checks continue to use [FileLocation.source].
+extension FileRecordIdentity on FileLocation {
+  String get sharedSource => deltaSpace == null
+      ? source
+      : s3Hash(jsonEncode([storageSource, deltaSpace]));
+}
+
 final s3Uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
 );

@@ -62,6 +62,7 @@ class HabitExchange {
 
   static void rotateCredentials(HabitRepository repo, String target) {
     if (target.isEmpty) return;
+    repo.ledger.put(target, 'navigation:grant', null);
     authorize(repo, target, 'core', false);
     repo.ledger.put(target, 'habitCredentialEpoch', const Uuid().v4());
   }
@@ -215,6 +216,14 @@ class HabitExchange {
       if ((!all && acknowledged(id)) || get('discard:$id') != null) continue;
       final group = _wireGroup(row);
       final facts = _after(group).toList();
+      final origin = row['origin'] as String;
+      if (scope == 'preferences' &&
+          facts.any((f) => f.id == 'tabPosition') &&
+          origin.isNotEmpty &&
+          origin != target &&
+          origin != 'decision:$target') {
+        continue;
+      }
       // Already published ancestors must stay in a self-contained snapshot.
       if (facts.any(
         (f) => !_allowed(f) || held.contains(f.key) && !acknowledged(id),

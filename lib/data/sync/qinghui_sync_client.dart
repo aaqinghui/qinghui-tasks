@@ -94,6 +94,7 @@ class QinghuiSyncClient {
       if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
       if (taskTimes) 'task-time-unknown-v1',
       if (taskTimes) _historyCapabilities,
+      if (taskTimes) 'navigation-preferences-v1',
     ].join(','),
   };
 
@@ -755,6 +756,22 @@ class QinghuiSyncClient {
   }
 
   /// The habit stream has a separate cursor and capability per consent scope.
+  Future<Map<String, dynamic>> navigationRequest({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required bool push,
+    required Map<String, dynamic> body,
+  }) => _post(
+    Uri.parse(
+      '${normalizeServerUrl(serverUrl)}/v1/navigation/${push ? "push" : "pull"}',
+    ),
+    body,
+    token: token,
+    deviceId: deviceId,
+    capability: 'navigation-preferences-v1',
+  );
+
   Future<Map<String, dynamic>> habitRequest({
     required String serverUrl,
     required String token,

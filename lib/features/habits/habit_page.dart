@@ -1,6 +1,7 @@
 // Habit home and compact integrations share row actions and committed data.
 // Selected calendar days belong to a route; a live "today" follows midnight.
 // Keep the management action outside content so an empty list can be restored.
+import '../../design/main_drawer.dart';
 import 'dart:async';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -303,6 +304,13 @@ class _HabitPageState extends ConsumerState<HabitPage> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embedded,
+        leading: widget.embedded
+            ? IconButton(
+                tooltip: '打开清单导航',
+                icon: const Icon(Icons.menu_rounded),
+                onPressed: () => MainDrawerScope.show(context),
+              )
+            : null,
         title: const Text('习惯'),
         actions: [
           IconButton(

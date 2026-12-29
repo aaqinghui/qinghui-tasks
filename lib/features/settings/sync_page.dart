@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../habits/habit_sync_card.dart';
+import 'navigation_sync_card.dart';
 import '../../application/sync_controller.dart';
 import '../../application/s3_controller.dart';
 import '../../application/task_controller.dart';
@@ -824,6 +825,7 @@ class _SyncContentPage extends ConsumerWidget {
                   '清辉服务器 · ${Uri.tryParse(sync.serverUrl)?.host ?? ''} · ${sync.email}',
               },
             ),
+            const NavigationSyncCard(),
             HabitSyncCard(
               destination: switch (target.lease.channel) {
                 's3' => 'S3 · ${s3.config?.bucket ?? ''}',

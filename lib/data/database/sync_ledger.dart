@@ -267,6 +267,8 @@ class SyncLedger {
     if (previous.source != source) {
       revokeNickname(previous.source);
       revokeNickname(source);
+      // Reconfirm navigation before adopting a different destination's order.
+      put(source, 'navigation:grant', null);
       final grant = get(source, 'habitGrant:journal');
       if (grant != null) {
         db.execute('DELETE FROM habit_note_grants WHERE target=?', [grant]);

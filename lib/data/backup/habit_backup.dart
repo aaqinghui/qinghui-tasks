@@ -125,7 +125,9 @@ class HabitBackup {
     final settings = <HabitFact>[];
     for (final row in rows) {
       if (row.type == 'setting') {
-        if (preferences) settings.add(row);
+        // The navigation repository restores position locally, outside the
+        // transferable operation journal, even for old preference-only archives.
+        if (preferences && row.id != 'tabPosition') settings.add(row);
         continue;
       }
       (grouped[row.owner] ??= []).add(row);
