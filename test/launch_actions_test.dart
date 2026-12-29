@@ -21,6 +21,7 @@ class _FakeNativeSurfaces extends NativeSurfaces {
   static int _next = 0;
   final List<Map<String, dynamic>> actions;
   List<ReminderEntry> upcoming = const [];
+  bool denied = false;
 
   @override
   Future<Map<String, dynamic>?> consumeLaunchAction() async {
@@ -43,6 +44,7 @@ class _FakeNativeSurfaces extends NativeSurfaces {
     List<ReminderTaskState> taskStates = const [],
   }) async {
     upcoming = plan;
+    if (denied) return const {'notificationsAllowed': false};
     return const {'scheduled': 0};
   }
 
@@ -54,8 +56,9 @@ Future<void> _pumpApp(
   WidgetTester tester, {
   required QhDatabase database,
   required NativeSurfaces surfaces,
+  Map<String, Object> initial = const {},
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(initial);
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -71,6 +74,46 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('HUI32 已过期的习惯提醒不进入详情也不写入', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final r = HabitRepository(db);
+    final surfaces = _FakeNativeSurfaces([
+      {
+        'action': 'habit',
+        'dataSpaceId': 'habit-demo',
+        'writerGeneration': 1,
+        'habitId': 'removed',
+        'occurrenceDate': r.today,
+        'launchId': 'habit-expired',
+      },
+    ]);
+    await _pumpApp(
+      tester,
+      database: db,
+      surfaces: surfaces,
+      initial: {
+        'native.data_space_id': 'habit-demo',
+        'native.writer_generation': 1,
+      },
+    );
+    expect(find.text('这条习惯提醒已失效'), findsOneWidget);
+    expect(r.rows('day'), isEmpty);
+  });
+  testWidgets('HUI22 拒绝系统提醒权限仍保留已保存的习惯', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final r = HabitRepository(db);
+    final id = r.create(const HabitDraft(name: '晚读', reminders: [600]));
+    final surfaces = _FakeNativeSurfaces([])..denied = true;
+    await _pumpApp(tester, database: db, surfaces: surfaces);
+    expect(find.textContaining('未开启通知权限'), findsOneWidget);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(r.rows('habit'), hasLength(1));
+    expect(r.one(id).habit.reminders, [600]);
+  });
+
   testWidgets('H08 习惯计划不包含任务 ID 或正文，达标后移除当天提醒', (tester) async {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);

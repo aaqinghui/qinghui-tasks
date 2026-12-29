@@ -158,7 +158,9 @@ class _HabitActionState extends State<HabitAction>
         ? QhControl.habitActionLargeWidth
         : QhControl.habitActionWidth;
     final radius = BorderRadius.circular(QhRadii.icon);
-    final face = step == null
+    final face = widget.readOnly
+        ? Icon(Icons.chevron_right, color: palette.mutedStrong)
+        : step == null
         ? AnimatedSwitcher(
             duration: Duration(milliseconds: _reduce ? 0 : QhMotionMs.quickMs),
             child: Icon(

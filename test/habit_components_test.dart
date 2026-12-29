@@ -146,7 +146,7 @@ void main() {
     expect(t.widget<Transform>(_press).transform.storage.first, greaterThan(1));
     expect(f.hits, ['HapticFeedbackType.lightImpact']);
     expect(t.getTopLeft(find.text('饮水')), text);
-    expect(find.text('今日 0/1'), findsOneWidget);
+    expect(find.text('今日完成 0/1'), findsOneWidget);
     await t.pump(ms(230));
     expect(_wave, findsNothing);
     await t.pumpAndSettle();
@@ -170,7 +170,7 @@ void main() {
       t.widget<LinearProgressIndicator>(bar).value,
       inExclusiveRange(0, 1),
     );
-    expect(find.text('今日 1/1'), findsOneWidget);
+    expect(find.text('今日完成 1/1'), findsOneWidget);
     expect(f.hits, hasLength(3));
     await t.pumpAndSettle();
     expect(find.text('撤销'), findsOneWidget);
@@ -185,7 +185,7 @@ void main() {
     expect(f.amount, 1250);
     expect(f.hits, hasLength(3));
     expect(f.repo.rows('entry').where((x) => !x.voided), hasLength(3));
-    expect(find.text('今日 0/1'), findsOneWidget);
+    expect(find.text('今日完成 0/1'), findsOneWidget);
   });
 
   testWidgets('写入失败原值不动、不震动，重试仅补一笔，切换数据空间后撤销失效', (t) async {
@@ -362,7 +362,7 @@ void main() {
     }
     await t.pumpAndSettle();
     expect(f.hits, hasLength(3));
-    expect(find.text('今日 2/3'), findsOneWidget);
+    expect(find.text('今日完成 2/3'), findsOneWidget);
     expect(find.text('本周达标 1/1'), findsOneWidget);
     expect(_wave, findsNothing);
     await t.tap(find.byTooltip('跑步，查看记录'));

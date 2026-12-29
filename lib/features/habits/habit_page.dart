@@ -3,7 +3,10 @@
 // Keep the management action outside content so an empty list can be restored.
 import '../../design/main_drawer.dart';
 import 'dart:async';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../design/material.dart';
@@ -14,12 +17,16 @@ import '../../application/habit_controller.dart';
 import '../../domain/models/habit.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/habit_projector.dart';
+import '../../data/database/sync_ledger.dart' show SyncLease;
 import '../../data/repositories/habit_repository.dart';
 import '../../data/repositories/habit_reports.dart';
 import 'habit_tiles.dart';
 import 'habit_action.dart';
 
 part 'habit_editor.dart';
+part 'habit_choices.dart';
+part 'habit_context.dart';
+part 'habit_date_sheet.dart';
 part 'habit_detail.dart';
 part 'habit_record_feedback.dart';
 part 'habit_management.dart';
@@ -44,17 +51,6 @@ List<Color> _colors(BuildContext context) {
 
 Future<T?> _page<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
-Future<DateTime?> _pick(
-  BuildContext c,
-  DateTime initial, {
-  DateTime? min,
-  DateTime? max,
-}) => showDatePicker(
-  context: c,
-  initialDate: initial,
-  firstDate: min ?? DateTime(1900),
-  lastDate: max ?? DateTime(2200),
-);
 Widget _heading(BuildContext c, String title) => Padding(
   padding: const EdgeInsets.fromLTRB(
     QhSpacing.lg,
@@ -85,18 +81,16 @@ Future<bool> _confirm(
   BuildContext c,
   String title,
   String description,
-  String action,
-) async =>
+  String action, {
+  String cancel = '取消',
+}) async =>
     await showDialog<bool>(
       context: c,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(description),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(action),
@@ -119,9 +113,15 @@ Future<void> _record(
     return;
   }
   final repo = ref.read(habitRepositoryProvider);
-  final lease = repo.ledger.lease;
-  if (isoDate(DateTime.now()) != d.day &&
-      !await _confirm(c, '补记「${h.name}」', '记录到 ${d.day}', '补记')) {
+  final ticket = _HabitSession(repo);
+  final lease = ticket.lease;
+  if (repo.today != d.day &&
+      !await _confirm(
+        c,
+        '补记「${h.name}」',
+        '记录到 ${d.day}${h.kind == HabitKind.check ? '' : ' · 增加 ${h.step} ${h.unit}'}',
+        '补记',
+      )) {
     return;
   }
   if (!c.mounted) return;
@@ -129,7 +129,7 @@ Future<void> _record(
       c.mounted &&
       identical(ref.read(habitRepositoryProvider), repo) &&
       repo.ledger.lease == lease;
-  if (!current()) return;
+  if (!ticket.accepts(c, ref, p, date, record: true)) return;
   final messenger = ScaffoldMessenger.of(c);
   final error = _commitRecord(c, ref, p, date, onAdded: onAdded);
   if (error == null) return;
@@ -153,7 +153,11 @@ Future<void> _record(
   );
 }
 
-HabitSummary _summary(List<HabitProjector> rows, DateTime date) {
+HabitSummary _summary(
+  List<HabitProjector> rows,
+  DateTime date, {
+  DateTime? today,
+}) {
   int dp = 0, dc = 0, wp = 0, wc = 0;
   for (final p in rows) {
     final d = p.day(date);
@@ -168,7 +172,19 @@ HabitSummary _summary(List<HabitProjector> rows, DateTime date) {
       if (d.done) dp++;
     }
   }
-  return HabitSummary(days: (dp, dc), weeks: (wp, wc));
+  return HabitSummary(
+    days: (dp, dc),
+    weeks: (wp, wc),
+    dayLabel: today == null || date == today
+        ? '今日完成'
+        : date.isAfter(today)
+        ? '当日计划'
+        : '当日完成',
+    future: today != null && date.isAfter(today),
+    weekLabel: today == null || habitMonday(date) == habitMonday(today)
+        ? '本周达标'
+        : '该周达标',
+  );
 }
 
 Widget _tile(
@@ -178,6 +194,7 @@ Widget _tile(
   DateTime date, {
   VoidCallback? menu,
   bool calendar = false,
+  int? dragIndex,
 }) {
   final h = p.habit, d = p.day(date);
   final w = d.rule.weekly ? p.week(date) : null;
@@ -185,7 +202,7 @@ Widget _tile(
   final can = d.writable && !calendar;
   final progress = [
     if (w != null)
-      '${h.period.label} · 本周 ${w.done}/${w.target} 天${w.assessed ? '' : ' · 免考核'}',
+      '${h.period.label} · ${habitMonday(date) == habitMonday(parseIsoDate(p.today)!) ? '本周' : '该周'} ${w.done}/${w.target} 天${w.assessed ? '' : ' · 免考核'}',
     if (binary || !can || d.done) d.status,
   ].join(' · ');
   // A retry must expire if this slot is reused for another date.
@@ -203,6 +220,7 @@ Widget _tile(
       done: d.done,
       step: can && !binary ? h.step : null,
       onMenu: menu,
+      dragIndex: dragIndex,
       onOpen: () => calendar
           ? _daySheet(c, p, date, readOnly: true)
           : _page(c, HabitDetail(id: h.id, date: date)),
@@ -236,70 +254,221 @@ class _HabitPageState extends ConsumerState<HabitPage> {
     super.dispose();
   }
 
-  Future<void> _new() async {
-    final id = await _page<String>(context, const HabitEditor());
+  _HabitOrder? order;
+  QhArrivalSignal? arrival;
+  double swipe = 0;
+  DateTime get now => dateOnly(ref.read(habitRepositoryProvider).clock());
+  @override
+  void initState() {
+    super.initState();
+    if (selected != null) {
+      final d = dateOnly(selected!);
+      selected = d == now ? null : d;
+    }
+  }
+
+  void choose(DateTime d) {
+    if (!_within(d)) return;
+    setState(() {
+      selected = d == now ? null : d;
+      order = null;
+      highlight = null;
+      arrival = null;
+    });
+  }
+
+  Future<void> _new([HabitDraft? preset]) async {
+    final session = _HabitSession(ref.read(habitRepositoryProvider));
+    final id = await _page<String>(context, HabitEditor(preset: preset));
     if (id == null || !mounted) return;
-    final p = ref.read(habitRepositoryProvider).one(id, date: DateTime.now());
-    if (selected != null && dateOnly(selected!) != dateOnly(DateTime.now())) {
-      showQhMessage(
-        ScaffoldMessenger.of(context),
-        '已新建「${p.habit.name}」',
-        actionLabel: '查看',
-        onAction: () {
-          if (mounted) {
-            _page(
-              context,
-              HabitDetail(id: id, date: parseIsoDate(p.habit.start)!),
-            );
-          }
-        },
-      );
+    final r = ref.read(habitRepositoryProvider);
+    if (!identical(session.repo, r) ||
+        session.lease != r.ledger.lease ||
+        r.find('habit', id) == null) {
+      return;
+    }
+    _created(r.one(id, date: now));
+  }
+
+  void _created(HabitProjector p) {
+    if (!mounted) return;
+    final id = p.habit.id;
+    if (selected != null) {
+      _showCreated(context, p);
       return;
     }
     setState(() {
       highlight = id;
+      arrival = null;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || highlight != id) return;
       final target = anchor.currentContext;
       if (target != null) {
-        Scrollable.ensureVisible(target, alignment: 0.45);
+        await Scrollable.ensureVisible(target, alignment: .45);
+        if (!mounted || highlight != id) return;
+        setState(() => arrival = QhArrivalSignal());
       } else {
-        showQhMessage(
-          ScaffoldMessenger.of(context),
-          '首次计划 ${p.habit.start}',
-          actionLabel: '查看',
-          onAction: () {
-            if (mounted) {
-              _page(
-                context,
-                HabitDetail(id: id, date: parseIsoDate(p.habit.start)!),
-              );
-            }
-          },
-        );
+        _showCreated(context, p);
       }
     });
     highlightTimer?.cancel();
-    highlightTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted && highlight == id) setState(() => highlight = null);
-    });
+    highlightTimer = Timer(
+      const Duration(milliseconds: QhMotionMs.arrivalMs),
+      () {
+        if (mounted && highlight == id) {
+          setState(() {
+            highlight = null;
+            arrival = null;
+          });
+        }
+      },
+    );
+  }
+
+  Widget _dateHeader(DateTime date, DateTime monday, QhPalette p) {
+    final live = now;
+    final prev = addCalendarDays(date, -7), next = addCalendarDays(date, 7);
+    final title = Tooltip(
+      message: '选择日期',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(QhRadii.md),
+        splashFactory: NoSplash.splashFactory,
+        onTap: () async {
+          final picked = await _pick(context, date, title: '选择日期');
+          if (mounted && picked?.day != null) choose(picked!.day!);
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: QhControl.minTouch),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  _label(date, live),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Icon(Icons.expand_more, color: p.mutedStrong, size: QhSpacing.lg),
+            ],
+          ),
+        ),
+      ),
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Visibility(
+          visible: date != live,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: TextButton(
+            onPressed: () => choose(now),
+            style: TextButton.styleFrom(foregroundColor: p.mutedStrong),
+            child: const Text('今天'),
+          ),
+        ),
+        IconButton(
+          tooltip: '上一周',
+          onPressed: _within(prev) ? () => choose(prev) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        IconButton(
+          tooltip: '下一周',
+          onPressed: _within(next) ? () => choose(next) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
+    );
+    return ColoredBox(
+      color: p.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          QhSpacing.xs,
+          0,
+          QhSpacing.xs,
+          QhSpacing.sm,
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: QhSpacing.xs),
+              child: LayoutBuilder(
+                builder: (c, b) {
+                  final large =
+                      MediaQuery.textScalerOf(c).scale(16) *
+                              (_label(date, live).length + 1) +
+                          3 * QhControl.minTouch >
+                      b.maxWidth;
+                  return large
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            title,
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: actions,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: title),
+                            actions,
+                          ],
+                        );
+                },
+              ),
+            ),
+            GestureDetector(
+              onHorizontalDragStart: (_) => swipe = 0,
+              onHorizontalDragUpdate: (e) => swipe += e.delta.dx,
+              onHorizontalDragEnd: (_) {
+                if (swipe.abs() > QhControl.minTouch) {
+                  choose(swipe < 0 ? next : prev);
+                }
+              },
+              child: Row(
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Builder(
+                      builder: (c) {
+                        final day = addCalendarDays(monday, i);
+                        return Expanded(
+                          child: _DayButton(
+                            day: day,
+                            selected: date,
+                            today: live,
+                            week: true,
+                            onTap: _within(day) ? () => choose(day) : null,
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final now = dateOnly(DateTime.now());
+    final now = this.now;
     final date = selected ?? now;
     final all = ref.watch(habitRangeProvider((date, date)));
     final rows = visibleHabits(all, date);
     final monday = habitMonday(date);
-    final groups = <String, List<HabitProjector>>{};
-    for (final period in HabitPeriod.values) {
-      groups[period.label] = rows
-          .where((p) => p.habit.period == period && !p.day(date).rule.weekly)
-          .toList();
+    final groups = <String, List<HabitProjector>>{
+      for (final period in HabitPeriod.values) period.label: [],
+      '每周任选': [],
+    };
+    for (final p in rows) {
+      groups[_groupOf(p, date)]!.add(p);
     }
-    groups['每周任选'] = rows.where((p) => p.day(date).rule.weekly).toList();
     final p = QhPalette.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -338,73 +507,8 @@ class _HabitPageState extends ConsumerState<HabitPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: '上一周',
-                    onPressed: () =>
-                        setState(() => selected = addCalendarDays(date, -7)),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () async {
-                        final d = await _pick(context, date);
-                        if (mounted && d != null) setState(() => selected = d);
-                      },
-                      child: Text(isoDate(date)),
-                    ),
-                  ),
-                  if (date != now)
-                    TextButton(
-                      onPressed: () => setState(() => selected = null),
-                      child: const Text('今天'),
-                    ),
-                  IconButton(
-                    tooltip: '下一周',
-                    onPressed: () =>
-                        setState(() => selected = addCalendarDays(date, 7)),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  for (int i = 0; i < 7; i++)
-                    Expanded(
-                      child: Builder(
-                        builder: (context) {
-                          final d = addCalendarDays(monday, i);
-                          return Semantics(
-                            selected: d == date,
-                            label: isoDate(d),
-                            child: TextButton(
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: QhSpacing.xs,
-                                ),
-                                backgroundColor: d == date
-                                    ? p.primarySoft
-                                    : null,
-                                foregroundColor: d == date || d == now
-                                    ? p.primary
-                                    : p.ink,
-                              ),
-                              onPressed: () => setState(
-                                () => selected = d == now ? null : d,
-                              ),
-                              child: Text(
-                                '${'一二三四五六日'[i]}\n${d.day}',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-              _summary(rows, date),
+              _dateHeader(date, monday, p),
+              _summary(rows, date, today: now),
               if (rows.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(QhSpacing.xl),
@@ -417,17 +521,7 @@ class _HabitPageState extends ConsumerState<HabitPage> {
                       const SizedBox(height: QhSpacing.md),
                       FilledButton(onPressed: _new, child: const Text('新建习惯')),
                       if (all.isEmpty)
-                        Wrap(
-                          spacing: QhSpacing.xs,
-                          children: [
-                            for (final preset in _presets.take(3))
-                              ActionChip(
-                                label: Text(preset.name),
-                                onPressed: () =>
-                                    _page(context, HabitEditor(preset: preset)),
-                              ),
-                          ],
-                        )
+                        _Templates(_new, compact: true)
                       else
                         TextButton(
                           onPressed: () => context.push('/habits/manage'),
@@ -448,23 +542,38 @@ class _HabitPageState extends ConsumerState<HabitPage> {
                         physics: const NeverScrollableScrollPhysics(),
                         buildDefaultDragHandles: false,
                         itemCount: group.value.length,
-                        onReorderItem: (from, to) =>
-                            _move(context, ref, group.value, from, to),
+                        onReorderStart: (_) => order = _HabitOrder(
+                          _HabitSession(ref.read(habitRepositoryProvider)),
+                          date,
+                          group.value,
+                        ),
+                        onReorderItem: (from, to) {
+                          final frozen = order;
+                          order = null;
+                          if (frozen != null && frozen.day == date) {
+                            _write(
+                              context,
+                              ref,
+                              (r) => frozen.move(r, from, to),
+                            );
+                          }
+                        },
                         itemBuilder: (context, index) {
                           final v = group.value[index];
-                          return ReorderableDelayedDragStartListener(
+                          return KeyedSubtree(
                             key: ValueKey(v.habit.id),
-                            index: index,
-                            child: ColoredBox(
+                            child: QhArrival(
                               key: highlight == v.habit.id ? anchor : null,
-                              color: highlight == v.habit.id
-                                  ? p.primarySoft
-                                  : p.surface,
+                              signal: highlight == v.habit.id ? arrival : null,
+                              paintKey: ValueKey('habit-created-${v.habit.id}'),
+                              color: p.primarySoft,
+                              radius: QhRadii.row,
                               child: _tile(
                                 context,
                                 ref,
                                 v,
                                 date,
+                                dragIndex: index,
                                 menu: () => _actions(
                                   context,
                                   ref,
@@ -472,6 +581,7 @@ class _HabitPageState extends ConsumerState<HabitPage> {
                                   date,
                                   group.value,
                                   index,
+                                  _created,
                                 ),
                               ),
                             ),
@@ -487,17 +597,4 @@ class _HabitPageState extends ConsumerState<HabitPage> {
       ),
     );
   }
-}
-
-void _move(
-  BuildContext c,
-  WidgetRef ref,
-  List<HabitProjector> rows,
-  int from,
-  int to,
-) {
-  if (from == to) return;
-  final ids = rows.map((p) => p.habit.id).toList();
-  ids.insert(to, ids.removeAt(from));
-  _write(c, ref, (r) => r.reorder(ids));
 }

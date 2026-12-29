@@ -60,6 +60,12 @@ class HabitWeek {
 
 /// Totals are computed per unit and never add weekly and daily denominators.
 class HabitStats {
+  // Availability is distinct from closed denominators. These values are
+  // transient, derived from rules, and never sent to another device.
+  bool hasDays = false, hasWeeks = false, upcoming = false, exemptWeek = false;
+  bool futurePeriod = false;
+  bool get relevant =>
+      hasDays || hasWeeks || upcoming || weekCount > 0 || dayCount > 0;
   int amount = 0,
       achievedDays = 0,
       daySuccess = 0,
@@ -222,7 +228,27 @@ class HabitProjector {
     final through = parseIsoDate(today)!;
     var last = end.isAfter(through) ? through : dateOnly(end);
     final first = start.isBefore(min) ? min : dateOnly(start);
+    result.upcoming = min.isAfter(through) && !end.isBefore(through);
+    // The selected period may be in the future even if this habit has
+    // already started. Inspect its schedule without creating a denominator.
+    if (!min.isAfter(through) && first.isAfter(through)) {
+      for (var d = first; !d.isAfter(end); d = addCalendarDays(d, 1)) {
+        final key = isoDate(d);
+        if (habit.end != null && key.compareTo(habit.end!) > 0) break;
+        final scheduled = rule(key);
+        if (!scheduled.planned(d)) continue;
+        result.futurePeriod = true;
+        if (scheduled.weekly) {
+          result.hasWeeks = true;
+        } else {
+          result.hasDays = true;
+        }
+        if (result.hasDays && result.hasWeeks) break;
+      }
+      return result;
+    }
     bool? weekly;
+    DateTime? evaluatedWeek;
     for (var d = first; !d.isAfter(last); d = addCalendarDays(d, 1)) {
       final entry = day(d);
       if (weekly != null && weekly != entry.rule.weekly) {
@@ -230,6 +256,18 @@ class HabitProjector {
         result.weekStreak = 0;
       }
       weekly = entry.rule.weekly;
+      if (entry.planned) {
+        if (weekly) {
+          result.hasWeeks = true;
+          if (evaluatedWeek == null || d.weekday == DateTime.monday) {
+            evaluatedWeek = d;
+            final w = week(d);
+            if (!w.pending && !w.assessed) result.exemptWeek = true;
+          }
+        } else {
+          result.hasDays = true;
+        }
+      }
       if (entry.conflict) continue;
       result.amount += entry.amount;
       if (entry.done) result.achievedDays++;
@@ -238,6 +276,7 @@ class HabitProjector {
         if (closed || entry.day == today) {
           final w = week(d);
           if (w.assessed) {
+            result.hasWeeks = true;
             result.tally(weekly: true, reached: w.reached, closed: closed);
           }
         }
