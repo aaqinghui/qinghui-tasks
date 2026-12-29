@@ -480,4 +480,28 @@ void main() {
     expect(button, findsOneWidget);
     expect(card, findsOneWidget);
   });
+
+  testWidgets('第六批 局部反馈取消不触发，到位保持 150 毫秒再用 450 毫秒退净', (t) async {
+    await t.pumpWidget(host(const CardGallery(), width: 390, height: 760));
+    await t.pumpAndSettle();
+    final area = find.byKey(const ValueKey('gallery-local-press'));
+    final glow = find.byKey(const ValueKey('gallery-arrival'));
+    final rect = t.getRect(area);
+    final g = await t.startGesture(rect.center);
+    await t.pump(ms(120));
+    await t.pump(ms(120));
+    await g.cancel();
+    await t.pumpAndSettle();
+    expect(glow, findsNothing);
+    await t.tap(area);
+    await t.pump();
+    await t.pump(ms(150));
+    expect(t.widget<Opacity>(glow).opacity, 1);
+    await t.pump(ms(225));
+    expect(t.widget<Opacity>(glow).opacity, closeTo(.5, .001));
+    await t.pump(ms(225));
+    expect(glow, findsNothing);
+    expect(t.getRect(area), rect);
+    await t.pumpAndSettle();
+  });
 }

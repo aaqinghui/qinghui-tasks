@@ -211,6 +211,7 @@ extension _StatisticsOverview on _WeeklyReviewPageState {
       (n, b) => itemsOf(b).length > n ? itemsOf(b).length : n,
     );
     final title = schedule ? (data.period.month ? '每周安排' : '每日安排') : '普通任务完成趋势';
+    final grow = _growCharts && !MediaQuery.disableAnimationsOf(context);
     Widget bar(int i) {
       final b = buckets[i].period, items = itemsOf(buckets[i]);
       final unavailable = !schedule && b.start.isAfter(data.now);
@@ -227,71 +228,101 @@ extension _StatisticsOverview on _WeeklyReviewPageState {
           : '完成 ${items.length} 项';
       final selected = b.contains(data.now);
       void open() => _open(_Selection(metric, bucket: i));
+      final id = '${metric.name}-$i';
+      final returning =
+          _returnBucket?.metric == metric && _returnBucket?.bucket == i;
       return Semantics(
+        key: ValueKey('stat-bucket-$id'),
         button: !unavailable,
         label: '${_range(b)}，$summary',
         onTap: unavailable ? null : open,
         excludeSemantics: true,
-        child: InkWell(
-          onTap: unavailable ? null : open,
-          borderRadius: BorderRadius.circular(QhRadii.sm),
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.xxs,
-              vertical: QhSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: selected ? _palette.primarySoft : null,
-              borderRadius: BorderRadius.circular(QhRadii.sm),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text(
-                  unavailable ? '—' : '${items.length}',
-                  style: _type.labelLarge,
-                ),
-                const SizedBox(height: QhSpacing.xxs),
-                if (items.isNotEmpty)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(QhRadii.sm),
-                    child: Column(
-                      children: [
-                        for (final m in [
-                          StatMetric.upcoming,
-                          StatMetric.overdue,
-                          StatMetric.done,
-                          StatMetric.finished,
-                        ])
-                          if (counts[m] != null &&
-                              (schedule
-                                  ? m != StatMetric.finished
-                                  : m == StatMetric.finished))
-                            Container(
-                              height:
-                                  QhControl.calendarCellMinHeight *
-                                  counts[m]! /
-                                  maxCount,
-                              width: QhSpacing.xl,
-                              color: _color(m),
+        child: QhArrival(
+          signal: returning ? _returnBucket?.signal : null,
+          paintKey: ValueKey('stat-return-$id'),
+          color: _palette.primary,
+          radius: QhRadii.sm,
+          child: QhLocalPress(
+            onTap: unavailable ? null : open,
+            radius: BorderRadius.circular(QhRadii.sm),
+            builder: (pressure) => Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.xxs,
+                vertical: QhSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? _palette.primarySoft : null,
+                borderRadius: BorderRadius.circular(QhRadii.sm),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    unavailable ? '—' : '${items.length}',
+                    style: selected
+                        ? _type.labelLarge?.copyWith(
+                            color: Color.lerp(
+                              _palette.primary,
+                              _palette.ink,
+                              .25,
                             ),
-                      ],
+                          )
+                        : _type.labelLarge,
+                  ),
+                  const SizedBox(height: QhSpacing.xxs),
+                  if (items.isNotEmpty)
+                    _BucketColumn(
+                      key: ValueKey((
+                        metric,
+                        b.start,
+                        b.next,
+                        data.period.month,
+                      )),
+                      id: id,
+                      index: i,
+                      grow: grow,
+                      pressure: pressure,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(QhRadii.sm),
+                        child: Column(
+                          children: [
+                            for (final m in [
+                              StatMetric.upcoming,
+                              StatMetric.overdue,
+                              StatMetric.done,
+                              StatMetric.finished,
+                            ])
+                              if (counts[m] != null &&
+                                  (schedule
+                                      ? m != StatMetric.finished
+                                      : m == StatMetric.finished))
+                                Container(
+                                  height:
+                                      QhControl.calendarCellMinHeight *
+                                      counts[m]! /
+                                      maxCount,
+                                  width: QhSpacing.xl,
+                                  color: _color(m),
+                                ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      height: QhSpacing.xxs,
+                      width: QhSpacing.xl,
+                      color: _palette.line,
                     ),
-                  )
-                else
-                  Container(
-                    height: QhSpacing.xxs,
-                    width: QhSpacing.xl,
-                    color: _palette.line,
+                  const SizedBox(height: QhSpacing.xs),
+                  Text(
+                    label,
+                    style: _type.labelMedium?.copyWith(
+                      color: selected ? _palette.primary : _palette.mutedStrong,
+                    ),
                   ),
-                const SizedBox(height: QhSpacing.xs),
-                Text(
-                  label,
-                  style: _type.labelMedium?.copyWith(
-                    color: selected ? _palette.primary : _palette.mutedStrong,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -321,6 +352,13 @@ extension _StatisticsOverview on _WeeklyReviewPageState {
               );
               return width < min
                   ? SingleChildScrollView(
+                      key: PageStorageKey((
+                        'statistics-bars',
+                        metric,
+                        data.period.start,
+                        data.period.month,
+                        _generation,
+                      )),
                       scrollDirection: Axis.horizontal,
                       child: chart,
                     )
@@ -412,6 +450,52 @@ extension _StatisticsOverview on _WeeklyReviewPageState {
               child: Text(_expanded ? '收起' : '查看全部'),
             ),
         ],
+      ),
+    );
+  }
+}
+
+// Preserve the measured stack and all three count segments. The number,
+// weekday and hit region stay put even while the bar grows or compresses.
+class _BucketColumn extends StatelessWidget {
+  const _BucketColumn({
+    super.key,
+    required this.id,
+    required this.index,
+    required this.grow,
+    required this.pressure,
+    required this.child,
+  });
+  final String id;
+  final int index;
+  final bool grow;
+  final Animation<double> pressure;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: grow ? QhControl.statBarStart : 1.0, end: 1.0),
+      duration: Duration(
+        milliseconds: QhMotionMs.statBarMs + index * QhMotionMs.statBarStepMs,
+      ),
+      curve: Curves.easeOut,
+      child: child,
+      builder: (_, height, bar) => AnimatedBuilder(
+        animation: pressure,
+        child: bar,
+        builder: (_, content) => Transform.scale(
+          key: ValueKey('stat-bar-$id'),
+          alignment: Alignment.bottomCenter,
+          transformHitTests: false,
+          scaleX: reduced
+              ? 1
+              : 1 - (1 - QhControl.statBarPressX) * pressure.value,
+          scaleY: reduced
+              ? 1
+              : height * (1 - (1 - QhControl.statBarPressY) * pressure.value),
+          child: content,
+        ),
       ),
     );
   }

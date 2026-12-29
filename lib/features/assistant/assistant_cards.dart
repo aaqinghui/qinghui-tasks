@@ -289,22 +289,50 @@ class _TaskCollectionCardState extends ConsumerState<_TaskCollectionCard> {
     final collapsedCount = 6;
     final allCount =
         widget.card.tasks.length + widget.card.externalEvents.length;
-    final showAll = _expanded || allCount <= collapsedCount;
-    var remaining = showAll ? allCount : collapsedCount;
-    final externalLimit = remaining.clamp(0, 3).toInt();
-    final visibleExternal = showAll
-        ? widget.card.externalEvents
-        : widget.card.externalEvents.take(externalLimit).toList();
-    remaining -= visibleExternal.length;
-    final visibleGroups = <({String label, List<AgentCardTask> tasks})>[];
-    var taskSlots = remaining;
-    for (final group in groups) {
-      if (taskSlots <= 0) break;
-      final visible = group.tasks.take(taskSlots).toList(growable: false);
-      if (visible.isEmpty) continue;
-      visibleGroups.add((label: group.label, tasks: visible));
-      taskSlots -= visible.length;
+    final events = widget.card.externalEvents;
+    final previewEvents = allCount <= collapsedCount
+        ? events.length
+        : events.length.clamp(0, 3);
+    final taskSlots = allCount <= collapsedCount
+        ? widget.card.tasks.length
+        : collapsedCount - previewEvents;
+    List<Widget> taskRows(bool extra) {
+      var left = taskSlots;
+      final rows = <Widget>[];
+      for (final group in groups) {
+        final tasks = extra ? group.tasks.skip(left) : group.tasks.take(left);
+        if (tasks.isNotEmpty) {
+          // A group split at the preview boundary needs its heading only once.
+          if (!extra || left == 0) {
+            rows.add(
+              Padding(
+                padding: const EdgeInsets.only(top: QhSpacing.sm),
+                child: Text(
+                  group.label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: palette.mutedStrong,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            );
+          }
+          for (final task in tasks) {
+            rows.add(
+              _AgentTaskCardRow(
+                task: task,
+                liveTasks: store.tasks,
+                trash: store.trash,
+                projectName: _agentTaskProjectName(store, task),
+              ),
+            );
+          }
+        }
+        left = (left - group.tasks.length).clamp(0, taskSlots);
+      }
+      return rows;
     }
+
     return _agentCardFrame(
       context,
       child: Column(
@@ -328,26 +356,10 @@ class _TaskCollectionCardState extends ConsumerState<_TaskCollectionCard> {
                 ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
               ),
             ),
-          for (final group in visibleGroups) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: QhSpacing.sm),
-              child: Text(
-                group.label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: palette.muted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            for (final task in group.tasks)
-              _AgentTaskCardRow(
-                task: task,
-                liveTasks: store.tasks,
-                trash: store.trash,
-                projectName: _agentTaskProjectName(store, task),
-              ),
-          ],
-          if (visibleExternal.isNotEmpty) ...[
+          ...taskRows(false),
+          if (widget.card.tasks.length > taskSlots)
+            _AgentExtraRows(expanded: _expanded, rows: () => taskRows(true)),
+          if (events.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(top: QhSpacing.md),
               child: Row(
@@ -368,8 +380,16 @@ class _TaskCollectionCardState extends ConsumerState<_TaskCollectionCard> {
                 ],
               ),
             ),
-            for (final event in visibleExternal)
+            for (final event in events.take(previewEvents))
               _AgentExternalEventRow(event: event),
+            if (events.length > previewEvents)
+              _AgentExtraRows(
+                expanded: _expanded,
+                rows: () => [
+                  for (final event in events.skip(previewEvents))
+                    _AgentExternalEventRow(event: event),
+                ],
+              ),
           ],
           for (final fact in widget.card.facts)
             Padding(
@@ -432,10 +452,36 @@ class _BatchResultCardState extends ConsumerState<_BatchResultCard> {
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final store = ref.watch(taskControllerProvider);
-    final tasks = _expanded ? widget.card.tasks : widget.card.tasks.take(5);
-    final failures = _expanded
-        ? widget.card.failures
-        : widget.card.failures.take(3);
+    final tasks = widget.card.tasks;
+    final failures = widget.card.failures;
+    Widget taskRow(AgentCardTask task) => _AgentTaskCardRow(
+      task: task,
+      liveTasks: store.tasks,
+      trash: store.trash,
+      projectName: _agentTaskProjectName(store, task),
+    );
+    Widget errorRow(String message) => Padding(
+      padding: const EdgeInsets.only(top: QhSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Symbols.error_rounded,
+            size: QhSpacing.editorDocument,
+            color: palette.highRed,
+          ),
+          const SizedBox(width: QhSpacing.xs),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+            ),
+          ),
+        ],
+      ),
+    );
     return _agentCardFrame(
       context,
       child: Column(
@@ -463,35 +509,20 @@ class _BatchResultCardState extends ConsumerState<_BatchResultCard> {
                 ),
             ],
           ),
-          for (final task in tasks)
-            _AgentTaskCardRow(
-              task: task,
-              liveTasks: store.tasks,
-              trash: store.trash,
-              projectName: _agentTaskProjectName(store, task),
+          for (final task in tasks.take(5)) taskRow(task),
+          if (tasks.length > 5)
+            _AgentExtraRows(
+              expanded: _expanded,
+              rows: () => [for (final task in tasks.skip(5)) taskRow(task)],
             ),
-          for (final failure in failures)
-            Padding(
-              padding: const EdgeInsets.only(top: QhSpacing.xs),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Symbols.error_rounded,
-                    size: QhSpacing.editorDocument,
-                    color: palette.highRed,
-                  ),
-                  const SizedBox(width: QhSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      '${failure.title}：${failure.message}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          for (final f in failures.take(3)) errorRow('${f.title}：${f.message}'),
+          if (failures.length > 3)
+            _AgentExtraRows(
+              expanded: _expanded,
+              rows: () => [
+                for (final f in failures.skip(3))
+                  errorRow('${f.title}：${f.message}'),
+              ],
             ),
           if (widget.card.tasks.length > 5 || widget.card.failures.length > 3)
             Align(
@@ -661,7 +692,7 @@ class _AgentTaskCardRow extends ConsumerWidget {
     ].join(' · ');
     final interactive =
         task.taskId.isNotEmpty && !deleted && !task.readOnly && live != null;
-    final row = Padding(
+    Widget row(Animation<double>? pressure) => Padding(
       padding: const EdgeInsets.only(top: QhSpacing.xs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,20 +737,110 @@ class _AgentTaskCardRow extends ConsumerWidget {
             ),
           ),
           if (interactive)
-            Icon(Symbols.chevron_right_rounded, size: 16, color: palette.muted),
+            _AgentArrow(pressure: pressure!, size: QhControl.settingArrowSize),
         ],
       ),
     );
-    if (!interactive) return row;
-    return InkWell(
-      borderRadius: BorderRadius.circular(QhRadii.sm),
-      onTap: () async {
-        await showTaskEditor(context, task.taskId);
-        if (context.mounted) {
-          ref.read(taskControllerProvider.notifier).refresh();
-        }
-      },
-      child: row,
+    if (!interactive) return row(null);
+    return _AgentEditTarget(
+      key: ValueKey(task.taskId),
+      taskId: task.taskId,
+      builder: row,
+    );
+  }
+}
+
+class _AgentExtraRows extends StatelessWidget {
+  const _AgentExtraRows({required this.expanded, required this.rows});
+  final bool expanded;
+  final List<Widget> Function() rows;
+  @override
+  Widget build(BuildContext context) => QhGroupReveal(
+    expanded: expanded,
+    child: Builder(
+      builder: (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows(),
+      ),
+    ),
+  );
+}
+
+class _AgentArrow extends StatelessWidget {
+  const _AgentArrow({required this.pressure, this.size});
+  final Animation<double> pressure;
+  final double? size;
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: pressure,
+    child: Icon(
+      Symbols.chevron_right_rounded,
+      size: size,
+      color: QhPalette.of(context).mutedStrong,
+    ),
+    builder: (_, child) => Transform.translate(
+      transformHitTests: false,
+      offset: Offset(
+        pressure.value *
+            QhControl.settingArrowTravel *
+            (Directionality.of(context) == TextDirection.rtl ? -1 : 1),
+        0,
+      ),
+      child: child,
+    ),
+  );
+}
+
+class _AgentEditTarget extends ConsumerStatefulWidget {
+  const _AgentEditTarget({
+    super.key,
+    required this.taskId,
+    required this.builder,
+  });
+  final String taskId;
+  final Widget Function(Animation<double>) builder;
+  @override
+  ConsumerState<_AgentEditTarget> createState() => _AgentEditTargetState();
+}
+
+class _AgentEditTargetState extends ConsumerState<_AgentEditTarget> {
+  QhArrivalSignal? _saved;
+  Future<void> _edit() async {
+    final scope = TaskActionScope(
+      ProviderScope.containerOf(context, listen: false),
+    );
+    final id = widget.taskId;
+    final before = scope.repository.findById(id);
+    final saved = await showTaskEditor(context, id);
+    if (!mounted || !scope.current || widget.taskId != id) return;
+    ref.read(taskControllerProvider.notifier).refresh();
+    // The sheet can also return true after a no-op. A result card must not
+    // signal a write for a cancel, unchanged draft or workspace switch.
+    if (saved != true || before == null) return;
+    final after = scope.repository.findById(id);
+    if (after == null ||
+        after.deleted ||
+        after.purged ||
+        before.version == after.version) {
+      return;
+    }
+    setState(() => _saved = QhArrivalSignal());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return QhArrival(
+      signal: _saved,
+      paintKey: ValueKey('agent-arrival-${widget.taskId}'),
+      color: palette.green,
+      radius: QhRadii.sm,
+      child: QhLocalPress(
+        radius: BorderRadius.circular(QhRadii.sm),
+        highlightColor: palette.primarySoft,
+        onTap: _edit,
+        builder: widget.builder,
+      ),
     );
   }
 }

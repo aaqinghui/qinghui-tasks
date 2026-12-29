@@ -122,6 +122,20 @@ abstract final class QhControl {
   static const double taskRowMinHeight = 56.0;
   static const double taskDividerInset = 48.0;
   static const double taskScheduleToolMaxWidth = 132.0;
+  static const double calendarDatePress = 0.88;
+  static const double calendarDatePeak = 1.085;
+  static const double calendarDateSurface = 30.0;
+  static const double calendarDayTravel = 5.0;
+  static const double calendarMarkTint = 0.16;
+  static const double calendarMarkDoneTint = 0.1;
+  static const double calendarMarkInk = 0.3;
+  static const double statBarStart = 0.35;
+  static const double statBarPressX = 0.93;
+  static const double statBarPressY = 0.96;
+  static const double boardDragElevation = 8.0;
+  static const double boardTargetStroke = 1.5;
+  static const double boardMoveIcon = 28.0;
+  static const double feedbackTint = 0.15;
   static const double calendarCellMinHeight = 78.0;
   static const double calendarMonthCompactHeight = 320.0;
   static const double calendarMonthAnnotatedHeight = 380.0;
@@ -207,6 +221,9 @@ abstract final class QhControl {
 
 abstract final class QhMotionMs {
   static const int pressMs = 100;
+  static const int boardHoldMs = 350;
+  static const int statBarMs = 210;
+  static const int statBarStepMs = 10;
   static const int buttonReleaseMs = 205;
   static const int habitWaveMs = 360;
   static const int buttonSuccessMs = 740;

@@ -225,10 +225,18 @@ class TaskRow extends StatelessWidget {
                   IconButton(
                     tooltip: '移到列',
                     onPressed: onMoveColumn,
-                    icon: Icon(
-                      Symbols.drive_file_move_rounded,
-                      color: muted,
-                      size: QhSpacing.lg,
+                    icon: Container(
+                      width: QhControl.boardMoveIcon,
+                      height: QhControl.boardMoveIcon,
+                      decoration: BoxDecoration(
+                        color: palette.canvas,
+                        borderRadius: BorderRadius.circular(QhRadii.sm),
+                      ),
+                      child: Icon(
+                        Symbols.drive_file_move_rounded,
+                        color: muted,
+                        size: QhSpacing.lg,
+                      ),
                     ),
                   ),
                 ],

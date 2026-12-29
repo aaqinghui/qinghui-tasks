@@ -111,6 +111,110 @@ Future<_PageFakeRuntime> _openAssistant(
 }
 
 void main() {
+  for (final batch in [false, true]) {
+    testWidgets('第六批 助手展开时卡头固定，已保存行单独反馈，取消无反馈 batch=$batch', (t) async {
+      t.view.physicalSize = const Size(770, 1750);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final repo = TaskRepository(db);
+      final item = repo.createTask(const TaskDraft(title: '修改助手任务'));
+      final runtime = await _openAssistant(t, db);
+      const refName = 'qhc-demo-motion';
+      runtime.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'status': 'idle',
+        'messages': [
+          {'id': 'u1', 'role': 'user', 'text': '查询任务'},
+          {
+            'id': 't1',
+            'role': 'assistant',
+            'text': '',
+            'toolCalls': [
+              {
+                'callId': 'motion',
+                'name': batch ? 'task_batch_update' : 'task_list',
+                'status': 'done',
+                'presentation': {
+                  'version': 1,
+                  'kind': batch ? 'batch_result' : 'task_collection',
+                  'ref': refName,
+                  'title': '操作结果',
+                  'tasks': [
+                    {'taskId': item.id, 'title': '快照标题', 'projectId': 'inbox'},
+                    for (var j = 1; j < 9; j++)
+                      {
+                        'taskId': 'result-$j',
+                        'title': '只读样例 $j',
+                        'readOnly': true,
+                      },
+                  ],
+                },
+              },
+            ],
+          },
+          {
+            'id': 'a1',
+            'role': 'assistant',
+            'text': '整理如下。\n\n[[qh-card:$refName]]',
+          },
+        ],
+      });
+      await t.pumpAndSettle();
+      final limit = batch ? 5 : 6;
+      expect(find.text('只读样例 ${limit - 1}'), findsOneWidget);
+      expect(find.text('只读样例 $limit'), findsNothing);
+      final header = t.getTopLeft(find.text('操作结果'));
+      final more = find.text(batch ? '展开全部结果' : '显示全部 9 项');
+      final original = t.getTopLeft(more).dy;
+      await t.tap(more);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 75));
+      final partial = t.getTopLeft(find.text('收起').last).dy;
+      expect(t.getTopLeft(find.text('操作结果')), header);
+      await t.pumpAndSettle();
+      expect(
+        partial,
+        inExclusiveRange(original, t.getTopLeft(find.text('收起').last).dy),
+      );
+      expect(find.text('只读样例 8'), findsOneWidget);
+      await t.tap(find.text('只读样例 8'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('关闭任务详情'), findsNothing);
+      final arrival = find.byKey(ValueKey('agent-arrival-${item.id}'));
+      await t.tap(find.text('修改助手任务'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('关闭任务详情'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(arrival, findsNothing);
+      await t.pumpAndSettle();
+      await t.tap(find.text('修改助手任务'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('修改助手任务').last);
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('task-editor-title')),
+        '验证修改结果',
+      );
+      await t.tap(find.byKey(const ValueKey('task-editor-save')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 310));
+      await t.pump();
+      expect(repo.findById(item.id)!.title, '验证修改结果');
+      expect(arrival, findsOneWidget);
+      expect(t.widget<Opacity>(arrival).opacity, greaterThan(0));
+      await t.pumpAndSettle();
+      expect(arrival, findsNothing);
+      expect(find.text('验证修改结果'), findsOneWidget);
+      await t.tap(find.text('收起').last);
+      await t.pumpAndSettle();
+      expect(find.text('只读样例 8'), findsNothing);
+    });
+  }
+
   testWidgets(
     'W8 opening an empty composer does not start the runtime and a hot draft survives remount',
     (tester) async {

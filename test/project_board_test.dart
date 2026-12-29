@@ -53,6 +53,118 @@ Future<void> _openBoard(WidgetTester tester, String projectName) async {
 }
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('第六批 看板拖拽只标出合法目标，成功落位与撤销按同一任务反馈 reduced=$reduced', (t) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final repo = TaskRepository(db);
+      final project = repo.createProject(name: '列间反馈清单');
+      final task = repo.createTask(
+        TaskDraft(title: '移动样本', projectId: project.id),
+      );
+      if (reduced) {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      await _pumpApp(t, db);
+      await _openBoard(t, project.name);
+      final id = taskSelectionKey(task);
+      final flight = find.byKey(ValueKey('board-flight-$id'));
+      final landed = find.byKey(ValueKey('board-arrival-$id'));
+      final start = t.getRect(
+        find.byKey(const ValueKey('board-surface-doing')),
+      );
+      final before = repo.pendingMutations().length;
+      final g = await t.startGesture(t.getCenter(find.text('移动样本')));
+      await t.pump(const Duration(milliseconds: 400));
+      await g.moveTo(t.getCenter(find.text('待办')));
+      await t.pump();
+      expect(find.byKey(const ValueKey('board-receive-')), findsNothing);
+      await g.moveTo(t.getCenter(find.text('进行中')));
+      await t.pump();
+      expect(find.byKey(const ValueKey('board-receive-doing')), findsOneWidget);
+      expect(
+        t.getRect(find.byKey(const ValueKey('board-surface-doing'))),
+        start,
+      );
+      expect(repo.pendingMutations().length, before);
+      await g.up();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+      expect(repo.findById(task.id)!.kanbanColumnId, 'doing');
+      expect(repo.pendingMutations().length, before + 1);
+      expect(flight, reduced ? findsNothing : findsOneWidget);
+      await t.pump(const Duration(milliseconds: 270));
+      await t.pump();
+      expect(flight, findsNothing);
+      expect(landed, findsOneWidget);
+      expect(t.widget<Opacity>(landed).opacity, greaterThan(0));
+      await t.tap(find.text('撤销'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 80));
+      expect(repo.findById(task.id)!.kanbanColumnId, '');
+      expect(flight, reduced ? findsNothing : findsOneWidget);
+      await t.pump(const Duration(milliseconds: 260));
+      await t.pump();
+      expect(landed, findsOneWidget);
+      await t.pump(const Duration(milliseconds: 680));
+      await t.pumpAndSettle();
+      expect(landed, findsNothing);
+      expect(find.text('移动样本'), findsOneWidget);
+    });
+  }
+  testWidgets('第六批 看板菜单移列到屏外保留横向阅读位置，返回可见后落位', (t) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final project = repo.createProject(name: '屏外反馈清单');
+    final task = repo.createTask(
+      TaskDraft(title: '菜单落位', projectId: project.id),
+    );
+    await _pumpApp(t, db, size: const Size(390, 860));
+    await _openBoard(t, project.name);
+    final source = find.byKey(const ValueKey('board-surface-'));
+    final pos = t.getTopLeft(source);
+    await t.tap(find.byTooltip('移到列'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('已完成').last);
+    await t.pumpAndSettle();
+    expect(repo.findById(task.id)!.completed, isTrue);
+    expect(t.getTopLeft(source), pos);
+    final arrival = find.byKey(
+      ValueKey('board-arrival-${taskSelectionKey(task)}'),
+    );
+    expect(arrival, findsNothing);
+    final scroller = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+    );
+    final scroll = t.state<ScrollableState>(scroller.last).position;
+    for (var j = 0; j < 6 && find.text('菜单落位').evaluate().isEmpty; j++) {
+      scroll.jumpTo((scroll.pixels + 210).clamp(0.0, scroll.maxScrollExtent));
+      await t.pump();
+    }
+    await t.ensureVisible(find.text('菜单落位'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 40));
+    expect(arrival, findsOneWidget);
+    await t.pumpAndSettle();
+    expect(arrival, findsNothing);
+    final destination = scroll.pixels;
+    scroll.jumpTo(0);
+    await t.pumpAndSettle();
+    expect(find.text('菜单落位'), findsNothing);
+    scroll.jumpTo(destination);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 45));
+    expect(find.text('菜单落位'), findsOneWidget);
+    expect(
+      arrival,
+      findsNothing,
+      reason: 'Returning to a recycled column is not a new move.',
+    );
+  });
+
   testWidgets('横向离屏后待办首帧不继承看板横向偏移', (tester) async {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);

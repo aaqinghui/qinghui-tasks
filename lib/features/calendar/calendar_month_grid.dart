@@ -358,7 +358,7 @@ class _MonthDayCell extends StatelessWidget {
       LunarDayBadge.work => '班',
       null => '',
     };
-    const circleSize = 30.0;
+    const circleSize = QhControl.calendarDateSurface;
     final foreground = selected
         ? Colors.white
         : inMonth
@@ -367,6 +367,7 @@ class _MonthDayCell extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      onTap: onTap,
       label:
           '${date.month}月${date.day}日'
           '${today ? '，今天' : ''}'
@@ -374,10 +375,13 @@ class _MonthDayCell extends StatelessWidget {
           '${badgeLabel.isEmpty ? '' : '，$badgeLabel'}'
           '，${tasks.length + events.length} 项日程${hasHabit ? '，有习惯' : ''}',
       child: ExcludeSemantics(
-        child: InkWell(
+        child: QhLocalPress(
           key: ValueKey('month-day-${isoDate(date)}'),
           onTap: onTap,
-          child: Padding(
+          highlightColor: Colors.transparent,
+          releaseCurve: const _DayRelease(),
+          releaseMs: QhMotionMs.settleMs,
+          builder: (pressure) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
             child: Column(
               children: [
@@ -396,28 +400,42 @@ class _MonthDayCell extends StatelessWidget {
                             color: palette.green,
                           ),
                         ),
-                      Container(
-                        width: circleSize,
-                        height: circleSize,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? palette.primary
-                              : Colors.transparent,
-                          shape: BoxShape.circle,
-                          border: today && !selected
-                              ? Border.all(color: palette.primary, width: 1.25)
-                              : null,
+                      AnimatedBuilder(
+                        animation: pressure,
+                        builder: (_, child) => Transform.scale(
+                          scale:
+                              1 -
+                              (1 - QhControl.calendarDatePress) *
+                                  pressure.value,
+                          transformHitTests: false,
+                          child: child,
                         ),
-                        child: Text(
-                          '${date.day}',
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: foreground,
-                                fontWeight: selected || today
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              ),
+                        child: Container(
+                          width: circleSize,
+                          height: circleSize,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? palette.primary
+                                : Colors.transparent,
+                            shape: BoxShape.circle,
+                            border: today && !selected
+                                ? Border.all(
+                                    color: palette.primary,
+                                    width: 1.25,
+                                  )
+                                : null,
+                          ),
+                          child: Text(
+                            '${date.day}',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  color: foreground,
+                                  fontWeight: selected || today
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                          ),
                         ),
                       ),
                       if (badgeLabel.isNotEmpty)
@@ -478,6 +496,24 @@ class _MonthDayCell extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// Only a resolved tap overshoots. A swipe that wins the gesture restores
+// the circle without selecting a date or bouncing the calendar row.
+class _DayRelease extends Curve {
+  const _DayRelease();
+  @override
+  double transformInternal(double t) {
+    const peak =
+        (QhControl.calendarDatePeak - QhControl.calendarDatePress) /
+        (1 - QhControl.calendarDatePress);
+    const split = .64;
+    return t < split
+        ? peak * Curves.easeOut.transform(t / split)
+        : peak +
+              (1 - peak) *
+                  Curves.easeInOut.transform((t - split) / (1 - split));
   }
 }
 
@@ -646,7 +682,11 @@ class _MonthTaskBar extends StatelessWidget {
     final palette = QhPalette.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.13),
+        color: color.withValues(
+          alpha: completed
+              ? QhControl.calendarMarkDoneTint
+              : QhControl.calendarMarkTint,
+        ),
         borderRadius: BorderRadius.circular(3),
       ),
       clipBehavior: Clip.antiAlias,
@@ -665,7 +705,13 @@ class _MonthTaskBar extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 8,
                     height: 1,
-                    color: completed ? palette.muted : palette.ink,
+                    color: completed
+                        ? palette.mutedStrong
+                        : Color.lerp(
+                            palette.ink,
+                            color,
+                            QhControl.calendarMarkInk,
+                          ),
                     decoration: completed ? TextDecoration.lineThrough : null,
                   ),
                 ),

@@ -38,6 +38,17 @@ flutter run -t tool/ui_gallery.dart
 | 单行工具与输入框 | [`QhToolStrip`](../lib/design/qh_tool_buttons.dart)、[`QhToolButton`](../lib/design/qh_tool_buttons.dart)、[`QhToolIcon`](../lib/design/qh_tool_buttons.dart)、[`QhInputFocus`](../lib/design/qh_tool_buttons.dart) | [快速添加](../lib/features/tasks/quick_add_sheet.dart)保持日期、优先级、标签、清单、待办和更多六个图标。入口名称给长按提示和读屏，选中值不挤占其他目标。 |
 | 基础动作、输入和确认 | [Material 兼容入口](../lib/design/material.dart) | 首选 `FilledButton`、`TextButton`、`TextField`、`AlertDialog`。普通表单用 `showModalBottomSheet` 与 `qhSheetMotion`，不再套一层通用壳。 |
 
+## 局部按压和返回反馈
+
+[`QhLocalPress` 和 `QhArrival`](../lib/design/qh_local_feedback.dart) 对应两种时机。前者由原生 InkWell 区分点击、滚动和取消，只变换内部图形。后者只在操作已确认或用户从相应明细返回后才接收新的 `QhArrivalSignal`。同一信号只播放一次，列表回收重建不重播。开发组件展示页的「反馈 → 分组与空状态 → 按压与落位」可以单独检查时长和触控。
+
+| 场景 | 保留的动作和边界 |
+| --- | --- |
+| [月历日期](../lib/features/calendar/calendar_month_grid.dart) | 整格接收点击，日程条、日期附注与习惯标记保持自己的位置。换日只替换[当天内容](../lib/features/calendar/calendar_selected_day.dart)。 |
+| [看板移列](../lib/features/tasks/project_board_motion.dart) | 以任务与原实例日期确定卡片。拖动和右下角按钮复用原命令，移动层不接收点击、不重复朗读。 |
+| [助手结果](../lib/features/assistant/assistant_cards.dart) | 标题与摘要不参与折叠。只展开额外的任务、只读外部日程和失败条目。仅可编辑行有按压和成功反馈。 |
+| [统计柱图](../lib/features/review/statistics_overview.dart) | 柱体和数值共用原点击区域。日期与数量不缩放，按周期和指标分别恢复横向滚动。 |
+
 ## 两个容易选错的场景
 
 **列表里的开关。** 若点击整行还要编辑，两个动作分开。复用现有状态写入者，开关改变可见性，不进入编辑页。

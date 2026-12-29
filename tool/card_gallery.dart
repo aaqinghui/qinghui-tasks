@@ -17,6 +17,7 @@ class CardGallery extends StatefulWidget {
 class _CardGalleryState extends State<CardGallery> {
   bool open = true, inset = false, long = false;
   int count = 9, index = 0;
+  QhArrivalSignal? arrival;
   static const samples = [
     ('今天', Symbols.today_rounded, '今天没有安排', ''),
     ('收集箱', Symbols.inbox_rounded, '收集箱是空的', ''),
@@ -81,6 +82,49 @@ class _CardGalleryState extends State<CardGallery> {
                     ),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: QhSpacing.md),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: QhArrival(
+                signal: arrival,
+                paintKey: const ValueKey('gallery-arrival'),
+                radius: QhRadii.section,
+                color: palette.green,
+                child: QhLocalPress(
+                  key: const ValueKey('gallery-local-press'),
+                  highlightColor: palette.primarySoft,
+                  onTap: () => setState(() => arrival = QhArrivalSignal()),
+                  builder: (pressure) => Padding(
+                    padding: const EdgeInsets.all(QhSpacing.md),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '按压与落位',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        AnimatedBuilder(
+                          animation: pressure,
+                          child: Icon(
+                            Symbols.task_alt_rounded,
+                            color: palette.primary,
+                          ),
+                          builder: (_, icon) => Transform.scale(
+                            scale:
+                                1 -
+                                (1 - QhControl.settingPressScale) *
+                                    pressure.value,
+                            transformHitTests: false,
+                            child: icon,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: QhSpacing.md),

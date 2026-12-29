@@ -66,6 +66,8 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
   late (String, Duration, String) _loadedZone;
   String? _project, _category;
   _Selection? _detail;
+  ({StatMetric metric, int bucket, QhArrivalSignal signal})? _returnBucket;
+  bool _growCharts = false;
   int _generation = 0;
   late Map<String, TaskProject> _projects;
   late Map<String, TaskCategory> _categories;
@@ -118,10 +120,24 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
     _category = null;
     _expanded = false;
   });
-  void _open(_Selection choice) => _update(() => _detail = choice);
+  void _open(_Selection choice) => _update(() {
+    _returnBucket = null;
+    _growCharts = false;
+    _detail = choice;
+  });
   void _back() {
     if (_detail != null) {
-      _update(() => _detail = null);
+      _update(() {
+        final selected = _detail!;
+        _returnBucket = selected.bucket == null
+            ? null
+            : (
+                metric: selected.metric,
+                bucket: selected.bucket!,
+                signal: QhArrivalSignal(),
+              );
+        _detail = null;
+      });
       return;
     }
     Navigator.of(context).pop();
@@ -129,6 +145,8 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
 
   void _clearSpace() {
     _generation++;
+    _returnBucket = null;
+    _growCharts = false;
     _detail = null;
     _category = null;
     _project = null;
@@ -157,6 +175,8 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
     if (_review == value) return;
     _update(() {
       if (value) _reviewDay = _month ? _weekInMonth() : _anchor;
+      _returnBucket = null;
+      _growCharts = false;
       _review = value;
     });
   }
@@ -166,6 +186,8 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
     _update(() {
       if (!value) _anchor = _weekInMonth();
       _month = value;
+      _returnBucket = null;
+      _growCharts = true;
       _expanded = false;
     });
   }
@@ -175,11 +197,14 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
       _reviewDay = n == 0 ? dateOnly(_now) : addCalendarDays(_reviewDay, n * 7);
       return;
     }
+    final previous = StatisticsPeriod.at(_anchor, month: _month);
     _anchor = n == 0
         ? dateOnly(_now)
         : _month
         ? DateTime(_anchor.year, _anchor.month + n)
         : addCalendarDays(_anchor, 7 * n);
+    _returnBucket = null;
+    _growCharts = !previous.contains(_anchor);
     _expanded = false;
   });
 
@@ -391,6 +416,13 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
         _category != null && !_categories.containsKey(_category);
     final period = StatisticsPeriod.at(query.anchor, month: query.month);
     final error = snapshot.hasError || data?.complete == false;
+    // Consume only a real period change. A provider refresh and an ordinary
+    // return to the overview must not replay the growth animation.
+    if (_growCharts && data != null && !snapshot.isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _growCharts = false;
+      });
+    }
     final rows = detail == null || data == null || invalid
         ? const <Task>[]
         : detail.apply(data);

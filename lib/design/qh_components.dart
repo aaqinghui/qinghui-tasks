@@ -15,6 +15,7 @@ import 'qh_appearance.dart';
 import 'qh_theme.dart';
 
 export 'qh_settings_components.dart';
+export 'qh_local_feedback.dart';
 export 'qh_button_feedback.dart';
 export 'qh_tool_buttons.dart';
 
