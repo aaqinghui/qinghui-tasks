@@ -19,6 +19,8 @@ extension _CalendarNavigation on _CalendarPageState {
   void _resetFocus() {
     _listStart = null;
     _resumeAgendaDay = null;
+    _searchWeekOffset = null;
+    _searchAnchor = null;
     _jumpRevision++;
   }
 
@@ -164,7 +166,10 @@ extension _CalendarNavigation on _CalendarPageState {
 
   void _setMode(_CalendarMode mode) {
     _updateState(() {
-      if (_mode != mode) _resetFocus();
+      if (_mode != mode) {
+        _resetFocus();
+        _waitingOpen = false;
+      }
       _mode = mode;
       if (mode != _CalendarMode.week && mode != _CalendarMode.day) {
         _adjustSchedule = false;
@@ -179,6 +184,13 @@ extension _CalendarNavigation on _CalendarPageState {
       _closeSearch();
     } else {
       _updateState(() {
+        // Search replaces the body. Store the wall-clock position and
+        // the independent week-list offset before it loses its controllers.
+        _searchAnchor = _timelineKey.currentState?.anchor;
+        final week = _weekListKey.currentState?._scroll;
+        _searchWeekOffset = week != null && week.hasClients
+            ? week.offset
+            : null;
         _searchOpen = true;
         _expandedDate = null;
         _monthExpansionAnchor = null;
@@ -197,6 +209,12 @@ extension _CalendarNavigation on _CalendarPageState {
       _searchOpen = false;
       _query = '';
       _searchAllLists = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_searchOpen) {
+        _searchAnchor = null;
+        _searchWeekOffset = null;
+      }
     });
     if (widget.desktopFocus == null) {
       ref.read(searchOverlayActiveProvider.notifier).setActive(false);

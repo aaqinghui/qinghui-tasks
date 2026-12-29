@@ -3,11 +3,17 @@
 // from ordinary rebuilds, lazy neighbour previews and minute ticks.
 part of 'calendar_page.dart';
 
+// topMinute is the wall time at the grid edge. A preview additionally
+// compensates for fixed bands so adjacent hours line up under the finger.
+typedef _TimelineAnchor = ({bool full, double topMinute, double band});
+
 typedef _ShowItems =
     void Function(DateTime date, List<_CalendarAgendaEntry> entries);
 
 class _CalendarTimeline extends StatefulWidget {
   const _CalendarTimeline({
+    super.key,
+    required this.anchor,
     required this.days,
     required this.tasksByDate,
     required this.eventsByDate,
@@ -24,6 +30,7 @@ class _CalendarTimeline extends StatefulWidget {
     required this.gutter,
     this.onScheduleDrop,
   });
+  final _TimelineAnchor? anchor;
   final List<DateTime> days;
   final Map<DateTime, List<Task>> tasksByDate;
   final Map<DateTime, List<ExternalEvent>> eventsByDate;
@@ -46,13 +53,27 @@ class _CalendarTimeline extends StatefulWidget {
 class _CalendarTimelineState extends State<_CalendarTimeline> {
   bool _full = true;
   bool _initial = true;
-  double _hour = 60;
+  double _hour = QhControl.timelineHourHeight;
+  double _band = 0;
+  ScrollController? _previewScroll;
+
+  _TimelineAnchor? get anchor {
+    final scroll = widget.scrollController;
+    if (!scroll.hasClients) return null;
+    return (
+      full: _full,
+      topMinute: (_full ? 0 : 420) + scroll.offset * 60 / _hour,
+      band: _band,
+    );
+  }
+
   int _request = 0;
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
+    _full = widget.anchor?.full ?? true;
     if (!widget.preview) {
       _tick = Timer.periodic(const Duration(minutes: 1), (_) {
         if (mounted && TickerMode.valuesOf(context).enabled) setState(() {});
@@ -62,6 +83,7 @@ class _CalendarTimelineState extends State<_CalendarTimeline> {
 
   @override
   void dispose() {
+    _previewScroll?.dispose();
     _tick?.cancel();
     super.dispose();
   }
@@ -222,13 +244,34 @@ class _CalendarTimelineState extends State<_CalendarTimeline> {
     if (!widget.preview) {
       if (_initial) {
         _initial = false;
-        _seek((days.contains(today) ? minute : earliest ?? 540).toDouble());
+        final resume = widget.anchor;
+        if (resume != null) {
+          _seek(resume.topMinute, inset: 0);
+        } else {
+          _seek((days.contains(today) ? minute : earliest ?? 540).toDouble());
+        }
       } else if (_hour != hour && widget.scrollController.hasClients) {
         _seek((widget.scrollController.offset / _hour + start) * 60, inset: 0);
       }
     }
     _hour = hour;
     final hasAll = all.values.any((l) => l.isNotEmpty);
+    _band = hasAll || night.isNotEmpty
+        ? (large
+              ? QhControl.timelineSummaryHeightLarge
+              : QhControl.timelineSummaryHeight)
+        : 0;
+    if (widget.preview) {
+      final source = widget.anchor;
+      final offset = source == null
+          ? 0.0
+          : (source.topMinute / 60 - start) * hour + _band - source.band;
+      _previewScroll ??= ScrollController(
+        initialScrollOffset: math.max(0.0, offset),
+        keepScrollOffset: false,
+      );
+    }
+    final scroll = _previewScroll ?? widget.scrollController;
     final height = (end - start) * hour;
     return Column(
       children: [
@@ -236,7 +279,7 @@ class _CalendarTimelineState extends State<_CalendarTimeline> {
           Material(
             color: palette.surface,
             child: SizedBox(
-              height: large ? 66 : 48,
+              height: _band,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -301,10 +344,10 @@ class _CalendarTimelineState extends State<_CalendarTimeline> {
           ),
         Expanded(
           child: Scrollbar(
-            controller: widget.scrollController,
+            controller: scroll,
             child: SingleChildScrollView(
               key: const ValueKey('calendar-hours'),
-              controller: widget.scrollController,
+              controller: scroll,
               child: Column(
                 children: [
                   SizedBox(

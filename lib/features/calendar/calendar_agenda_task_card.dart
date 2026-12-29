@@ -217,9 +217,8 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
     final canFold = widget.completedMode == CompletedDisplayMode.collapse;
     final expanded = !canFold || widget.owner._expandedDays.contains(key);
     final empty = day.rows.isEmpty && done.isEmpty && day.continuing.isEmpty;
-    Widget rows(List<_CalendarAgendaEntry> items) => SliverList.builder(
-      itemCount: items.length,
-      itemBuilder: (context, index) {
+    Widget rows(List<_CalendarAgendaEntry> items) {
+      Widget buildRow(int index) {
         final entry = items[index];
         return Material(
           color: palette.surface,
@@ -232,8 +231,30 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
                 : _row(entry.task!, date),
           ),
         );
-      },
-    );
+      }
+
+      Widget slice(int start, int end) => SliverList.builder(
+        itemCount: end - start,
+        itemBuilder: (_, i) => buildRow(i + start),
+      );
+      // Only an explicit View request needs a mounted distant target.
+      // Keep the rest of either section lazy, including variable-height rows.
+      final id = _sought;
+      final index = id == null
+          ? -1
+          : items.indexWhere(
+              (e) => e.task != null && taskSelectionKey(e.task!) == id,
+            );
+      if (index < 0) return slice(0, items.length);
+      return SliverMainAxisGroup(
+        slivers: [
+          if (index > 0) slice(0, index),
+          SliverToBoxAdapter(child: buildRow(index)),
+          if (index + 1 < items.length) slice(index + 1, items.length),
+        ],
+      );
+    }
+
     return SliverMainAxisGroup(
       key: _sections.putIfAbsent(date, GlobalKey.new),
       slivers: [

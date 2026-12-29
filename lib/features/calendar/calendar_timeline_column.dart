@@ -136,7 +136,12 @@ class _TimelineDayColumn extends StatelessWidget {
       final start = math.max(piece.start, firstHour * 60);
       final end = math.min(piece.end, (lastHour + 1) * 60);
       if (end <= start) continue;
-      final h = math.max(large ? 42.0 : 28.0, (end - start) * hourHeight / 60);
+      final h = math.max(
+        large
+            ? QhControl.timelineBlockMinHeightLarge
+            : QhControl.timelineBlockMinHeight,
+        (end - start) * hourHeight / 60,
+      );
       final top = math.min(
         height - h,
         (start - firstHour * 60) * hourHeight / 60,
@@ -177,7 +182,12 @@ class _TimelineDayColumn extends StatelessWidget {
       slots[column] = item.top + item.height;
     }
     final col = (width - 4) / slots.length;
-    if (slots.length > 1 && (col < (large ? 112 : 74) || slots.length > 2)) {
+    if (slots.length > 1 &&
+        (col <
+                (large
+                    ? QhControl.timelineWeekColumnWidthLarge
+                    : QhControl.timelineWeekColumnWidth) ||
+            slots.length > 2)) {
       final first = group.first;
       yield Positioned(
         top: first.top,
@@ -239,18 +249,24 @@ class _TimelineDayColumn extends StatelessWidget {
             TaskPriority.low => palette.primary,
             TaskPriority.none => palette.green,
           };
-    final tight = width < 78;
+    final tight = width < QhControl.timelineBlockNarrowWidth;
     final scale = MediaQuery.textScalerOf(context);
     final font = tight
-        ? 12.0
-        : width < 130
-        ? 13.0
-        : 15.0;
+        ? QhType.bodySmallSize
+        : width < QhControl.timelineBlockDetailWidth
+        ? QhType.labelLargeSize
+        : QhType.bodyLargeSize;
     final line = scale.scale(font) * 1.3;
     final showTime =
-        item.height - 7 >= line + scale.scale(11) * 1.35 && width >= 42;
+        item.height - 7 >= line + scale.scale(QhType.labelSmallSize) * 1.35 &&
+        width >= 42;
     final lines =
-        ((item.height - 6 - (showTime ? scale.scale(11) * 1.35 : 0)) / line)
+        ((item.height -
+                    6 -
+                    (showTime
+                        ? scale.scale(QhType.labelSmallSize) * 1.35
+                        : 0)) /
+                line)
             .floor()
             .clamp(1, 3);
     final color = Color.alphaBlend(
@@ -259,7 +275,7 @@ class _TimelineDayColumn extends StatelessWidget {
     );
     return Material(
       color: color,
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: BorderRadius.circular(QhControl.timelineBlockRadius),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
@@ -310,7 +326,7 @@ class _TimelineDayColumn extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: QhType.labelSmallSize,
                               height: 1.3,
                               color: palette.mutedStrong,
                             ),

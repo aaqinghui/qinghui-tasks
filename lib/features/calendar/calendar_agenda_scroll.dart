@@ -4,7 +4,23 @@
 part of 'calendar_page.dart';
 
 mixin _AgendaScroll on ConsumerState<_CalendarAgendaList> {
-  final _scroll = ScrollController(keepScrollOffset: false);
+  late final ScrollController _scroll;
+
+  @override
+  void initState() {
+    super.initState();
+    final restore =
+        widget.week &&
+        widget.rangeStart != widget.rangeEnd &&
+        widget.key == widget.owner._weekListKey;
+    _scroll = ScrollController(
+      keepScrollOffset: false,
+      initialScrollOffset: restore
+          ? (widget.owner._searchWeekOffset ?? 0.0)
+          : 0.0,
+    );
+  }
+
   final _sections = <DateTime, GlobalKey>{};
   final _headers = <DateTime, GlobalKey>{};
   final _viewport = GlobalKey();
@@ -53,12 +69,15 @@ mixin _AgendaScroll on ConsumerState<_CalendarAgendaList> {
   }
 
   bool _observe(ScrollNotification n) {
-    if (n.depth != 0 || widget.week) return false;
+    if (n.depth != 0) return false;
     if (n is ScrollStartNotification && n.dragDetails != null) {
       _sequence++;
       _seeking = false;
     }
-    if (!_seeking && !_queued && n is ScrollUpdateNotification) {
+    if (!widget.week &&
+        !_seeking &&
+        !_queued &&
+        n is ScrollUpdateNotification) {
       _queued = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _report());
     }

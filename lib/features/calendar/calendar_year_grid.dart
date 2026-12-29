@@ -128,7 +128,7 @@ class _MiniMonth extends StatelessWidget {
                                         s,
                                         maxLines: 1,
                                         style: theme.labelSmall?.copyWith(
-                                          fontSize: 10,
+                                          fontSize: QhType.captionSize,
                                           color: colors.mutedStrong,
                                         ),
                                       ),
@@ -186,7 +186,7 @@ class _MiniMonth extends StatelessWidget {
                 '${d.day}',
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: QhType.labelMediumSize,
                   height: 1.1,
                   fontWeight: n > 0 || selected
                       ? FontWeight.w600

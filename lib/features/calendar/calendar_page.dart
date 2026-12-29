@@ -133,7 +133,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   bool _adjustSchedule = false;
   List<ExternalEvent> _events = const [];
   List<ExternalEvent>? _fileInput, _remoteInput;
-  final _timelineController = ScrollController();
+  final _timelineController = ScrollController(keepScrollOffset: false);
+  final _timelineKey = GlobalKey<_CalendarTimelineState>();
+  _TimelineAnchor? _searchAnchor;
+  double? _searchWeekOffset;
+  bool _waitingOpen = false;
   String? _lastSavedCalendarState;
   String? _lastExternalRangeKey;
   final Expando<String> _projectedListKeys = Expando<String>();
@@ -501,6 +505,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           store: store,
           today: today,
           tasks: rangeTasks,
+          tasksByDate: tasksByDate,
           completedMode: preferences.completedMode,
           tagNames: tagNames,
         ),
@@ -512,16 +517,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       body = _CalendarPeriodPager(
         period: (_mode, _weekGrid, range.start, _jumpRevision),
         onChange: _shiftPeriod,
-        preview: (direction, controller) => _neighbor(
-          context,
-          direction,
-          controller,
-          store,
-          preferences,
-          today,
-          tagNames,
-        ),
-        scroll: _timelineController,
+        preview: (direction) =>
+            _neighbor(context, direction, store, preferences, today, tagNames),
         child: body,
       );
     }
@@ -546,6 +543,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       }),
       onWeekGrid: (value) => setState(() {
         _weekGrid = value;
+        _waitingOpen = false;
+        _searchWeekOffset = null;
+        _searchAnchor = null;
         if (!value) _adjustSchedule = false;
         _expandedDate = null;
         _monthExpansionAnchor = null;

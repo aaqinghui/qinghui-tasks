@@ -134,28 +134,22 @@ Future<bool?> showCalendarScheduleConflictDialog(
 }
 
 /// Toolbar and horizontal queue for unscheduled tasks and schedule adjustment.
-class CalendarSchedulingControls extends StatefulWidget {
+class CalendarSchedulingControls extends StatelessWidget {
   const CalendarSchedulingControls({
     super.key,
     required this.unscheduled,
     required this.adjusting,
+    required this.waiting,
+    required this.onWaitingChanged,
     required this.onChoose,
     required this.onAdjustChanged,
   });
 
   final List<Task> unscheduled;
-  final bool adjusting;
+  final bool adjusting, waiting;
+  final ValueChanged<bool> onWaitingChanged;
   final ValueChanged<Task> onChoose;
   final ValueChanged<bool> onAdjustChanged;
-
-  @override
-  State<CalendarSchedulingControls> createState() =>
-      _CalendarSchedulingControlsState();
-}
-
-class _CalendarSchedulingControlsState
-    extends State<CalendarSchedulingControls> {
-  bool _showWaiting = false;
 
   @override
   Widget build(BuildContext context) {
@@ -177,24 +171,23 @@ class _CalendarSchedulingControlsState
                 Expanded(
                   child: OutlinedButton(
                     key: const ValueKey('calendar-waiting-toggle'),
-                    onPressed: () =>
-                        setState(() => _showWaiting = !_showWaiting),
-                    child: Text(_showWaiting ? '收起待安排' : '待安排'),
+                    onPressed: () => onWaitingChanged(!waiting),
+                    child: Text(waiting ? '收起待安排' : '待安排'),
                   ),
                 ),
                 const SizedBox(width: QhSpacing.xs),
                 Expanded(
                   child: OutlinedButton(
                     key: const ValueKey('calendar-adjust-toggle'),
-                    onPressed: () => widget.onAdjustChanged(!widget.adjusting),
-                    child: Text(widget.adjusting ? '完成调整' : '调整排期'),
+                    onPressed: () => onAdjustChanged(!adjusting),
+                    child: Text(adjusting ? '完成调整' : '调整排期'),
                   ),
                 ),
               ],
             ),
           ),
-          if (_showWaiting)
-            if (widget.unscheduled.isEmpty)
+          if (waiting)
+            if (unscheduled.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: QhSpacing.sm,
@@ -216,11 +209,11 @@ class _CalendarSchedulingControlsState
                     horizontal: QhSpacing.xs,
                     vertical: QhSpacing.xxs,
                   ),
-                  itemCount: widget.unscheduled.length,
+                  itemCount: unscheduled.length,
                   separatorBuilder: (_, _) =>
                       const SizedBox(width: QhSpacing.xs),
                   itemBuilder: (context, index) {
-                    final task = widget.unscheduled[index];
+                    final task = unscheduled[index];
                     final chip = ActionChip(
                       key: ValueKey('waiting-task-${task.id}'),
                       label: ConstrainedBox(
@@ -231,13 +224,13 @@ class _CalendarSchedulingControlsState
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      onPressed: () => widget.onChoose(task),
+                      onPressed: () => onChoose(task),
                     );
                     return calendarScheduleDraggable(context, task, chip);
                   },
                 ),
               ),
-          if (widget.adjusting)
+          if (adjusting)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 QhSpacing.sm,

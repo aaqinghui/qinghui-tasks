@@ -18,6 +18,8 @@ extension _CalendarScheduleActions on _CalendarPageState {
             activeProjectIds: activeProjects,
           ),
           adjusting: _adjustSchedule,
+          waiting: _waitingOpen,
+          onWaitingChanged: (value) => _updateState(() => _waitingOpen = value),
           onChoose: _chooseSchedule,
           onAdjustChanged: (value) =>
               _updateState(() => _adjustSchedule = value),

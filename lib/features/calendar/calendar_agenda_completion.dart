@@ -7,6 +7,8 @@ mixin _AgendaCompletion
     on ConsumerState<_CalendarAgendaList>, _AgendaScroll, TickerProvider {
   final _moves = <String, TaskTransfer>{};
   final _held = <String>{};
+  String? _sought;
+  ({TaskTransfer move, int seq, VoidCallback reveal})? _pendingView;
 
   DateTime _day(Task t) {
     final date = dateOnly(t.dueDate ?? t.endDate ?? widget.rangeStart);
@@ -38,6 +40,8 @@ mixin _AgendaCompletion
   }
 
   void _forget(String key) {
+    if (_pendingView?.move.key == key) _pendingView = null;
+    if (_sought == key) _sought = null;
     _held.remove(key);
     _moves.remove(key)?.dispose();
   }
@@ -97,26 +101,22 @@ mixin _AgendaCompletion
         if (!valid()) return;
         if (sameWindow() &&
             widget.tasks.any((t) => taskSelectionKey(t) == id)) {
-          final d = _day(task);
-          if (changed.completed &&
-              widget.completedMode == CompletedDisplayMode.collapse) {
-            widget.owner._expandedDays.add((widget.week, d));
-          }
-          if (!widget.week) widget.owner._selectReadingDay(d);
-          locate(d);
           final move = _moves[id];
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!sameWindow() || move == null || !identical(_moves[id], move)) {
-              return;
-            }
-            final row = move.destination.currentContext;
-            if (row != null) {
-              Scrollable.ensureVisible(row, alignment: .45);
-              move.highlight(reduced: MediaQuery.disableAnimationsOf(context));
-            } else {
-              showTaskEntry(host, changed);
-            }
-          });
+          if (move == null) {
+            showTaskEntry(host, changed);
+            return;
+          }
+          final seq = ++_sequence;
+          void reveal() {
+            if (seq != _sequence || !sameWindow() || !valid()) return;
+            _revealRow(move, seq);
+          }
+
+          if (_held.contains(id) || move.moving) {
+            _pendingView = (move: move, seq: seq, reveal: reveal);
+          } else {
+            reveal();
+          }
         } else {
           showTaskEntry(host, changed);
         }
@@ -155,6 +155,58 @@ mixin _AgendaCompletion
     );
   }
 
+  // A row seek owns the scroll until the target is visible. Starting a
+  // separate date seek here would correct it back to the day heading.
+  void _revealRow(TaskTransfer move, int seq) {
+    final day = _day(move.task);
+    if (!widget.week) widget.owner._selectReadingDay(day);
+    setState(() {
+      _seeking = true;
+      _requested = day;
+      _sought = move.key;
+      if (move.toCompleted &&
+          widget.completedMode == CompletedDisplayMode.collapse) {
+        widget.owner._expandedDays.add((widget.week, day));
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      bool active() =>
+          mounted &&
+          seq == _sequence &&
+          _scroll.hasClients &&
+          identical(_moves[move.key], move);
+      try {
+        if (!active()) return;
+        final reduced = MediaQuery.disableAnimationsOf(context);
+        for (int pass = 0; pass < 2 && active(); pass++) {
+          final box = move.destination.currentContext?.findRenderObject();
+          if (box == null || !box.attached) return;
+          await _scroll.position.ensureVisible(
+            box,
+            alignment: .42,
+            duration: pass > 0 || reduced
+                ? Duration.zero
+                : const Duration(milliseconds: QhMotionMs.settleMs),
+            curve: Curves.easeOutCubic,
+          );
+          await WidgetsBinding.instance.endOfFrame;
+        }
+        if (!active()) return;
+        move.measure(_headers.putIfAbsent(day, GlobalKey.new));
+        if (move.visible(_viewport)) move.highlight(reduced: reduced);
+        if (!widget.week) {
+          widget.owner._resumeAgendaDay = day;
+          widget.owner._resumeAgendaOffset = math.max(
+            0,
+            _scroll.offset - _offset(day),
+          );
+        }
+      } finally {
+        if (mounted && seq == _sequence) _seeking = false;
+      }
+    });
+  }
+
   void _move(Task from, bool Function() valid, {bool undo = false}) {
     final id = taskSelectionKey(from);
     final header = _headers.putIfAbsent(_day(from), GlobalKey.new);
@@ -176,6 +228,11 @@ mixin _AgendaCompletion
       move.measure(header);
       if (move.visible(_viewport)) {
         move.highlight(reduced: MediaQuery.disableAnimationsOf(context));
+      }
+      final pending = _pendingView;
+      if (pending != null && identical(pending.move, move)) {
+        _pendingView = null;
+        if (_sequence == pending.seq) pending.reveal();
       }
       move.cleanup = Timer(
         Duration(

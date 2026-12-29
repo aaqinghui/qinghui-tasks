@@ -101,6 +101,8 @@ extension _CalendarWeekDayViews on _CalendarPageState {
         : QhControl.timelineGutterWidth;
     final events = {for (final day in days) day: _eventsOn(day)};
     final timeline = _CalendarTimeline(
+      key: preview ? null : _timelineKey,
+      anchor: preview ? _timelineKey.currentState?.anchor : _searchAnchor,
       days: days,
       selected: selected,
       tasksByDate: tasksByDate,
@@ -155,7 +157,6 @@ extension _CalendarWeekDayViews on _CalendarPageState {
   Widget _neighbor(
     BuildContext context,
     int direction,
-    ScrollController controller,
     TaskStoreState store,
     AppPreferences prefs,
     DateTime today,
@@ -213,7 +214,7 @@ extension _CalendarWeekDayViews on _CalendarPageState {
       start: start,
       selected: addCalendarDays(_selectedDate, step * direction),
       tasksByDate: map,
-      controller: controller,
+      controller: _timelineController,
       tagNames: names,
       preview: true,
     );

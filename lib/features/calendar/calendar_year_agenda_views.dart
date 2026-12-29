@@ -131,13 +131,13 @@ extension _CalendarYearAgendaViews on _CalendarPageState {
     required TaskStoreState store,
     required DateTime today,
     required List<Task> tasks,
+    required Map<DateTime, List<Task>> tasksByDate,
     required CompletedDisplayMode completedMode,
     required Map<String, String> tagNames,
   }) {
     final start = _agendaStart;
     final end = addCalendarDays(start, 6);
     final days = List.generate(7, (index) => addCalendarDays(start, index));
-    final tasksByDate = _tasksByDate(start, end, tasks: tasks);
     return Column(
       children: [
         _CalendarDateStrip(

@@ -44,6 +44,7 @@ class _CalendarDateStripState extends State<_CalendarDateStrip>
 
   double _origin = 0;
   double _travel = 0;
+  bool _cancelled = false;
   int _generation = 0;
 
   @override
@@ -193,52 +194,65 @@ class _CalendarDateStripState extends State<_CalendarDateStrip>
                   ],
                 );
               }
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onHorizontalDragStart: (_) {
-                  _generation++;
-                  _shift.stop();
-                  _origin = _shift.value;
-                  _travel = 0;
-                },
-                onHorizontalDragUpdate: (details) {
-                  _travel += details.primaryDelta ?? 0;
-                  if (widget.continuous) {
-                    _shift.value = _origin + _travel / width;
-                  }
-                },
-                onHorizontalDragCancel: () => _settle(0),
-                onHorizontalDragEnd: (details) {
-                  final speed = details.primaryVelocity ?? 0;
-                  final carry = _travel.abs() > width * .35 && speed.abs() > 650
-                      ? (speed * .095 / width).clamp(-7.0, 7.0)
-                      : 0.0;
-                  _settle(-(_shift.value + carry).round());
-                },
-                child: AnimatedBuilder(
-                  animation: _shift,
-                  builder: (_, _) {
-                    final first = (-_shift.value).floor();
-                    return Stack(
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        for (
-                          int i = first;
-                          i < first + count + (_shift.value % 1 == 0 ? 0 : 1);
-                          i++
-                        )
-                          Positioned(
-                            key: ValueKey(i),
-                            left: (i + _shift.value) * width,
-                            top: 0,
-                            bottom: 0,
-                            width: width,
-                            child: cell(addCalendarDays(widget.days.first, i)),
-                          ),
-                      ],
-                    );
+              // A recognizer which already won can receive dragEnd for a platform
+              // pointer cancellation. Discard that velocity before committing.
+              return Listener(
+                onPointerCancel: (_) => _cancelled = true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onHorizontalDragStart: (_) {
+                    _cancelled = false;
+                    _generation++;
+                    _shift.stop();
+                    _origin = _shift.value;
+                    _travel = 0;
                   },
+                  onHorizontalDragUpdate: (details) {
+                    _travel += details.primaryDelta ?? 0;
+                    if (widget.continuous) {
+                      _shift.value = _origin + _travel / width;
+                    }
+                  },
+                  onHorizontalDragCancel: () => _settle(0),
+                  onHorizontalDragEnd: (details) {
+                    if (_cancelled) {
+                      _settle(0);
+                      return;
+                    }
+                    final speed = details.primaryVelocity ?? 0;
+                    final carry =
+                        _travel.abs() > width * .35 && speed.abs() > 650
+                        ? (speed * .095 / width).clamp(-7.0, 7.0)
+                        : 0.0;
+                    _settle(-(_shift.value + carry).round());
+                  },
+                  child: AnimatedBuilder(
+                    animation: _shift,
+                    builder: (_, _) {
+                      final first = (-_shift.value).floor();
+                      return Stack(
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          for (
+                            int i = first;
+                            i < first + count + (_shift.value % 1 == 0 ? 0 : 1);
+                            i++
+                          )
+                            Positioned(
+                              key: ValueKey(i),
+                              left: (i + _shift.value) * width,
+                              top: 0,
+                              bottom: 0,
+                              width: width,
+                              child: cell(
+                                addCalendarDays(widget.days.first, i),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               );
             },
