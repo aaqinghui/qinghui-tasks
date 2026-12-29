@@ -191,6 +191,7 @@ class _MonthGridPage extends ConsumerWidget {
     required this.maxTasks,
     required this.maxTitleChars,
     required this.onSelectDate,
+    this.dotsOnly = false,
     this.expandedDate,
     this.anchorDate,
     this.expandedPanel,
@@ -207,6 +208,7 @@ class _MonthGridPage extends ConsumerWidget {
   final int maxTasks;
   final int maxTitleChars;
   final ValueChanged<DateTime> onSelectDate;
+  final bool dotsOnly;
   final DateTime? expandedDate;
   final DateTime? anchorDate;
   final Widget? expandedPanel;
@@ -237,6 +239,7 @@ class _MonthGridPage extends ConsumerWidget {
           for (final date in week)
             Expanded(
               child: _MonthDayCell(
+                dotsOnly: dotsOnly,
                 hasHabit: marked.contains(isoDate(date)),
                 progress: progress,
                 date: date,
@@ -316,7 +319,9 @@ class _MonthDayCell extends StatelessWidget {
   final Animation<double> progress;
 
   final bool hasHabit;
+  final bool dotsOnly;
   const _MonthDayCell({
+    required this.dotsOnly,
     required this.hasHabit,
     required this.progress,
     required this.date,
@@ -482,6 +487,7 @@ class _MonthDayCell extends StatelessWidget {
                   ),
                 Expanded(
                   child: _MonthTaskMarks(
+                    dotsOnly: dotsOnly,
                     progress: progress,
                     tasks: tasks,
                     events: events,
@@ -519,8 +525,10 @@ class _DayRelease extends Curve {
 
 class _MonthTaskMarks extends StatelessWidget {
   final Animation<double> progress;
+  final bool dotsOnly;
 
   const _MonthTaskMarks({
+    required this.dotsOnly,
     required this.progress,
     required this.tasks,
     required this.events,
@@ -539,6 +547,25 @@ class _MonthTaskMarks extends StatelessWidget {
     final trimmed = value.trim();
     if (trimmed.length <= maxTitleChars) return trimmed;
     return trimmed.substring(0, maxTitleChars).trimRight();
+  }
+
+  // Give each color its first slot in agenda order. Repeats fill unused
+  // slots so three red tasks still look different from a single red task.
+  List<Color> _compactColors(
+    List<_MonthEntry> entries,
+    QhPalette palette,
+    int count,
+  ) {
+    final distinct = <Color>{};
+    final repeats = <Color>[];
+    for (final entry in entries) {
+      final color = entry.color(categoryColors, palette);
+      if (!distinct.add(color) && repeats.length < count - 1) {
+        repeats.add(color);
+      }
+      if (distinct.length == count) break;
+    }
+    return [...distinct, ...repeats.take(count - distinct.length)];
   }
 
   @override
@@ -560,15 +587,39 @@ class _MonthTaskMarks extends StatelessWidget {
           if (time != 0) return time;
           return left.title.compareTo(right.title);
         });
+    // design/parity/interaction-rules.json — calendarMonth
+    const dot = 5.0;
+    const pitch = 9.0;
+    final dots = math.min(3, entries.length);
+    if (dotsOnly) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          height: dot * 3,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: pitch - dot,
+            children: [
+              for (final color in _compactColors(entries, palette, dots))
+                SizedBox.square(
+                  dimension: dot,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: color,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
         if (height <= 4) return const SizedBox.shrink();
-        // design/parity/interaction-rules.json — calendarMonth
         const gap = 1.0;
-        const dot = 5.0;
-        const pitch = 9.0;
-        final dots = math.min(3, entries.length);
         final slot = (height - gap * (maxTasks - 1)) / maxTasks;
         final barHeight = slot.clamp(4.2, 14.0);
         final visible = math.min(entries.length, maxTasks);

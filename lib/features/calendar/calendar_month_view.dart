@@ -80,6 +80,7 @@ extension _CalendarMonthView on _CalendarPageState {
 
         Widget pageFor(BuildContext pageContext, DateTime month) {
           return _MonthGridPage(
+            dotsOnly: true,
             month: month,
             selectedDate: _selectedDate,
             tasksByDate: _tasksByDateForMonth(
