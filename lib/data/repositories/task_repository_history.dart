@@ -498,41 +498,41 @@ extension TaskHistory on TaskRepository {
   }
 
   /// Deletes expired text and orphaned blobs. Metadata survives until final purge.
-  void cleanHistory({
-    bool clearText = false,
-    bool afterRestart = false,
-  }) => runInTransaction(() {
-    final now = _clock().millisecondsSinceEpoch;
-    final pending = _db.select(
-      'SELECT task_id FROM task_history_pending_purge WHERE deadline<=? OR ?=1',
-      [now, afterRestart ? 1 : 0],
-    );
-    for (final row in pending) {
-      _purgeHistory(row['task_id'] as String);
-    }
-    _db.execute(
-      '''INSERT OR IGNORE INTO task_history_redactions(kind,target)
+  void cleanHistory({bool clearText = false, bool afterRestart = false}) =>
+      runInTransaction(() {
+        final now = _clock().millisecondsSinceEpoch;
+        final pending = _db.select(
+          'SELECT task_id FROM task_history_pending_purge WHERE deadline<=?',
+          [now],
+        );
+        for (final row in pending) {
+          _purgeHistory(row['task_id'] as String);
+        }
+        _db.execute(
+          '''INSERT OR IGNORE INTO task_history_redactions(kind,target)
       SELECT CASE WHEN ?=1 THEN 'text' ELSE 'expired' END,event_id
       FROM task_history_versions WHERE expires<=? OR ?=1''',
-      [clearText ? 1 : 0, now, clearText ? 1 : 0],
-    );
-    if (clearText) {
-      _setHistorySetting('explicitClear', _uuid.v4());
-      _db.execute("""INSERT OR IGNORE INTO task_history_redactions(kind,target)
-        SELECT 'text',event_id FROM history_deferred_text""");
-      _invalidateHistoryIO();
-    }
-    _db.execute(
-      """DELETE FROM history_deferred_text WHERE expires<=? OR event_id IN
+          [clearText ? 1 : 0, now, clearText ? 1 : 0],
+        );
+        if (clearText) {
+          _setHistorySetting('explicitClear', _uuid.v4());
+          _db.execute(
+            """INSERT OR IGNORE INTO task_history_redactions(kind,target)
+        SELECT 'text',event_id FROM history_deferred_text""",
+          );
+          _invalidateHistoryIO();
+        }
+        _db.execute(
+          """DELETE FROM history_deferred_text WHERE expires<=? OR event_id IN
       (SELECT target FROM task_history_redactions WHERE kind IN ('text','expired'))""",
-      [now],
-    );
-    _db.execute(
-      """DELETE FROM task_history_versions WHERE event_id IN
+          [now],
+        );
+        _db.execute(
+          """DELETE FROM task_history_versions WHERE event_id IN
       (SELECT target FROM task_history_redactions WHERE kind IN ('text','expired'))""",
-    );
-    _sweepHistoryBlobs();
-  });
+        );
+        _sweepHistoryBlobs();
+      });
 
   void _sweepHistoryBlobs() => _db.execute(
     '''DELETE FROM task_history_blobs

@@ -117,8 +117,9 @@ class _HistoryInput {
     String source,
     String writer,
     int conflicts,
-    Json? own,
-  ) {
+    Json? own, {
+    bool delta = false,
+  }) {
     final disputed = repo.disputedHistoryTasks;
     final local = <String, Set<String>>{};
     if (conflicts > 0) {
@@ -148,6 +149,26 @@ class _HistoryInput {
     }
     importPages(repo, source);
     final history = repo.historyBundle(target: source);
+    if (delta) {
+      final peerEvents = <String>{}, mine = <String>{};
+      final peerRedactions = <String>{}, published = <String>{};
+      for (final (slot, page) in bySlot) {
+        final isMine = slot.device.writer == writer;
+        for (final e in page.events) {
+          (isMine ? mine : peerEvents).add(e['eventId']);
+        }
+        for (final r in page.redactions) {
+          (isMine ? published : peerRedactions).add(canonical(r));
+        }
+      }
+      peerEvents.removeAll(mine);
+      peerRedactions.removeAll(published);
+      history.events.removeWhere((e) => peerEvents.contains(e['eventId']));
+      history.redactions.removeWhere(
+        (r) => peerRedactions.contains(canonical(r)),
+      );
+    }
+    if (delta) sortDeltaFacts(history.events, history.redactions);
     final hidden = {
       for (final e in history.events)
         if (disputed.contains(e['taskId']) &&
@@ -171,7 +192,8 @@ class _HistoryInput {
       events: history.events,
       redactions: history.redactions,
     );
-    final small = utf8.encode(jsonEncode(facts.toJson())).length <= 65536;
+    final small =
+        delta || utf8.encode(jsonEncode(facts.toJson())).length <= 65536;
     final manifest = <String, dynamic>{
       'version': 1,
       'inline': small ? facts.toJson() : null,

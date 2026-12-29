@@ -2,7 +2,7 @@
 
 **清辉清单 Flutter · 方案 1.1 · 2026-12-29 · 开发中**
 
-现状取自本地 `main` 的 `12687486`。配套阅读 [技术实施方案](FILE_SYNC_INCREMENTAL_IMPLEMENTATION.md)。本文定义增量模式，现有位置继续使用原协议，直到用户明确升级。
+现状取自本地 `main` 的 `12687486`。配套阅读 [技术实施方案](FILE_SYNC_INCREMENTAL_IMPLEMENTATION.md) 和 [功能分支实施记录](FILE_SYNC_INCREMENTAL_PROGRESS.md)。本文定义增量模式，现有位置继续使用原协议，直到用户明确升级。
 
 ## 1. 用户要解决的问题
 

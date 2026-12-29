@@ -3,6 +3,7 @@
 // the pinned sqlite3 2.x native library boundary is recorded in ADR 0001.
 import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
+import 'delta_queue.dart';
 import 'task_history_schema.dart';
 import 'habit_schema.dart';
 import 'transfer_tables.dart';
@@ -28,6 +29,7 @@ class QhDatabase {
       database.execute('PRAGMA busy_timeout = 5000');
       final result = QhDatabase._(database, path);
       result._migrate();
+      DeltaQueue.resume(database);
       return result;
     } catch (_) {
       database.dispose();
@@ -694,6 +696,7 @@ class QhDatabase {
     _transactionScope = Object();
     try {
       final result = action();
+      DeltaQueue.finish(raw);
       raw.execute('COMMIT');
       _lastCommittedScope = _transactionScope;
       return result;

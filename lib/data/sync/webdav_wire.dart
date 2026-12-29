@@ -30,7 +30,7 @@ typedef _Response = ({int status, String body, String? etag});
 typedef _Size = ({int bytes, int count, String hash});
 
 /// One round per instance; a profile change always creates a new client.
-class WebDavWire implements DirectoryStore {
+class WebDavWire implements DirectoryStore, DeltaWire {
   WebDavWire(
     this.config,
     String password, {
@@ -276,6 +276,9 @@ class WebDavWire implements DirectoryStore {
         status != 304 &&
         status != 404 &&
         !(req.method == 'MKCOL' && status == 405)) {
+      if (req.method == 'DELETE' && const {403, 405, 501}.contains(status)) {
+        throw const FileDeleteUnavailable('网盘不允许安全删除历史分块');
+      }
       throw DavError(status, switch (status) {
         401 => 'WebDAV 登录失效，请检查账号和应用密码',
         403 =>
@@ -309,6 +312,67 @@ class WebDavWire implements DirectoryStore {
     if (r.status == 404) return null;
     if (r.status != 207) throw invalidListing;
     return parseDavListing(r.body, uri, children: children);
+  }
+
+  List<String> _deltaPath(String path) => [
+    ...config.root,
+    'sync',
+    'delta',
+    'v1',
+    ...deltaSegments(path),
+  ];
+  final _created = <String>{};
+  @override
+  Future<List<String>> deltaNames(String folder) async {
+    final entries = await _find(_deltaPath(folder), children: true);
+    if (entries == null) return [];
+    if (entries.length > 128 || entries.values.any((item) => item.folder)) {
+      throw invalidListing;
+    }
+    return entries.keys.toList()..sort();
+  }
+
+  @override
+  Future<String?> deltaRead(String path) async {
+    final r = await _request(
+      'GET',
+      config.uri(_deltaPath(path)),
+      headers: {'Cache-Control': 'no-cache'},
+    );
+    if (r.status == 404) return null;
+    if (r.status != 200 || r.body.isEmpty) throw _changed;
+    return r.body;
+  }
+
+  @override
+  Future<void> deltaWrite(
+    String path,
+    String body,
+    void Function() guard,
+  ) async {
+    final parts = _deltaPath(path);
+    for (var i = 1; i < parts.length; i++) {
+      final dir = parts.take(i).toList();
+      final uri = config.uri(dir, folder: true);
+      if (_created.contains(uri.toString())) continue;
+      guard();
+      if (await _find(dir) == null) {
+        guard();
+        final r = await _request('MKCOL', uri);
+        if (r.status != 201 && (r.status != 405 || await _find(dir) == null)) {
+          throw _changed;
+        }
+      }
+      _created.add(uri.toString());
+    }
+    guard();
+    final r = await _request(
+      'PUT',
+      config.uri(parts),
+      body: body,
+      headers: {'If-None-Match': '*'},
+    );
+    if (!const {200, 201, 204}.contains(r.status)) throw pendingUpload;
   }
 
   List<String> get _calendarRoot => [
@@ -640,7 +704,7 @@ class WebDavWire implements DirectoryStore {
   // owned throwaway file outside devices, never an actual device snapshot.
   Future<void> _verifyDelete() async {
     if (_probedDelete) return;
-    const denied = S3Error('网盘未通过条件删除验证，未移除设备快照');
+    const denied = FileDeleteUnavailable('网盘未通过条件删除验证，未移除设备快照');
     final nonce = const Uuid().v4();
     final probe = config.uri([...config.root, 'sync', 'check-$nonce.tmp']);
     if ((await _request('GET', probe)).status != 404) throw denied;

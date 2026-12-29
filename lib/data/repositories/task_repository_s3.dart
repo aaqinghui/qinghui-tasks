@@ -109,12 +109,12 @@ extension S3Repository on TaskRepository {
 
   /// Parents and children may be transmitted in arbitrary order. SQLite
   /// validates the final graph at commit, after relation replacement.
-  void applyS3Rows(List<S3Entity> changes) {
+  void applyS3Rows(List<S3Entity> changes, {bool delta = false}) {
     if (changes.isEmpty) return;
     _db.execute('PRAGMA defer_foreign_keys = ON');
     final tasks = <Task>[];
     final detached =
-        ledger.httpSource.isNotEmpty && ledger.lease.channel != 'http';
+        delta || ledger.httpSource.isNotEmpty && ledger.lease.channel != 'http';
     for (final e in changes.where((e) => e.key.$1 != 'task')) {
       _s3Metadata(e, send: !detached);
     }

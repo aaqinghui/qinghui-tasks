@@ -37,7 +37,7 @@ class WebDavService extends FileSyncService<WebDavConfig> {
   (String, String) credentials(WebDavConfig c, String access, String secret) {
     if (access != c.username) throw const S3Error('请检查 WebDAV 用户名');
     if (secret.isEmpty &&
-        c.source == config?.source &&
+        c.storageSource == config?.storageSource &&
         access == profile['access']) {
       secret = profile['secret'];
     }

@@ -33,6 +33,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   bool hidden = true, dirty = false, loaded = false;
   String? error;
   bool allowInsecure = false;
+  bool incremental = false;
   S3Controller get controller => ref.read(s3ControllerProvider.notifier);
   @override
   void initState() {
@@ -43,6 +44,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   }
 
   void _fill(S3Config? c) {
+    incremental = c?.deltaSpace != null;
     _addresses.clear();
     provider = c?.provider ?? S3Provider.custom;
     endpoint.text = c?.origin.toString() ?? '';
@@ -158,10 +160,11 @@ class _S3PageState extends ConsumerState<S3Page> {
       if (save) {
         String location(S3Config c) =>
             '${c.origin} · ${c.region}\n${c.bucket}/${c.key}';
-        await controller.save(
+        final saved = await controller.save(
           draft,
           access.text,
           secret.text,
+          incremental: incremental,
           confirm: (preview) async {
             if (!mounted) return false;
             return reviewFileChanges(
@@ -173,15 +176,17 @@ class _S3PageState extends ConsumerState<S3Page> {
                 '目标位置\n${location(draft)}',
                 '本机 ${preview.local} 项，云端 ${preview.remote} 项（含删除记录 ${preview.deleted} 项），同一条目内容不同 ${preview.differing} 项。',
                 '确认后将本机数据与目标位置双向合并。',
-                '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
+                if (incremental)
+                  '增量同步需所有设备选择同一新路径，旧位置保留。请先同步并停用旧设备，历史原文等资料需要按新位置授权。'
+                else
+                  '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
               ].join('\n\n'),
               old == null ? '确认并同步' : '切换并同步',
             );
           },
         );
         if (!mounted) return;
-        final saved = ref.read(s3ControllerProvider).config;
-        if (identical(saved, draft)) setState(() => _fill(saved));
+        if (saved != null) setState(() => _fill(saved));
       } else {
         await controller.test(draft, access.text, secret.text);
       }
@@ -493,7 +498,17 @@ class _S3PageState extends ConsumerState<S3Page> {
                     sensitive: true,
                     hint: reuse ? '留空沿用已保存值' : null,
                   ),
-                  if (view.last == null)
+                  QhSwitchTile(
+                    title: const Text('增量同步'),
+                    value: incremental,
+                    onChanged: enabled
+                        ? (value) => setState(() {
+                            incremental = value;
+                            dirty = true;
+                          })
+                        : null,
+                  ),
+                  if (view.last == null && !incremental)
                     const Text('请使用私有桶。首次同步会读取旧版备份，不会覆盖它。迁移后请停用旧版同步。'),
                   const SizedBox(height: QhSpacing.sm),
                   OutlinedButton(

@@ -27,6 +27,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   bool dirty = false, loaded = false, hidden = true;
   String? error;
   bool stale = false;
+  bool incremental = false;
   WebDavController get controller =>
       ref.read(webDavControllerProvider.notifier);
   @override
@@ -40,6 +41,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   }
 
   void _fill(WebDavConfig? config) {
+    incremental = config?.deltaSpace != null;
     provider = config?.provider ?? WebDavProvider.nutstore;
     address.text = config?.base.toString() ?? provider.example;
     username.text = config?.username ?? '';
@@ -117,10 +119,11 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         await controller.test(c, c.username, password.text);
         return;
       }
-      await controller.save(
+      final saved = await controller.save(
         c,
         c.username,
         password.text,
+        incremental: incremental,
         confirm: (p) async {
           if (!mounted) return false;
           final previous = ref.read(syncDestinationProvider).lease.channel;
@@ -138,12 +141,16 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
             [
               '当前 · $from',
               '目标 · ${c.provider.label} · ${c.username}\n${c.target}',
-              if (service.requiresReview || service.pending)
+              if (!incremental && (service.requiresReview || service.pending))
                 '原上传结果待核对。保留原快照并换用新的设备标识。',
-              if (service.config != null && service.config!.source != c.source)
+              if (service.config != null &&
+                  service.config!.storageSource != c.storageSource)
                 '将替换本机保存的 WebDAV 配置，原目录中的文件保留。',
               '本机 ${p.local} 项，网盘 ${p.remote} 项。内容不同 ${p.differing} 项，远端删除记录 ${p.deleted} 项。',
-              if (p.remote == 0) '将初始化专用目录并上传本机快照。',
+              if (incremental)
+                '增量同步需所有设备选择同一新目录，旧位置保留。请先同步并停用旧设备，历史原文等资料需要按新位置授权。'
+              else if (p.remote == 0)
+                '将初始化专用目录并上传本机快照。',
               '任务会以可读文件存放在此目录，请使用私人目录。',
             ].join('\n\n'),
             '确认并同步',
@@ -151,8 +158,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         },
       );
       if (!mounted) return;
-      final saved = ref.read(webDavControllerProvider).config;
-      if (identical(saved, c)) setState(() => _fill(saved));
+      if (saved != null) setState(() => _fill(saved));
     } on S3Error catch (e) {
       if (mounted) setState(() => error = e.message);
     }
@@ -386,6 +392,16 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                     secret: true,
                   ),
                   field('同步目录', directory),
+                  SwitchListTile(
+                    title: const Text('增量同步'),
+                    value: incremental,
+                    onChanged: enabled
+                        ? (value) => setState(() {
+                            incremental = value;
+                            dirty = true;
+                          })
+                        : null,
+                  ),
                   const SizedBox(height: QhSpacing.md),
                   OutlinedButton(
                     onPressed: enabled ? () => _submit(false) : null,

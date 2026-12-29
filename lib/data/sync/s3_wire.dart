@@ -10,6 +10,7 @@ import 'package:aws_signature_v4/aws_signature_v4.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
+import '../database/sync_ledger.dart';
 import 'file_store.dart';
 
 /// Only this controlled text may be shown to the user.
@@ -18,6 +19,11 @@ class S3Error implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+/// Reading and writing tasks can remain available without safe deletion.
+class FileDeleteUnavailable extends S3Error {
+  const FileDeleteUnavailable(super.message);
 }
 
 enum S3Style { auto, virtual, path }
@@ -231,7 +237,24 @@ class S3Config implements FileLocation {
     this.key,
     this.style,
     this.virtual,
-    this.provider,
+    this.provider, [
+    this.deltaSpace,
+    this._grant,
+  ]);
+  @override
+  final String? deltaSpace;
+  final String? _grant;
+  @override
+  S3Config withDelta(String space, String grant) => S3Config._(
+    origin,
+    region,
+    bucket,
+    key,
+    style,
+    virtual,
+    provider,
+    space,
+    grant,
   );
   final S3Provider provider;
   final Uri origin;
@@ -265,7 +288,11 @@ class S3Config implements FileLocation {
   @override
   String get service => s3Hash(jsonEncode([origin.toString(), region]));
   @override
-  String get source => s3Hash(jsonEncode([service, bucket, key]));
+  String get storageSource => s3Hash(jsonEncode([service, bucket, key]));
+  @override
+  String get source => deltaSpace == null
+      ? storageSource
+      : s3Hash(jsonEncode([storageSource, deltaSpace, _grant]));
   Uri uri(String object, {Map<String, String>? query}) {
     _checkAddress();
     final segments = [if (!virtual) bucket, ...object.split('/')];
@@ -280,6 +307,7 @@ class S3Config implements FileLocation {
 
   @override
   Map<String, dynamic> toJson() => {
+    if (deltaSpace != null) ...{'space': deltaSpace, 'grant': _grant},
     'provider': provider.name,
     'endpoint': origin.toString(),
     'region': region,
@@ -288,23 +316,30 @@ class S3Config implements FileLocation {
     'style': style.name,
     'allowInsecure': origin.scheme == 'http',
   };
-  factory S3Config.fromJson(Map<String, dynamic> j) => S3Config._parse(
-    restoring: true,
-    provider: S3Provider.values.byName(j['provider'] ?? 'custom'),
-    endpoint: j['endpoint'],
-    region: j['region'],
-    bucket: j['bucket'],
-    key: j['key'],
-    style: S3Style.values.byName(j['style']),
-    allowInsecure: j['allowInsecure'] == true,
-  );
+  factory S3Config.fromJson(Map<String, dynamic> j) {
+    final parsed = S3Config._parse(
+      restoring: true,
+      provider: S3Provider.values.byName(j['provider'] ?? 'custom'),
+      endpoint: j['endpoint'],
+      region: j['region'],
+      bucket: j['bucket'],
+      key: j['key'],
+      style: S3Style.values.byName(j['style']),
+      allowInsecure: j['allowInsecure'] == true,
+    );
+    if (j['space'] == null) return parsed;
+    if (!s3Uuid.hasMatch(j['space']) || !s3Uuid.hasMatch(j['grant'])) {
+      throw const S3Error('请重新核对同步空间');
+    }
+    return parsed.withDelta(j['space'], j['grant']);
+  }
 }
 
 /// A missing object is distinct from an unreadable or truncated response.
 typedef S3Objects = FileStore;
 
 /// The signer never receives an arbitrary URL from the network.
-class S3Wire implements S3Objects {
+class S3Wire implements S3Objects, DeltaWire {
   S3Wire(this.config, String access, String secret, {http.Client? client})
     : _client = client ?? http.Client(),
       _signer = AWSSigV4Signer(
@@ -313,6 +348,7 @@ class S3Wire implements S3Objects {
         ),
       );
   final S3Config config;
+  SyncLedger? ledger;
   final http.Client _client;
   final AWSSigV4Signer _signer;
   static const maxBytes = 25 * 1024 * 1024;
@@ -326,6 +362,10 @@ class S3Wire implements S3Objects {
     String? body,
   }) async {
     try {
+      final after =
+          int.tryParse(ledger?.get(config.source, 's3:retryAfter') ?? '') ?? 0;
+      final wait = after - DateTime.now().millisecondsSinceEpoch;
+      if (wait > 0) throw S3Error('存储服务限流，请在 ${(wait / 1000).ceil()} 秒后重试');
       return await _exchange(method, key, query, body).timeout(
         const Duration(seconds: 60),
         onTimeout: () {
@@ -373,6 +413,27 @@ class S3Wire implements S3Objects {
     request.headers.addAll(signed.headers);
     final response = await _client.send(request);
     final status = response.statusCode;
+    if (status == 429 || status == 503) {
+      final header = response.headers['retry-after'] ?? '';
+      final now = DateTime.now().toUtc();
+      int? seconds = int.tryParse(header);
+      if (seconds == null && header.isNotEmpty) {
+        try {
+          seconds = HttpDate.parse(header).difference(now).inSeconds + 1;
+        } on HttpException {
+          // Invalid server hints fall back to the conservative retry window.
+        }
+      }
+      final delay = (seconds ?? 60).clamp(1, 86400 * 30);
+      ledger?.put(
+        config.source,
+        's3:retryAfter',
+        '${now.millisecondsSinceEpoch + delay * 1000}',
+      );
+      await response.stream.listen(null).cancel();
+      if (method == AWSHttpMethod.put && status == 503) throw pendingUpload;
+      throw S3Error('存储服务繁忙，请在 $delay 秒后重试');
+    }
     final limit = status >= 300
         ? 65536
         : query != null
@@ -398,6 +459,10 @@ class S3Wire implements S3Objects {
         key.isNotEmpty &&
         (code == 'NoSuchKey' || text.trim().isEmpty)) {
       return null;
+    }
+    if (method == AWSHttpMethod.delete &&
+        const {403, 405, 501}.contains(status)) {
+      throw const FileDeleteUnavailable('存储桶不允许安全删除历史分块');
     }
     if (status >= 500 && method == AWSHttpMethod.put) throw pendingUpload;
     final operation = switch (method) {
@@ -426,6 +491,61 @@ class S3Wire implements S3Objects {
 
   /// Calendar directories are not task writer slots. Never fetch a body
   /// during discovery or trust an arbitrary server-provided path.
+  String _deltaKey(String path) {
+    final key = '${config.key}.sync/delta/v1/${deltaSegments(path).join('/')}';
+    if (utf8.encode(key).length > 850) throw const S3Error('增量路径过长，请缩短对象路径');
+    return key;
+  }
+
+  @override
+  Future<String?> deltaRead(String path) => read(_deltaKey(path));
+  @override
+  Future<void> deltaWrite(String path, String body, void Function() guard) {
+    guard();
+    return put(_deltaKey(path), body);
+  }
+
+  @override
+  Future<List<String>> deltaNames(String folder) async {
+    final prefix = '${_deltaKey(folder)}/';
+    final keys = <String>{}, seen = <String>{};
+    String? token;
+    const error = S3Error('增量目录不完整或超限，请核对存储位置');
+    for (var page = 0; page < 100; page++) {
+      final raw = await _request(
+        AWSHttpMethod.get,
+        '',
+        query: {
+          'list-type': '2',
+          'prefix': prefix,
+          'continuation-token': ?token,
+        },
+      );
+      if (raw == null || raw.contains('<!DOCTYPE')) throw error;
+      final root = XmlDocument.parse(raw).rootElement;
+      if (root.name.local != 'ListBucketResult') throw error;
+      for (final item in root.findElements('Contents')) {
+        final full = item.getElement('Key')?.innerText;
+        if (full == null || !full.startsWith(prefix)) throw error;
+        final name = full.substring(prefix.length);
+        if (name.isEmpty) continue;
+        if (name.contains('/') || !keys.add(name) || keys.length > 128) {
+          throw error;
+        }
+      }
+      final more = root.getElement('IsTruncated')?.innerText.trim();
+      if (more == 'false') return keys.toList()..sort();
+      token = root.getElement('NextContinuationToken')?.innerText;
+      if (more != 'true' ||
+          token == null ||
+          token.isEmpty ||
+          !seen.add(token)) {
+        throw error;
+      }
+    }
+    throw error;
+  }
+
   Future<List<String>> calendarKeys(String? id, void Function() check) async {
     if (id != null && !s3Uuid.hasMatch(id)) throw const S3Error('日历编号无效');
     final prefix =
