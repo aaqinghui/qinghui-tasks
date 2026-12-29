@@ -11,6 +11,7 @@ const _agentCardPromptSuffix =
 
 extension _AgentHostCards on AgentHostController {
   void _clearAgentCards() {
+    _executor.matrix.clear();
     _agentCards.clear();
     _readToolCache.clear();
     _agentCardWorkspaceKey = '';

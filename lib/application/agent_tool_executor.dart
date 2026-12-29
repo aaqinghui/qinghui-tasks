@@ -1,4 +1,4 @@
-// Single host-side executor for all 24 agent tools.
+// Single host-side executor for all 30 agent tools.
 // Validates arguments, enforces expected versions and writes through the
 // operation ledger plus task outbox in one transaction. External calendar
 // reads stay read-only and never enter task tables or sync logs.
@@ -16,6 +16,7 @@ import '../domain/services/local_date.dart';
 import '../domain/services/generated/qh_control_policy.dart';
 import '../domain/services/system_timezone.dart';
 import 'agent_repeat_parser.dart';
+import 'matrix_agent_tools.dart';
 
 part 'agent_tool_arguments.dart';
 part 'agent_tool_organizer_writes.dart';
@@ -29,10 +30,13 @@ class AgentToolExecutor {
     required TaskRepository repository,
     required ExternalCalendarRepository externalCalendars,
     DateTime Function()? clock,
-  }) : _repository = repository,
+    MatrixAgentTools? matrix,
+  }) : matrix = matrix ?? MatrixAgentTools(repository, clock ?? DateTime.now),
+       _repository = repository,
        _externalCalendars = externalCalendars,
        _clock = clock ?? DateTime.now;
 
+  final MatrixAgentTools matrix;
   final TaskRepository _repository;
   final ExternalCalendarRepository _externalCalendars;
   final DateTime Function() _clock;
@@ -45,6 +49,7 @@ class AgentToolExecutor {
     if (AgentToolCatalog.find(name) == null) {
       throw AgentToolException('UNKNOWN_TOOL', '不支持的工具：$name');
     }
+    if (name.startsWith('matrix_')) return matrix.execute(name, arguments);
     if (AgentToolCatalog.isWrite(name)) {
       return _repository.executeAgentOperation(
         operationId: operationId,

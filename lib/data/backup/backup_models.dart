@@ -5,6 +5,7 @@ part of 'backup_service.dart';
 
 class BackupDecodeResult {
   const BackupDecodeResult({
+    this.matrix,
     this.history,
     this.nickname,
     this.navigation,
@@ -18,6 +19,7 @@ class BackupDecodeResult {
 
   final String? nickname;
   final NavigationLayout? navigation;
+  final MatrixRules? matrix;
   final HabitBackup habits;
   final List<Task> tasks;
   final HistoryBundle? history;

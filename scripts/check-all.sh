@@ -30,7 +30,7 @@ case "${1:-all}" in
     ;;
   integration)
     test -s server/internal/adminui/dist/index.html || "$0" admin
-    (cd server && go test -tags=integration -count=1 -v ./internal/httpapi -run '^(TestUnifiedRepository|TestHistoryFlutterRoundTrip)$')
+    (cd server && go test -tags=integration -count=1 -v ./internal/httpapi -run '^(TestUnifiedRepository|TestHistoryFlutterRoundTrip|TestMatrixFlutterRoundTrip)$')
     ;;
   *) echo 'Usage: scripts/check-all.sh [admin|server|cli|integration]' >&2; exit 64 ;;
 esac

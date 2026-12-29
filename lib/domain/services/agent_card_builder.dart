@@ -14,6 +14,46 @@ AgentCardView? buildAgentCardFromToolResult({
   required Map<String, Object?> result,
 }) {
   switch (name) {
+    case 'matrix_rules_preview':
+    case 'matrix_analyze':
+      if (result['state'] != 'ready') return null;
+      final before = result['before'], after = result['after'];
+      if (before is! List ||
+          after is! List ||
+          before.length != 4 ||
+          after.length != 4) {
+        return null;
+      }
+      const labels = ['重要且紧急', '重要不紧急', '不重要但紧急', '不重要不紧急'];
+      return AgentCardView(
+        kind: name == 'matrix_rules_preview'
+            ? 'matrix_preview'
+            : 'matrix_result',
+        title: name == 'matrix_rules_preview' ? '矩阵调整预览' : '矩阵分布',
+        subtitle:
+            '${result['date']} · 共 ${result['allTotal']} 条，${result['allMoved']} 条换格${result['scope'] == 'current' ? ' · 当前范围 ${result['total']} 条，${result['moved']} 条换格' : ''}',
+        facts: [
+          for (int i = 0; i < 4; i++)
+            AgentCardFact(
+              label: labels[i],
+              value: name == 'matrix_analyze'
+                  ? '${after[i]}'
+                  : '${before[i]} → ${after[i]}',
+            ),
+          if (result['overlaps'] != 0)
+            AgentCardFact(label: '命中多条例外', value: '${result['overlaps']}'),
+        ],
+      );
+    case 'matrix_rules_update':
+    case 'matrix_rules_restore':
+      return result['saved'] == true
+          ? AgentCardView(
+              kind: 'matrix_result',
+              title: '已保存矩阵方案',
+              subtitle:
+                  result['message'] as String? ?? '${result['moved']} 条任务换格',
+            )
+          : null;
     case 'current_time':
       return null;
     case 'task_list':

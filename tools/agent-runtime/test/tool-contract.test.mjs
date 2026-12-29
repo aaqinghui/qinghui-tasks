@@ -13,10 +13,10 @@ assert.match(declarations, /note: opt\(str\(\{ description: "可选 Markdown/);
 assert.match(declarations, /patch: unknown\(\{ description: ".*note 为 Markdown/);
 assert.match(declarations, /\bcurrentTimeTool,/);
 const names = ["current_time", ...Array.from(declarations.matchAll(/nativeTool\("([a-z_]+)"/g), m => m[1])].sort();
-assert.equal(names.length, 24);
+assert.equal(names.length, 30);
 assert.equal(new Set(names).size, names.length);
 const writes = [...WRITE_TOOLS].sort();
-assert.deepEqual(names.filter(name => !writes.includes(name)), ["current_time", "metadata_list", "task_get", "task_list"]);
+assert.deepEqual(names.filter(name => !writes.includes(name)), ["current_time","matrix_analyze","matrix_explain","matrix_rules_get","matrix_rules_preview","metadata_list","task_get","task_list"]);
 const triggers = main.match(/const SYNC_TRIGGER_TOOLS = \[([\s\S]*?)\n\];/)[1];
 assert.deepEqual(Array.from(triggers.matchAll(/"([a-z_]+)"/g), m => m[1]).sort(), writes);
 
@@ -30,4 +30,4 @@ assert.match(declarations, /completedPreset: opt\(oneOf\(\["this_week"\]/);
 assert.match(declarations, /completedFrom: opt\(str\(\{ format: "date"/);
 assert.match(declarations, /limit: opt\(int\(\{ minimum: 1, maximum: 1000/);
 assert.match(declarations, /from\/to 只筛选任务到期\/结束日期/);
-console.log("tool-contract: 24 tools, 20 writes, Flutter catalog, date schema and sync triggers agree");
+console.log("tool-contract: 30 tools, 22 writes, Flutter catalog, date schema and sync triggers agree");

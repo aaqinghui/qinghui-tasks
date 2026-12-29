@@ -1203,7 +1203,7 @@ void main() {
     expect(find.text('模型与连接'), findsOneWidget);
   });
 
-  testWidgets('tool management groups all 24 tools and saves as one batch', (
+  testWidgets('tool management groups all 30 tools and saves as one batch', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
@@ -1223,14 +1223,14 @@ void main() {
     await _openSettingsAction(tester, '工具管理');
     expect(find.text('写操作每次执行前都会确认'), findsOneWidget);
     expect(find.text('读取工具可直接调用；修改、删除等操作由你确认后才会执行。'), findsOneWidget);
-    for (final group in ['查询与读取', '任务操作', '清单与分类', '标签与筛选器']) {
+    for (final group in ['查询与读取', '任务操作', '清单与分类', '标签与筛选器', '矩阵规则']) {
       expect(find.text(group), findsOneWidget);
     }
     for (final tool in AgentToolCatalog.tools) {
       expect(find.byKey(ValueKey('agent-tool-${tool.name}')), findsOneWidget);
     }
-    expect(find.text('读'), findsNWidgets(4));
-    expect(find.text('写'), findsNWidgets(20));
+    expect(find.text('读'), findsNWidgets(8));
+    expect(find.text('写'), findsNWidgets(22));
     expect(find.text('读取调用时刻的日期、时间、星期和时区。'), findsNothing);
 
     final purgeTile = find.byKey(const ValueKey('agent-tool-task_purge'));
@@ -1253,7 +1253,8 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '保存'));
     await tester.pumpAndSettle();
     final saved = preferences.getStringList('agent.enabled_tools') ?? const [];
-    expect(saved, hasLength(23));
+    expect(saved, hasLength(29));
+    expect(saved, containsAll(['matrix_rules_update', 'matrix_rules_restore']));
     expect(saved, isNot(contains('task_purge')));
   });
 

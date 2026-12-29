@@ -35,7 +35,7 @@
 
 ## 3. 工具契约与查询语义
 
-- 工具白名单由 `lib/domain/models/agent_tool_catalog.dart` 与运行包 schema 共同维护，当前 24 项；
+- 工具白名单由 `lib/domain/models/agent_tool_catalog.dart` 与运行包 schema 共同维护，当前 30 项；
   每次会话提交前按 `enabledTools` 生成会话级 allowlist，用户关闭的工具不会进入模型可见列表。
 - `task_list`：
   - `from`/`to` 只筛选任务到期/结束日期（`dueDate ?? endDate`），格式 `YYYY-MM-DD`，语义不变。
@@ -56,13 +56,21 @@
 - 同一用户轮内，同名同参数的只读工具调用复用宿主缓存（`_readToolCache`，键为
   `name:canonicalArguments`）；新发送、新会话、删除/打开会话、切换工作区和运行时重建会清空缓存。
 
+### 3.1 矩阵与助手界面共用的接口
+
+- [矩阵执行器](../lib/application/matrix_agent_tools.dart)负责读取、分析、解释和预览。`matrix_rules_update` 与 `matrix_rules_restore` 只接收预览引用和已知修订。运行包、Flutter 目录、工具页、审批面板及写操作触发列表必须同时保留。矩阵读跳过会话内普通读取缓存。工具权限变化后销毁在内存中的候选，不改变任务。
+- [结果卡注册表](../lib/features/assistant/assistant_cards.dart) 复用卡片外框、事实行和 `cardRef`。`matrix_preview` 的手动接手、审批按钮依赖宿主的有效候选映射。重新打开历史仅保留数量，不能用存档参数重建执行权。`matrix_result` 展示已保存的变化或只读分布。
+- 模型申请与用户点卡片都用 `AgentHostState.approval` 和 `AgentHostController.approve`。面板字段取自当前本机候选，不能用普通工具的参数回退。审批中收到第二条同提案请求拒绝重复申请。操作回执按身份和提案查重，其他工具的单次审批不变。
+- 新试算开始即废止旧候选、审批和异步结果，含无变化、模拟和校验失败。模拟与无变化只返回 `inspectionRef`，查看可用，提交拒绝。运行包和卡片两条成功路径通过 `matrixSaveProvider` 发出同一版本的查看与撤销事件；查回执不会重复提示。
+- 从矩阵进入复用 `AssistantPage` 当前输入和返回草稿信号。`matrixSourceProvider` 只在本机保存来源任务键，关键词与任务文本不作为附加提示发送。详细协议及场景见[矩阵方案](MATRIX_RULES_IMPLEMENTATION.md)。
+
 ## 4. 回复内卡片协议
 
 ### 生成与持久化
 
 - 宿主在 `invokeTool` 回调捕获完整 Dart 结果（运行包快照只带精简结果），由
   `buildAgentCardFromToolResult` 生成版本化 `AgentCardView`（`version: 1`），白名单 kind：
-  `task_collection`、`task_result`、`batch_result`、`summary`；`current_time` 不生成卡片。
+  `task_collection`、`task_result`、`batch_result`、`summary`、`matrix_preview`、`matrix_result`；`current_time` 不生成卡片。
 - 预览调用（`operationId` 以 `preview:` 开头）不写卡片缓存。缓存按工作区 + 会话 + `callId`
   隔离，最多保留 50 条；卡片引用 `cardRef` 形如 `qhc-<12位哈希>`，由会话与 `callId` 派生。
 - `agentSnapshot` 在解析与持久化前按 `callId` 把缓存卡片合并回消息的 `toolCalls[].presentation`；
@@ -115,7 +123,7 @@
   流式正文随会话快照与 Markdown 更新。三枚错峰动态点使用
   `QhMotionMs.typingMs`，减少动态效果时只保留阶段文字。
 - 历史记录按本地日期分组卡片，使用稳定排序和可注入 `now` 的纯函数，不按标题猜测图标。
-- 工具管理按“查询与读取 / 任务操作 / 清单与分类 / 标签与筛选器”四组展示 24 项，行内只保留
+- 工具管理按“查询与读取 / 任务操作 / 清单与分类 / 标签与筛选器 / 矩阵规则”五组展示 30 项，行内只保留
   标题、“读/写”标记与开关。
 - 上下文重置：启动或打开历史时静默使用本机快照；只有发送被新运行时上下文接受后，才在
   对话内提示“已开启新的上下文，此前的记录仍保留在本机历史中”，旧消息保留在边界上方。

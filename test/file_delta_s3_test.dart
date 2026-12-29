@@ -3,6 +3,7 @@
 // before and after visibility. No public network or account is involved.
 import 'dart:convert';
 import 'dart:io';
+import 'package:qinghui_tasks/domain/services/matrix.dart';
 import 'package:qinghui_tasks/data/repositories/navigation_repository.dart';
 import 'package:qinghui_tasks/domain/models/main_navigation.dart';
 import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
@@ -191,6 +192,55 @@ void main() {
       await a.sync.sync();
       await b.sync.sync();
       expect(b.repo.habits.one(id).habit.name, '合成习惯');
+    },
+  );
+  test(
+    'delta matrix v22 queue survives migration, rollback and two-way edits',
+    () async {
+      await a.join();
+      await b.join();
+      final id = a.add('待发');
+      a.db.raw.execute('DROP TABLE matrix_rule_commands');
+      a.db.raw.execute('DROP TABLE matrix_rule_sets');
+      a.db.raw.execute('PRAGMA user_version=22');
+      await a.restart();
+      expect(a.db.userVersion, QhDatabase.schemaVersion);
+      expect(a.sync.queued, isTrue);
+      expect(
+        () => a.repo.runInTransaction(() {
+          a.repo.matrix.save(
+            MatrixRules.empty.activate(MatrixRules.priorityId),
+            expected: 0,
+          );
+          a.rename(id, '回滚');
+          throw StateError('rollback');
+        }),
+        throwsStateError,
+      );
+      expect(a.title(id), '待发');
+      expect(a.repo.matrix.read().exists, isFalse);
+      a.repo.matrix.save(
+        MatrixRules.empty.activate(MatrixRules.deadlineId),
+        expected: 0,
+      );
+      await a.sync.compareMatrix(a.sync.ledger.lease, (r) async => r.local!);
+      await a.sync.sync();
+      await b.sync.sync();
+      expect(b.title(id), '待发');
+      expect(b.repo.matrix.read().exists, isFalse);
+      await b.sync.compareMatrix(
+        b.sync.ledger.lease,
+        (r) async => r.remote.single,
+      );
+      expect(b.repo.matrix.read().rules.activeId, MatrixRules.deadlineId);
+      b.repo.matrix.save(
+        MatrixRules.empty.activate(MatrixRules.priorityId),
+        expected: b.repo.matrix.read().revision,
+      );
+      await b.sync.sync();
+      await a.sync.sync();
+      await a.restart();
+      expect(a.repo.matrix.read().rules.activeId, MatrixRules.priorityId);
     },
   );
   test('delta nickname S3 shares a space, never the local grant', () async {

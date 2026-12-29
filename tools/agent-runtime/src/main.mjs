@@ -47,6 +47,7 @@ const SYNC_TRIGGER_TOOLS = [
   "category_create", "category_update", "category_delete",
   "tag_create", "tag_update", "tag_delete",
   "filter_create", "filter_update", "filter_delete",
+  "matrix_rules_update", "matrix_rules_restore",
 ];
 
 // One hidden page owns one conversation/watch pair. `starting` coalesces concurrent
@@ -526,6 +527,17 @@ function nativeTool(name, description, parameters) {
       }
       const operationId = `${String(api.conversationId)}:${String(api.callId)}`;
       let result = JSON.parse(globalThis.QhHost.callTool(name, JSON.stringify(args), operationId));
+      if (name === "matrix_rules_preview" || name === "matrix_analyze") {
+        const until = Date.now() + 30000;
+        while (result.ok && result.data?.state === "preparing") {
+          const cancel = Date.now() >= until || Boolean(api.signal?.aborted);
+          const requestRef = result.data.requestRef;
+          if (!requestRef) throw new Error("矩阵试算引用丢失");
+          if (!cancel) await new Promise(resolve => setTimeout(resolve, 160));
+          result = JSON.parse(globalThis.QhHost.callTool(name, JSON.stringify({requestRef,cancel}), operationId));
+          if (cancel) throw new Error("矩阵试算已取消，请重新预览");
+        }
+      }
       if (!result.ok && result.code === "APPROVAL_REQUIRED") {
         const approved = await requestApproval(operationId, name, args, String(api.callId));
         if (!approved) {
@@ -634,6 +646,16 @@ const currentTimeTool = createCurrentTimeTool({
 // nativeTool after the user approves the same operationId.
 const QINGHUI_TOOLS = [
   currentTimeTool,
+  nativeTool("matrix_rules_get", "读取矩阵当前规则和修订号、方案及条件句柄。", obj({profileId:opt(str())})),
+  nativeTool("matrix_analyze", "按当前日期或模拟日期统计矩阵各格、例外和失效数量，不返回任务明细。", obj({scope:opt(oneOf(["all","current"])),asOf:opt(str({format:"date"}))})),
+  nativeTool("matrix_explain", "解释选定任务的矩阵归属。只在有明确实例时使用原 occurrenceDate，未给任务则使用从矩阵带来的选择。", obj({taskId:opt(str()),occurrenceDate:opt(str({format:"date"})),baseDraftRef:opt(str())})),
+  nativeTool("matrix_rules_preview", "只试算，追加用 baseDraftRef。changes 数组逐项传 op。setGroup 传 group 和 value；addCondition 传 group、list 和 value；removeCondition 传 group、list、index、digest；setWindow/setName/setMapping/upsertException 传 value；moveException 传 id 和 index；removeException 传 id。group 为 importance 或 urgency，list 为 include 或 exclude。", obj({
+    expectedRevision:int({minimum:0}),profileId:opt(str()),baseDraftRef:opt(str()),asOf:opt(str({format:"date"})),scope:opt(oneOf(["all","current"])),
+    intent:oneOf(["apply","saveOnly","activate","restoreDefault","restorePrevious"]),
+    changes:opt(unknown({description:"有序条件操作数组。窗口 value 示例 {type:window,source:deadlineFirst,days:1,overdue:true}。优先级 {type:priority,values:[high,medium]}，标签 {type:tag,match:any,refs:[{projectId,tagId}]}，category/project 用 ids 数组。"}))
+  })),
+  nativeTool("matrix_rules_update", "仅在明确要求应用时提交当前试算，经用户核对，不改变任务。", obj({previewRef:str(),expectedRevision:int({minimum:0})})),
+  nativeTool("matrix_rules_restore", "仅提交预览过的恢复方案，需要确认。", obj({previewRef:str(),expectedRevision:int({minimum:0})})),
   nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
     kind: opt(oneOf(["all", "projects", "categories", "tags", "filters"], {
       description: "读取类别；省略或 all 返回全部",

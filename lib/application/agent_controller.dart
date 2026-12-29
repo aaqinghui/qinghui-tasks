@@ -21,6 +21,8 @@ import '../platform/webview_agent_runtime.dart';
 import 'agent_host_state.dart';
 import 'agent_runtime_transport.dart';
 import 'agent_tool_gate.dart';
+import 'matrix_agent_tools.dart';
+import 'matrix_controller.dart';
 import 'agent_tool_executor.dart';
 import 'organizer_controller.dart';
 import 'task_controller.dart';
@@ -57,6 +59,11 @@ final agentRuntimeFactoryProvider = Provider<AgentRuntimeFactory>((ref) {
       invokeTool: invokeTool,
       onEvent: onEvent,
       readApiKey: readApiKey,
+      matrixReceipt: (name, args) => ref
+          .read(agentHostControllerProvider.notifier)
+          ._executor
+          .matrix
+          .receipt(name, args),
       readApprovalScope: () {
         final identity = ref.read(nativeIdentityProvider);
         final workspace = ref
@@ -130,6 +137,21 @@ class AgentHostController extends Notifier<AgentHostState> {
     _executor = AgentToolExecutor(
       repository: _repository,
       externalCalendars: ExternalCalendarRepository(database),
+      matrix: MatrixAgentTools(
+        _repository,
+        DateTime.now,
+        allowed: () => state.settings.enabledTools,
+        onCommitted: (version, message) {
+          if (ref.mounted) {
+            ref
+                .read(matrixSaveProvider.notifier)
+                .publish(_repository.matrix.space, version, message);
+          }
+        },
+        contextKey: () =>
+            '$_workspaceScope:${_runtimeConversationId.isNotEmpty ? _runtimeConversationId : state.conversationId}:${ref.read(nativeIdentityProvider).writerGeneration}',
+        origin: () => ref.read(matrixSourceProvider).value,
+      ),
     );
     _workspaceKey = _currentWorkspaceKey();
     _workspaceScope = _hashKey(_workspaceKey);
@@ -138,6 +160,7 @@ class AgentHostController extends Notifier<AgentHostState> {
       _startFuture = null;
       _modelsTimeout?.cancel();
       _agentCards.clear();
+      _executor.matrix.clear();
       _transport?.dispose();
       _transport = null;
     });
@@ -246,7 +269,8 @@ class AgentHostController extends Notifier<AgentHostState> {
         if (generation != _generation) {
           throw const AgentToolException('STALE_WORKSPACE', '数据空间已切换');
         }
-        final cacheKey = AgentToolCatalog.isWrite(name)
+        final cacheKey =
+            AgentToolCatalog.isWrite(name) || name.startsWith('matrix_')
             ? null
             : '$name:${canonicalToolArguments(arguments)}';
         final cached = cacheKey == null ? null : _readToolCache[cacheKey];
@@ -256,12 +280,21 @@ class AgentHostController extends Notifier<AgentHostState> {
           arguments: arguments,
           operationId: _scopedOperationId(operationId),
         );
+        if (name.startsWith('matrix_') && AgentToolCatalog.isWrite(name)) {
+          ref.invalidate(matrixStateProvider);
+        }
         final cardRef = _rememberAgentToolCard(
           name: name,
           arguments: arguments,
           result: result,
           operationId: operationId,
         );
+        final matrixRef = result['previewRef'] ?? result['inspectionRef'];
+        if (cardRef != null &&
+            name == 'matrix_rules_preview' &&
+            matrixRef is String) {
+          _executor.matrix.link(cardRef, matrixRef);
+        }
         final response = cardRef == null
             ? result
             : <String, Object?>{...result, 'cardRef': cardRef};
@@ -408,6 +441,7 @@ class AgentHostController extends Notifier<AgentHostState> {
     final stored = _loadStoredConversation(id);
     if (stored == null || state.awaiting) return false;
     _cancelDesktopRestore();
+    _executor.matrix.clear();
     _desktopPinned = id;
     _applyArchived(stored);
     return true;
@@ -439,6 +473,24 @@ class AgentHostController extends Notifier<AgentHostState> {
       _implRenameConversation(id, title);
 
   Future<void> deleteConversation(String id) => _implDeleteConversation(id);
+
+  MatrixProposal? matrixProposal(String cardRef) =>
+      state.showingArchivedSnapshot ? null : _executor.matrix.card(cardRef);
+  void takeMatrixDraft(String token) => _executor.matrix.discard(token);
+  void requestMatrixApproval(String cardRef) {
+    final p = matrixProposal(cardRef);
+    if (p == null ||
+        !p.writable ||
+        !AgentToolCatalog.permitted(p.tool, state.settings.enabledTools) ||
+        state.awaiting ||
+        state.approval != null) {
+      return;
+    }
+    final op = 'card:${p.ref}';
+    state = state.copyWith(
+      approval: _executor.matrix.approval(op, p.tool, p.args),
+    );
+  }
 
   Future<void> approve(String operationId, bool allow) =>
       _implApprove(operationId, allow);

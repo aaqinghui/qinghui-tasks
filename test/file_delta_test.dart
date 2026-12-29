@@ -3,6 +3,7 @@
 // The fixture records actual bodies; item counts are not a transport metric.
 import 'dart:convert';
 import 'dart:io';
+import 'package:qinghui_tasks/domain/services/matrix.dart';
 import 'package:qinghui_tasks/data/repositories/navigation_repository.dart';
 import 'package:qinghui_tasks/domain/models/main_navigation.dart';
 
@@ -128,6 +129,23 @@ void main() {
       expect(
         cloud.requests.any(
           (r) => r.method == 'PUT' && r.url.path.contains('/navigation/'),
+        ),
+        isTrue,
+      );
+      cloud.requests.clear();
+      await service.compareMatrix(
+        service.ledger.lease,
+        (review) async => MatrixRules.empty,
+      );
+      service.repo.matrix.save(
+        MatrixRules.empty.activate(MatrixRules.deadlineId),
+        expected: 0,
+      );
+      await tester.pump(Duration.zero);
+      await tester.pump(Duration.zero);
+      expect(
+        cloud.requests.any(
+          (r) => r.method == 'PUT' && r.url.path.contains('/matrix-rules/'),
         ),
         isTrue,
       );

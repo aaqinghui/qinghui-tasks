@@ -251,7 +251,8 @@ abstract class FileSyncController<C extends FileLocation>
     }
     final updates = db.updatesSync.listen((event) {
       if (event.tableName == 'sync_local_state') profileChange = true;
-      if (event.tableName == 'habit_operations' ||
+      if (event.tableName == 'matrix_rule_sets' ||
+          event.tableName == 'habit_operations' ||
           event.tableName == 'file_calendars') {
         _otherGroups = true;
       }
@@ -271,6 +272,7 @@ abstract class FileSyncController<C extends FileLocation>
         'reminders',
         'task_extras',
         'habit_operations',
+        'matrix_rule_sets',
         'file_calendars',
       }.contains(event.tableName)) {
         changed = true;
@@ -595,7 +597,11 @@ abstract class FileSyncController<C extends FileLocation>
     );
     if (!ref.mounted || tasksOnly) return _summary(result);
     final calendars = await ref.read(calendarGatewayProvider).afterTasks();
-    return '${_summary(result)}$calendars';
+    final matrixError = _service.ledger.get(
+      _service.ledger.lease.source,
+      'matrix:error',
+    );
+    return '${_summary(result)}$calendars${matrixError == null ? '' : '。$matrixError'}';
   }
 
   String _summary(S3Result result) {

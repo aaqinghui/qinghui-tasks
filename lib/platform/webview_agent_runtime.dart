@@ -18,6 +18,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     required this.invokeTool,
     required this.onEvent,
     required Future<String?> Function() readApiKey,
+    this.matrixReceipt,
     AgentApprovalScope Function()? readApprovalScope,
   }) : _readApiKey = readApiKey,
        _readApprovalScope = readApprovalScope {
@@ -25,6 +26,8 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _httpBridge = AgentHttpBridge(readApiKey: _readApiKey, dispatch: _dispatch);
   }
 
+  final Map<String, dynamic>? Function(String, Map<String, dynamic>)?
+  matrixReceipt;
   static const _baseUrl = 'https://appassets.androidplatform.net/assets/agent/';
 
   final AgentToolInvoker invokeTool;
@@ -342,10 +345,24 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   ) {
     final scope = _readApprovalScope?.call() ?? const AgentApprovalScope();
     final enabled = _config['enabledTools'];
+    final names = enabled is List
+        ? enabled.whereType<String>().toSet()
+        : AgentToolCatalog.names;
+    if (name.startsWith('matrix_') &&
+        AgentToolCatalog.isWrite(name) &&
+        AgentToolCatalog.permitted(name, names)) {
+      try {
+        final old = matrixReceipt?.call(name, arguments);
+        if (old != null) {
+          _toolGate.revoke(operationId);
+          return {'ok': true, 'data': old};
+        }
+      } on Exception {
+        return {'ok': false, 'code': 'STALE_PREVIEW', 'message': '请重新核对矩阵方案'};
+      }
+    }
     return _toolGate.call(
-      enabledTools: enabled is List
-          ? enabled.whereType<String>().toSet()
-          : AgentToolCatalog.names,
+      enabledTools: names,
       name: name,
       arguments: arguments,
       operationId: operationId,

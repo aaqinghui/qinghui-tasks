@@ -11,6 +11,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../habits/habit_sync_card.dart';
 import 'navigation_sync_card.dart';
+import '../matrix/matrix_sync_card.dart';
 import '../../application/sync_controller.dart';
 import '../../application/s3_controller.dart';
 import '../../application/task_controller.dart';
@@ -412,6 +413,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                 ),
               ),
           ],
+          const MatrixSyncCard(),
           const QhSettingsSectionTitle('数据管理'),
           Card(
             semanticContainer: false,

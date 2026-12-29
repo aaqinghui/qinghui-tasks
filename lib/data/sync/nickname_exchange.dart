@@ -51,7 +51,7 @@ class _Files {
   Future<String?> read(String key) {
     guard();
     if (client case final WebDavWire dav) {
-      return dav.readHabit(_path, key, guard);
+      return dav.readGroup(_path, key, guard);
     }
     return storage.read('$prefix$key');
   }
@@ -59,7 +59,7 @@ class _Files {
   Future<List<_Head>> heads() async {
     guard();
     final keys = client is WebDavWire
-        ? await (client as WebDavWire).habitListing(_path, guard)
+        ? await (client as WebDavWire).groupListing(_path, guard)
         : (await storage.listSlots(
             '${prefix}devices/',
             maxKeys: 512,
@@ -104,7 +104,7 @@ class _Files {
     if (old != null) throw _bad;
     guard();
     if (client case final WebDavWire dav) {
-      await dav.writeHabit(_path, key, body, guard);
+      await dav.writeGroup(_path, key, body, guard);
     } else {
       if (utf8.encode('$prefix$key').length > 1024) {
         throw const S3Error('对象路径过长，请缩短后重试');

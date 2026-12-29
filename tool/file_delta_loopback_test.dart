@@ -3,6 +3,7 @@
 // points at a local MinIO server executable; never reuse a configured bucket.
 import 'dart:convert';
 import 'dart:io';
+import 'package:qinghui_tasks/domain/services/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
 import 'package:uuid/uuid.dart';
@@ -64,6 +65,19 @@ Future<void> exchange<C extends FileLocation>(
   peer.grant(b.config!.source, true);
   await b.syncNickname(b.ledger.lease);
   expect(peer.value, '合成昵称甲');
+  a.repo.matrix.save(
+    MatrixRules.empty.activate(MatrixRules.deadlineId),
+    expected: 0,
+  );
+  await a.compareMatrix(a.ledger.lease, (review) async => review.local!);
+  await b.sync();
+  expect(b.repo.matrix.read().exists, isFalse);
+  await b.compareMatrix(b.ledger.lease, (review) async => review.remote.single);
+  expect(b.repo.matrix.read().rules.activeId, MatrixRules.deadlineId);
+  b.repo.matrix.save(
+    MatrixRules.empty.activate(MatrixRules.priorityId),
+    expected: b.repo.matrix.read().revision,
+  );
   peer.edit('合成昵称乙');
   b.repo.saveTask(b.repo.findById(id)!.copyWith(title: '反向修改'));
   b = await open(1);
@@ -73,6 +87,7 @@ Future<void> exchange<C extends FileLocation>(
   a = await open(0);
   expect(a.repo.findById(id)!.title, '反向修改');
   expect(NicknameRepository(a.repo).value, '合成昵称乙');
+  expect(a.repo.matrix.read().rules.activeId, MatrixRules.priorityId);
   a.repo.moveToTrash(id);
   await a.sync();
   await b.sync();

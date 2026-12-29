@@ -27,7 +27,7 @@ class ScopedFiles implements HabitFiles {
   @override
   Future<List<String>> list() async {
     guard();
-    if (client is WebDavWire) return dav.habitListing(path, guard);
+    if (client is WebDavWire) return dav.groupListing(path, guard);
     if (client is! VersionedS3Store) throw const S3Error('当前存储未提供分组支持');
     final keys = await s3.listSlots('${prefix}devices/');
     return keys.map((key) => key.substring(prefix.length)).toList();
@@ -36,7 +36,7 @@ class ScopedFiles implements HabitFiles {
   @override
   Future<String?> read(String key) async {
     guard();
-    if (client is WebDavWire) return dav.readHabit(path, key, guard);
+    if (client is WebDavWire) return dav.readGroup(path, key, guard);
     return s3.read('$prefix$key');
   }
 
@@ -44,7 +44,7 @@ class ScopedFiles implements HabitFiles {
   Future<void> write(String key, String body) async {
     guard();
     if (client is WebDavWire) {
-      return dav.writeHabit(path, key, body, guard);
+      return dav.writeGroup(path, key, body, guard);
     }
     if (utf8.encode('$prefix$key').length > 850) {
       throw const S3Error('分组文件路径过长');

@@ -25,6 +25,8 @@ import 'delta_codec.dart';
 import 'habit_exchange.dart';
 import 'navigation_exchange.dart';
 import '../repositories/navigation_repository.dart';
+import 'matrix_exchange.dart';
+import 'matrix_transport.dart';
 import 'habit_files.dart';
 import 's3_versioned_store.dart';
 import 's3_wire.dart';
@@ -529,6 +531,7 @@ abstract class FileSyncService<C extends FileLocation> {
         _profile['secret'] != secret) {
       ledger.revokeNickname(c.source);
       HabitExchange.rotateCredentials(repo.habits, c.source);
+      MatrixExchange.revoke(ledger, c.source);
     }
     await _write({
       if (c.source == config?.source) ..._profile else ..._identity(),
@@ -784,6 +787,7 @@ abstract class FileSyncService<C extends FileLocation> {
             if (!same || _profile['access'] != a || _profile['secret'] != s) {
               ledger.revokeNickname(c.source);
               HabitExchange.rotateCredentials(repo.habits, c.source);
+              MatrixExchange.revoke(ledger, c.source);
             }
             if (c is WebDavConfig && !canReviewPrior) {
               ledger.put(
@@ -855,6 +859,31 @@ abstract class FileSyncService<C extends FileLocation> {
     });
   }
 
+  Future<MatrixSyncResult> compareMatrix(
+    SyncLease ticket,
+    MatrixChoice choose,
+  ) => _exclusive(() async {
+    ledger.guard(ticket);
+    final c = config;
+    if (c == null || c.source != ticket.source || c.channel != ticket.channel) {
+      throw const S3Error('同步位置已变化');
+    }
+    final client = _factory(c, _profile['access'], _profile['secret']);
+    try {
+      final stream = MatrixExchange(
+        repo.matrix,
+        ticket,
+        sharedSource: c.sharedSource,
+      );
+      return await stream.files(
+        MatrixTransport(c, client, stream.verify),
+        choose: choose,
+      );
+    } finally {
+      client.close();
+    }
+  });
+
   Future<S3Result> _withHabits(
     C c,
     FileStore client,
@@ -870,6 +899,21 @@ abstract class FileSyncService<C extends FileLocation> {
         navigation,
         ticket,
       ).syncFiles(c, groupClient);
+      result = (
+        pulled: result.pulled + extra.pulled,
+        pushed: result.pushed + extra.pushed,
+        conflicts: result.conflicts + extra.conflicts,
+      );
+    }
+    final matrix = MatrixExchange(
+      repo.matrix,
+      ticket,
+      sharedSource: c.sharedSource,
+    );
+    if (matrix.enabled) {
+      final extra = await matrix.background(
+        () => matrix.files(MatrixTransport(c, groupClient, matrix.verify)),
+      );
       result = (
         pulled: result.pulled + extra.pulled,
         pushed: result.pushed + extra.pushed,
@@ -1127,6 +1171,7 @@ abstract class FileSyncService<C extends FileLocation> {
     if (source != null) {
       ledger.revokeNickname(source);
       HabitExchange.rotateCredentials(repo.habits, source);
+      MatrixExchange.revoke(ledger, source);
     }
     if (source != null && ledger.lease.source == source) ledger.pause();
     final prior = ledger.get(_alias, 'prior');

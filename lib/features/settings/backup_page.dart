@@ -1,3 +1,6 @@
+// The personal backup page previews a file before applying selected sections.
+// Nickname, navigation and matrix choices remain independent during restore.
+// BackupService validates the payload and owns the import transaction.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -100,6 +103,16 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       bool restorePreferences = false,
           restoreNickname = false,
           restoreNavigation = false;
+      bool restoreMatrix = true, duplicateMatrix = false;
+      String? matrixIssue;
+      if (preview.matrix != null) {
+        try {
+          service.importJson(raw, save: false);
+        } on BackupException catch (e) {
+          matrixIssue = e.message;
+          restoreMatrix = false;
+        }
+      }
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -137,6 +150,26 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     onChanged: (v) =>
                         change(() => restoreNavigation = v == true),
                   ),
+                if (preview.matrix != null) ...[
+                  if (matrixIssue != null) Text(matrixIssue),
+                  CheckboxListTile(
+                    title: Text('导入矩阵方案（${preview.matrix!.profiles.length} 套）'),
+                    subtitle: Text(
+                      '备份使用「${preview.matrix!.active['name']}」，已有方案时保留本机选择',
+                    ),
+                    value: restoreMatrix,
+                    onChanged: matrixIssue != null
+                        ? null
+                        : (v) => change(() => restoreMatrix = v == true),
+                  ),
+                  if (restoreMatrix)
+                    CheckboxListTile(
+                      title: const Text('同名或同标识冲突时另存'),
+                      value: duplicateMatrix,
+                      onChanged: (v) =>
+                          change(() => duplicateMatrix = v == true),
+                    ),
+                ],
                 if (preview.habits.rows.any((f) => f.type == 'setting'))
                   CheckboxListTile(
                     title: const Text('恢复习惯显示偏好'),
@@ -180,12 +213,15 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             restoreHabitPreferences: restorePreferences,
             restoreNickname: restoreNickname,
             restoreNavigation: restoreNavigation,
+            restoreMatrix: restoreMatrix,
+            duplicateMatrix: duplicateMatrix,
           );
           final changed =
               result.imported > 0 ||
               result.importedHabits > 0 ||
               result.habitSettings > 0 ||
-              result.navigationChanged;
+              result.navigationChanged ||
+              result.matrixChanged;
           if (changed) {
             ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
           }
@@ -213,6 +249,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         if (restoreNavigation && preview.navigation != null) {
           if (!navOnly) _message += '。';
           _message += result.navigationChanged ? '已恢复主导航' : '主导航与本机一致';
+        }
+        if (preview.matrix != null) {
+          _message += restoreMatrix
+              ? '。矩阵新增 ${result.matrixAdded} 套，跳过 ${result.matrixSkipped} 套${result.matrixChanged ? '，已更新' : '，原选择不变'}'
+              : '。未导入矩阵方案';
         }
         if (preview.calendars.isNotEmpty) {
           _message +=

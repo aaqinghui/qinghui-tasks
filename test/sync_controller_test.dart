@@ -549,6 +549,10 @@ void main() {
     await tester.pumpAndSettle();
     final entry = find.text('历史记录与存储');
     await tester.scrollUntilVisible(entry, 150);
+    // The matrix section can put this row below the first viewport. Wait
+    // for the scroll offset to be laid out before testing the tap target.
+    await tester.pumpAndSettle();
+    expect(entry.hitTestable(), findsOneWidget);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.text('30 天'), findsOneWidget);

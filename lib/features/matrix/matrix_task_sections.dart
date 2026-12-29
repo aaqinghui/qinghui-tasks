@@ -5,6 +5,8 @@ part of 'matrix_page.dart';
 
 class _MatrixSection {
   const _MatrixSection({
+    required this.motion,
+    required this.onExplain,
     required this.quadrant,
     required this.title,
     required this.color,
@@ -13,6 +15,8 @@ class _MatrixSection {
     required this.today,
   });
 
+  final _MatrixMotion motion;
+  final ValueChanged<Task> onExplain;
   final _Quadrant quadrant;
   final String title;
   final Color color;
@@ -20,52 +24,89 @@ class _MatrixSection {
   final List<Task> tasks;
   final DateTime today;
 
-  Widget build(BuildContext context, {required bool scrollable}) {
+  Widget _task(int index, bool largeText) {
+    final task = tasks[index];
+    return _Measured(
+      key: ValueKey(motion.key(task)),
+      motion: motion,
+      id: motion.key(task),
+      child: _MatrixTaskCard(
+        task: task,
+        color: color,
+        today: today,
+        largeText: largeText,
+        onExplain: () => onExplain(task),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, bool largeText) {
     final palette = QhPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        QhSpacing.sm,
+        QhSpacing.xs,
+        QhSpacing.sm,
+        QhSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: largeText ? 4 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: palette.ink,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: QhSpacing.xxs),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '${tasks.length}',
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: palette.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget sliver(BuildContext context) => DecoratedSliver(
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(QhRadii.xl),
+    ),
+    sliver: SliverList.builder(
+      itemCount: tasks.length + 1,
+      itemBuilder: (context, i) => i == 0
+          ? KeyedSubtree(
+              key: ValueKey('matrix-${quadrant.name}'),
+              child: _header(context, true),
+            )
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.xs,
+                0,
+                QhSpacing.xs,
+                QhSpacing.xs,
+              ),
+              child: _task(i - 1, true),
+            ),
+    ),
+  );
+
+  Widget build(BuildContext context) {
     final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.5;
-    final list = tasks.isEmpty
-        ? const SizedBox.shrink()
-        : scrollable
-        ? ListView.separated(
-            padding: EdgeInsets.fromLTRB(
-              QhSpacing.xs,
-              0,
-              QhSpacing.xs,
-              quadrant == _Quadrant.later
-                  ? QhControl.bottomBarHeight + QhSpacing.md
-                  : QhSpacing.sm,
-            ),
-            itemCount: tasks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: QhSpacing.xxs),
-            itemBuilder: (context, index) => _MatrixTaskCard(
-              task: tasks[index],
-              color: color,
-              today: today,
-              largeText: largeText,
-            ),
-          )
-        : SingleChildScrollView(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.xs,
-              0,
-              QhSpacing.xs,
-              QhSpacing.xs,
-            ),
-            child: Column(
-              children: [
-                for (var index = 0; index < tasks.length; index++) ...[
-                  if (index > 0) const SizedBox(height: QhSpacing.xxs),
-                  _MatrixTaskCard(
-                    task: tasks[index],
-                    color: color,
-                    today: today,
-                    largeText: largeText,
-                  ),
-                ],
-              ],
-            ),
-          );
     return Material(
       key: ValueKey('matrix-${quadrant.name}'),
       color: background,
@@ -74,47 +115,23 @@ class _MatrixSection {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.sm,
-              QhSpacing.xs,
-              QhSpacing.sm,
-              QhSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: largeText ? 4 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: palette.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: QhSpacing.xxs),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '${tasks.length}',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: palette.ink),
-                  ),
-                ),
-              ],
+          _header(context, largeText),
+          Expanded(
+            child: ListView.separated(
+              key: PageStorageKey('matrix-list-${quadrant.name}'),
+              padding: EdgeInsets.fromLTRB(
+                QhSpacing.xs,
+                0,
+                QhSpacing.xs,
+                quadrant == _Quadrant.later
+                    ? QhControl.bottomBarHeight + QhSpacing.md
+                    : QhSpacing.sm,
+              ),
+              itemCount: tasks.length,
+              separatorBuilder: (_, _) => const SizedBox(height: QhSpacing.xxs),
+              itemBuilder: (_, i) => _task(i, largeText),
             ),
           ),
-          if (scrollable) Expanded(child: list) else list,
         ],
       ),
     );
@@ -126,12 +143,14 @@ class _MatrixTaskCard extends StatelessWidget {
     required this.task,
     required this.color,
     required this.today,
+    required this.onExplain,
     required this.largeText,
   });
 
   final Task task;
   final Color color;
   final DateTime today;
+  final VoidCallback onExplain;
   final bool largeText;
 
   @override
@@ -174,7 +193,8 @@ class _MatrixTaskCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(QhRadii.md),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => showTaskEntry(context, task),
+        onTap: () => showTaskEntry(context, task, onMatrixReason: onExplain),
+        onLongPress: onExplain,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: QhControl.minTouch),
           child: Row(

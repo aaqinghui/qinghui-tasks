@@ -11,6 +11,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../application/agent_controller.dart';
+import '../../application/matrix_controller.dart';
 import '../../application/desktop_controller.dart';
 import '../../application/task_controller.dart';
 import '../../application/task_action_scope.dart';
@@ -23,6 +24,7 @@ import '../../domain/services/agent_history_sections.dart';
 import '../../domain/services/interaction_rules.dart';
 import '../../platform/webview_agent_runtime.dart';
 import '../tasks/task_editor_sheet.dart';
+import '../matrix/matrix_rules_page.dart';
 import 'assistant_markdown.dart';
 import 'assistant_settings_pages.dart';
 
@@ -276,6 +278,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(matrixSaveProvider, (_, notice) {
+      if (notice == null ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !TickerMode.valuesOf(context).enabled) {
+        return;
+      }
+      showMatrixFeedback(context, ref, notice);
+    });
     final state = ref.watch(agentHostControllerProvider);
     final palette = QhPalette.of(context);
     final approval = state.approval;

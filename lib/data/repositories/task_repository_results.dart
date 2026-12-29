@@ -65,12 +65,19 @@ class BackupImportResult {
   const BackupImportResult({
     required this.imported,
     required this.skipped,
+    this.matrixChanged = false,
+    this.matrixAdded = 0,
+    this.matrixSkipped = 0,
     this.importedCalendars = 0,
     this.importedHabits = 0,
     this.skippedHabits = 0,
     this.habitSettings = 0,
     this.navigationChanged = false,
   });
+
+  /// Includes selection-only restores even when no new profile was added.
+  final bool matrixChanged;
+  final int matrixAdded, matrixSkipped;
   final int importedCalendars;
   final int importedHabits, skippedHabits, habitSettings;
   final bool navigationChanged;

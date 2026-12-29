@@ -218,6 +218,11 @@ class SyncLedger {
             get(previous, 'nick.conflict') != null)) {
       throw const SyncScopeException('请先核对昵称同步或关闭昵称授权');
     }
+    if (get(previous, 'matrix:sealed') == null &&
+        (get(previous, 'matrix:flight') != null ||
+            get(previous, 'matrix:conflict') != null)) {
+      throw const SyncScopeException('请先核对原位置的矩阵方案或未确认上传');
+    }
     if (db.select("SELECT 1 FROM habit_conflicts WHERE target=? LIMIT 1", [
           previous,
         ]).isNotEmpty ||
@@ -269,6 +274,8 @@ class SyncLedger {
       revokeNickname(source);
       // Reconfirm navigation before adopting a different destination's order.
       put(source, 'navigation:grant', null);
+      put(source, 'matrix:grant', null);
+      put(source, 'matrix:epoch', const Uuid().v4());
       final grant = get(source, 'habitGrant:journal');
       if (grant != null) {
         db.execute('DELETE FROM habit_note_grants WHERE target=?', [grant]);

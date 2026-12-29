@@ -6,6 +6,7 @@ import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/application/agent_controller.dart';
 import 'package:qinghui_tasks/application/agent_runtime_transport.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
+import 'package:qinghui_tasks/application/matrix_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/agent.dart';
@@ -185,6 +186,96 @@ ProviderContainer _testContainer({
 }
 
 void main() {
+  test('矩阵建议结束后可直接审批卡片，拒绝后不能重用，模型同时申请不重复写', () async {
+    SharedPreferences.setMockInitialValues({});
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final transports = <_FakeTransport>[];
+    final container = _testContainer(
+      preferences: await SharedPreferences.getInstance(),
+      database: database,
+      credentials: MemoryAgentCredentialStore(),
+      transports: transports,
+    );
+    final provider = agentHostControllerProvider;
+    final controller = container.read(provider.notifier);
+    await controller.saveSettings(
+      provider: 'custom',
+      api: 'openai-completions',
+      baseUrl: 'https://models.example.com/v1',
+      model: 'test-model',
+      thinkingLevel: 'medium',
+      promptTemplate: '',
+      apiKey: 'fixture',
+    );
+    await controller.ensureStarted();
+    final t = transports.single;
+    t.onEvent({'type': 'agentReady', 'conversationId': 'mx'});
+    final r = container.read(taskRepositoryProvider);
+    Map<String, dynamic> preview(String id) => Map<String, dynamic>.from(
+      t.invokeTool('matrix_rules_preview', {
+        'intent': 'activate',
+        'expectedRevision': 0,
+        'profileId': 'builtin:deadline@1',
+      }, 'mx:$id'),
+    );
+    final notices = <MatrixSaveNotice>[];
+    container.listen(matrixSaveProvider, (_, notice) {
+      if (notice != null) notices.add(notice);
+    });
+    final one = preview('a');
+    final ref = one['cardRef'] as String;
+    controller.requestMatrixApproval(ref);
+    final first = container.read(provider).approval!;
+    expect(first.summary, contains('截止优先'));
+    await controller.approve(first.operationId, false);
+    expect(controller.matrixProposal(ref), isNull);
+    expect(r.matrix.read().exists, isFalse);
+    final next = preview('b');
+    controller.requestMatrixApproval(next['cardRef']);
+    final approval = container.read(provider).approval!;
+    t.onEvent({
+      'type': 'agentApproval',
+      'operationId': 'mx:call3',
+      'name': 'matrix_rules_update',
+      'arguments': {'previewRef': next['previewRef'], 'expectedRevision': 0},
+    });
+    expect(t.approvals, contains(('mx:call3', false)));
+    expect(
+      container.read(provider).approval?.operationId,
+      approval.operationId,
+    );
+    await controller.approve(approval.operationId, true);
+    await controller.approve(approval.operationId, true);
+    expect(r.matrix.read().revision, 1);
+    expect(r.matrix.read().rules.activeId, 'builtin:deadline@1');
+    expect(database.raw.select('SELECT * FROM agent_operations'), hasLength(1));
+    expect(controller.matrixProposal(next['cardRef']), isNull);
+    expect(notices.single.message, contains('截止优先'));
+    r.matrix.undo(notices.single.revision);
+    expect(r.matrix.read().exists, isFalse);
+    final request = t.invokeTool('matrix_rules_preview', {
+      'expectedRevision': 2,
+      'intent': 'activate',
+      'profileId': 'builtin:priority@1',
+    }, 'mx:preview2');
+    final args = {'previewRef': request['previewRef'], 'expectedRevision': 2};
+    t.onEvent({
+      'type': 'agentApproval',
+      'operationId': 'mx:apply2',
+      'name': 'matrix_rules_update',
+      'arguments': args,
+    });
+    await controller.approve('mx:apply2', true);
+    expect(t.approvals, contains(('mx:apply2', true)));
+    t.invokeTool('matrix_rules_update', args, 'mx:apply2');
+    t.invokeTool('matrix_rules_update', args, 'mx:retry2');
+    expect(notices, hasLength(2));
+    expect(notices.last.message, contains('优先级模式'));
+    expect(notices.last.space, r.matrix.space);
+    r.matrix.undo(notices.last.revision);
+    expect(r.matrix.read().rules.activeId, 'builtin:classic@1');
+  });
   test(
     'R11 desktop history is local and a late runtime B must never receive text shown for A',
     () async {

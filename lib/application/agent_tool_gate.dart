@@ -71,7 +71,7 @@ class AgentToolGate {
     required Map<String, dynamic> Function() invoke,
     AgentApprovalScope scope = const AgentApprovalScope(),
   }) {
-    if (!enabledTools.contains(name)) {
+    if (!AgentToolCatalog.permitted(name, enabledTools)) {
       return {'ok': false, 'code': 'TOOL_DISABLED', 'message': '该工具已在助手设置中关闭'};
     }
     if (AgentToolCatalog.isWrite(name)) {

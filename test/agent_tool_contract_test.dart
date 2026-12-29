@@ -6,7 +6,7 @@ import 'package:qinghui_tasks/application/agent_tool_gate.dart';
 import 'package:qinghui_tasks/domain/models/agent.dart';
 
 void main() {
-  test('runtime bundle and host catalog expose the same 24 tools', () {
+  test('runtime bundle and host catalog expose the same 30 tools', () {
     final bundle = _bundleJavaScript();
     final source = File('tools/agent-runtime/src/main.mjs').readAsStringSync();
     final start = source.indexOf('const QINGHUI_TOOLS = [');
@@ -27,16 +27,16 @@ void main() {
       r'"([a-z_]+)"',
     ).allMatches(triggerMatch).map((match) => match.group(1)!).toSet();
 
-    expect(runtimeNames, hasLength(24));
+    expect(runtimeNames, hasLength(30));
     expect(runtimeNames, AgentToolCatalog.names.toSet());
-    expect(runtimeWrites, hasLength(20));
+    expect(runtimeWrites, hasLength(22));
     expect(runtimeWrites, AgentToolCatalog.writeNames.toSet());
     for (final name in runtimeNames) {
       expect(bundle, contains('"$name"'), reason: 'bundle contains $name');
     }
-    expect(AgentToolCatalog.tools, hasLength(24));
-    expect(AgentToolCatalog.names, hasLength(24));
-    expect(AgentToolCatalog.writeNames, hasLength(20));
+    expect(AgentToolCatalog.tools, hasLength(30));
+    expect(AgentToolCatalog.names, hasLength(30));
+    expect(AgentToolCatalog.writeNames, hasLength(22));
     expect(
       AgentToolCatalog.tools.map((tool) => tool.name).toSet(),
       AgentToolCatalog.names,
