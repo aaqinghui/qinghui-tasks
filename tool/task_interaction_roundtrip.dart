@@ -7,6 +7,7 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'calendar_view_roundtrip.dart';
 
 Future<void> checkInteractionRoundTrip(
   TaskRepository a,
@@ -132,4 +133,5 @@ Future<void> checkInteractionRoundTrip(
   } finally {
     db.close();
   }
+  await checkCalendarViewRoundTrip(a, b, syncA, syncB);
 }
