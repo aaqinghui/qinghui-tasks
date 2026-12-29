@@ -73,7 +73,35 @@ class PlanTest(unittest.TestCase):
                 plan = self.plan()
                 (self.root / filename).unlink()
                 self.assertIn("server", plan["areas"])
-                self.assertIn("./scripts/check-all.sh", plan["checks"])
+                self.assertIn("./scripts/check-all.sh server", plan["checks"])
+                self.assertNotIn("./scripts/check-all.sh", plan["checks"])
+
+    def test_specialized_checks_are_not_lost_in_generic_tools(self):
+        cases = {
+            "tools/testdata/sync-contract/v1.json": "./scripts/check-all.sh server",
+            "tools/webdav-test-server/main.go": "python3 -B tools/ai_delivery.py --tls-only",
+            "tool/webdav_tls_smoke_test.dart": "python3 -B tools/ai_delivery.py --tls-only",
+            "Dockerfile": "docker build -t qinghui-tasks:verify .",
+            "server/internal/store/change.go": "./scripts/check-all.sh server",
+            "web/admin/src/page.ts": "./scripts/check-all.sh admin",
+            "tools/qinghui-cli/main.go": "./scripts/check-all.sh cli",
+        }
+        for name, expected in cases.items():
+            with self.subTest(path=name):
+                self.write(name, "single change")
+                checks = self.plan()["checks"]
+                (self.root / name).unlink()
+                self.assertIn(expected, checks)
+                self.assertNotIn("./scripts/check-all.sh", checks)
+                self.assertNotIn("python3 -B tools/test_ai_change_plan.py", checks)
+
+    def test_workflow_checks_are_targeted(self):
+        self.write("tools/ai_change_plan.py", "change")
+        checks = self.plan()["checks"]
+        self.assertIn("python3 -B tools/test_ai_change_plan.py", checks)
+        self.assertNotIn("./scripts/check-all.sh", checks)
+        self.write("tools/agent-runtime/src/main.mjs", "change runtime")
+        self.assertIn("./scripts/check.sh", self.plan()["checks"])
 
     def test_other_branch_and_target_are_not_included_as_our_work(self):
         self.git("switch", "-q", "main")

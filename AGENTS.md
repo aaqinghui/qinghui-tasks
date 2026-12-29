@@ -59,12 +59,12 @@
 - 助手运行包源码在 `tools/agent-runtime/`；改动后运行 `./scripts/fetch-agent-runtime.sh` 重新生成并提交 `assets/agent/index.html`，`./scripts/check.sh` 与 `./scripts/package-flutter.sh` 会自动构建。不要手改压缩产物。
 - 共享规则修改顺序：先改 `design/tokens.json`、`design/parity/control-policy.json`、`behavior-vectors.json`、`interaction-rules.json`，再运行对应 Dart 生成器或测试，不手改生成文件。测试样例不得通过删减数量、跳过或用弱断言绕过；行为向量文件保持完整共享契约，修改须经明确评审并同步更新校验摘要。
 - 凭据、`.env`、数据库、签名材料、安装包不得入库；`scripts/check_privacy.sh` 依赖缺失或扫描失败会直接失败，修复工具链而不是忽略错误。
-- 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。
+- 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。仅要求提交不等于批准派遣外部评审。若缺授权或审查者，先完成实现和自查，标为待审。已有同一任务的独审结果时核实修复并复验，不循环派审。
 - 完成状态写 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)，明确区分源码、自动测试、构建和设备证据。
 
 ## 5. AI 开发工具
 
-- 在仓库根运行 `python3 tools/ai_change_plan.py --base main` 预查累积差异与主干交叉点。工具只列建议，不能代替按用户行为验收；主干已前移时按[合并流程](docs/AI_DEVELOPMENT.md#integration)核对实际组合树。
+- 在仓库根运行 `python3 tools/ai_change_plan.py --base main` 预查累积差异与主干交叉点。工具只列建议。授权验证后可按[执行与接续](docs/AI_DEVELOPMENT.md#run)运行适用检查并记录进度。检查通过仍需按用户行为验收。主干已前移时按[合并流程](docs/AI_DEVELOPMENT.md#integration)核对实际组合树。
 
 - Codex 项目配置位于 `.codex/config.toml`，启用内置 Dart/Flutter MCP（分析、测试、诊断、运行状态和 Widget 检查）。客户端通用配置位于 `.mcp.json`。
 - 项目技能位于 `.agents/skills/`。先读任务对应技能，不把所有规则重复加载。

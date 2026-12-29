@@ -17,6 +17,9 @@ HINTS = {
     "server": "核对客户端声明、服务端路由、权限、旧客户端和数据库迁移。",
     "admin": "使用锁定工具链验证管理端并检查嵌入界面。",
     "cli": "使用隔离配置验证命令、输出契约和对应技能。",
+    "tls": "构建临时 WebDAV 测试服务，运行 HTTPS 双端回环，不使用真实账号。",
+    "image": "部署文件涉及镜像。单独核对 Docker 构建，不推送镜像或启动服务。",
+    "workflow": "在临时 Git 仓库验证影响分析、权限停点、失败恢复和版本失效。",
     "engineering": "核对脚本退出码、缺依赖和干净检出，避免依赖本机状态。",
     "app": "固定用户动作与结果。检查共享调用方和对应回归。",
 }
@@ -35,6 +38,10 @@ def changed(*args):
     return names("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", *args, "--")
 
 
+TLS = "python3 -B tools/ai_delivery.py --tls-only"
+IMAGE = "docker build -t qinghui-tasks:verify ."
+
+
 def areas_for(path):
     p = path.lower()
     if p.startswith("docs/") or p in ("agents.md", "readme.md"):
@@ -46,6 +53,14 @@ def areas_for(path):
         word in p for word in ("sync", "backup", "migration", "preferences", "database")
     ):
         areas.add("data")
+    if p in ("tools/ai_change_plan.py", "tools/test_ai_change_plan.py",
+             "tools/ai_delivery.py", "tools/test_ai_delivery.py"):
+        areas.add("workflow")
+    if p.startswith(("tools/webdav-test-server/", "tool/webdav_tls_smoke_test.dart",
+                     "lib/data/sync/webdav_")):
+        areas.add("tls")
+    if p in ("dockerfile", ".dockerignore", "server/docker-compose.yml"):
+        areas.add("image")
     if p.startswith(("tools/agent-runtime/", "assets/agent/")) or any(
         word in p for word in ("assistant", "agent_", "/agent/")
     ):
@@ -53,7 +68,7 @@ def areas_for(path):
     if p.startswith(("android/", "ios/", "ohos/", "lib/platform/", "pubspec.")):
         areas.add("platform")
     # Keep fixture-only changes aligned with scripts/check-all.sh server.
-    if p.startswith(("server/", "tools/sync-contract-runner/",
+    if p.startswith(("server/", "tools/sync-contract-runner/", "tools/testdata/sync-contract/",
                      "tools/caldav-e2e-server/", "tools/external-calendar-e2e-server/")):
         areas.add("server")
     if p.startswith("web/admin/"):
@@ -62,29 +77,46 @@ def areas_for(path):
         areas.add("cli")
     if p.startswith(("scripts/", ".agents/", ".github/", "tools/", "tool/")):
         areas.add("engineering")
-    if p.startswith(("lib/", "test/", "assets/", "design/")):
+    if p.startswith(("lib/", "test/", "assets/", "design/", "tool/", "tools/agent-runtime/",
+                     "pubspec.", "android/", "ios/", "ohos/", "scripts/check.sh")):
         areas.add("app")
     return areas or {"engineering"}
 
 
-def plan(base):
+def changes(base):
     target = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
     fork = git("merge-base", target, "HEAD").strip().decode()
     # Preserve staged changes even when a working copy undoes them.
     ours = (changed(fork, "HEAD") | changed("--cached", "HEAD") | changed()
             | names("ls-files", "--full-name", "--others", "--exclude-standard", "-z", "--", ":/"))
+    return target, fork, ours
+
+
+def plan(base, cross_module=False):
+    target, fork, ours = changes(base)
     overlap = sorted(ours & changed(fork, target))
     areas = sorted({area for path in ours for area in areas_for(path)})
     checks = []
     if ours:
         checks.extend(["git diff --check", "git diff --cached --check",
                        f"git diff --check {fork} HEAD", "./scripts/check_privacy.sh"])
-    if "engineering" in areas:
-        checks.append("python3 -B tools/test_ai_change_plan.py")
-    if set(areas) & {"server", "admin", "cli"}:
+    if "workflow" in areas:
+        checks.extend(["python3 -B tools/test_ai_change_plan.py",
+                       "python3 -B tools/test_ai_delivery.py"])
+    modules = set(areas) & {"app", "server", "admin", "cli"}
+    if cross_module or len(modules) > 1 or "scripts/check-all.sh" in ours:
         checks.append("./scripts/check-all.sh")
-    elif set(areas) - {"docs"}:
+    elif modules:
+        module = next(iter(modules))
+        checks.append("./scripts/check.sh" if module == "app"
+                      else "./scripts/check-all.sh " + module)
+    elif set(areas) - {"docs", "engineering", "workflow", "tls", "image"} or (
+            "engineering" in areas and not set(areas) & {"workflow", "tls", "image"}):
         checks.append("./scripts/check.sh")
+    if "tls" in areas:
+        checks.append(TLS)
+    if "image" in areas:
+        checks.append(IMAGE)
     return {"fork": fork, "target": target, "count": len(ours), "overlap": overlap,
             "areas": areas, "hints": [HINTS[k] for k in areas], "checks": checks}
 
@@ -92,10 +124,11 @@ def plan(base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="main", help="Local target ref or a fixed commit")
+    parser.add_argument("--cross-module", action="store_true", help="Include shared interface checks")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
-        result = plan(args.base)
+        result = plan(args.base, args.cross_module)
     except (OSError, subprocess.CalledProcessError) as error:
         parser.error(f"无法计算差异，请检查仓库和基线。{error}")
     if args.json:
