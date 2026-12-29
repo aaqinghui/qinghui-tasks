@@ -221,20 +221,22 @@ extension _AgentHostModels on AgentHostController {
     );
   }
 
-  Future<void> _writeProfilesAsync(
+  Future<bool> _writeProfilesAsync(
     List<AgentProviderProfileConfig> profiles,
     String activeId,
-    AgentProviderProfileConfig active,
-  ) async {
-    await _preferences.setString(_profilesKey, _encodeProfiles(profiles));
-    await _preferences.setString(_activeProfileKey, activeId);
-    await _preferences.setString(_providerKey, active.preset);
-    await _preferences.setString(_providerNameKey, active.name);
-    await _preferences.setString(_apiKey, active.api);
-    await _preferences.setString(_baseUrlKey, active.baseUrl);
-    await _preferences.setString(_modelKey, active.selectedModel);
-    await _preferences.setString(_customModelsKey, _encodeLegacyModels(active));
-  }
+    AgentProviderProfileConfig active, {
+    Map<String, String> extra = const {},
+  }) => _writeAgentStrings({
+    _profilesKey: _encodeProfiles(profiles),
+    _activeProfileKey: activeId,
+    _providerKey: active.preset,
+    _providerNameKey: active.name,
+    _apiKey: active.api,
+    _baseUrlKey: active.baseUrl,
+    _modelKey: active.selectedModel,
+    _customModelsKey: _encodeLegacyModels(active),
+    ...extra,
+  });
 
   ({Set<String> profiles, Set<String> providers}) _keySets(
     List<AgentProviderProfileConfig> profiles,

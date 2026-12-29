@@ -27,6 +27,18 @@ class AgentProviderProfile {
 }
 
 abstract final class AgentProviderCatalog {
+  /// Credentials follow the effective HTTP origin, independent of model paths.
+  static String? credentialOrigin(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return null;
+    }
+    final port = uri.hasPort ? ':${uri.port}' : '';
+    return '${uri.scheme.toLowerCase()}://${uri.host.toLowerCase()}$port';
+  }
+
   // OpenCode Go's System One endpoint serves classifiers, not chat models.
   // Only repair this exact first-party URL. Never redirect custom proxies.
   static String chatBaseUrl(String raw, String api) {

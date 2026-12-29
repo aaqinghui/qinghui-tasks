@@ -15,12 +15,8 @@ extension _AgentHostCredentials on AgentHostController {
   String _legacyEndpointKey(String provider) =>
       'agent.apiKeyEndpoint.$provider';
 
-  String _credentialEndpoint(Uri uri) {
-    final scheme = uri.scheme.toLowerCase();
-    final host = uri.host.toLowerCase();
-    final port = uri.hasPort ? ':${uri.port}' : '';
-    return '$scheme://$host$port';
-  }
+  String _credentialEndpoint(Uri uri) =>
+      AgentProviderCatalog.credentialOrigin(uri.toString())!;
 
   Future<bool> _configureRuntime() async {
     final transport = _transport;
@@ -94,10 +90,13 @@ extension _AgentHostCredentials on AgentHostController {
                         legacyEndpoint == currentEndpoint));
             if (canBindLegacy) {
               try {
-                await _preferences.setString(
-                  _profileEndpointKey(profile.id),
-                  legacyEndpoint ?? currentEndpoint,
-                );
+                if (!await _writeAgentStrings({
+                  _profileEndpointKey(profile.id):
+                      legacyEndpoint ?? currentEndpoint,
+                })) {
+                  failed = true;
+                  continue;
+                }
                 await _credentials.write(
                   _profileCredentialKey(profile.id),
                   legacy,
@@ -155,6 +154,80 @@ extension _AgentHostCredentials on AgentHostController {
           ? ''
           : _hostState.error,
     );
+  }
+
+  // Keep the previous value inside the host until the profile commit. A
+  // platform exception cannot distinguish a rejected write from a lost reply.
+  Future<({String? previous, bool hasKey})?> _prepareProfileCredential(
+    String profileId,
+    String endpoint,
+    String? oldEndpoint,
+    String replacement,
+  ) async {
+    final credential = _profileCredentialKey(profileId);
+    final String? previous;
+    try {
+      previous = await _credentials.read(credential);
+    } catch (_) {
+      if (_hostRef.mounted) {
+        _hostState = _hostState.copyWith(
+          error: replacement.isEmpty ? '无法读取安全凭据，请重试' : '无法写入安全凭据，请重试',
+        );
+      }
+      return null;
+    }
+    if (replacement.isEmpty) {
+      return (previous: null, hasKey: previous?.isNotEmpty == true);
+    }
+    if (!await _writeAgentStrings({_profileEndpointKey(profileId): endpoint})) {
+      return null;
+    }
+    try {
+      await _credentials.write(credential, replacement);
+      if (await _credentials.read(credential) == replacement) {
+        return (previous: previous, hasKey: true);
+      }
+    } catch (_) {
+      // A write without a confirmed read-back must also be compensated.
+    }
+    final restored = await _restoreProfileCredential(
+      profileId,
+      previous,
+      oldEndpoint,
+    );
+    if (restored && _hostRef.mounted) {
+      _hostState = _hostState.copyWith(error: '无法写入安全凭据，请重试');
+    }
+    return null;
+  }
+
+  // Restore the secret first. Restoring the old marker before the vault
+  // would expose a replacement key to the previous endpoint on interruption.
+  Future<bool> _restoreProfileCredential(
+    String profileId,
+    String? priorKey,
+    String? priorEndpoint,
+  ) async {
+    final credential = _profileCredentialKey(profileId);
+    final marker = _profileEndpointKey(profileId);
+    try {
+      if (priorKey == null) {
+        await _credentials.delete(credential);
+      } else {
+        await _credentials.write(credential, priorKey);
+      }
+      final restored = priorEndpoint == null
+          ? await _preferences.remove(marker)
+          : await _preferences.setString(marker, priorEndpoint);
+      if (restored) return true;
+    } catch (_) {
+      // The next attempt must supply a key if either store is uncertain.
+    }
+    _invalidateProfileKeyState(profileId);
+    if (_hostRef.mounted) {
+      _hostState = _hostState.copyWith(error: '保存未完成，请重新填写 API Key');
+    }
+    return false;
   }
 
   Future<bool> _implClearApiKey() async {

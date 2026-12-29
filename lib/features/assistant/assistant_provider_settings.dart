@@ -12,6 +12,17 @@ class AgentProvidersPage extends ConsumerStatefulWidget {
 
 class _AgentProvidersPageState extends ConsumerState<AgentProvidersPage> {
   String _error = '';
+  bool _writing = false;
+
+  Future<void> _commit(Future<void> Function() action) async {
+    if (_writing) return;
+    setState(() => _writing = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
 
   Future<void> _addProvider() async {
     final draft =
@@ -23,34 +34,39 @@ class _AgentProvidersPageState extends ConsumerState<AgentProvidersPage> {
           builder: (_) => const _AddProviderSheet(),
         );
     if (draft == null || !mounted) return;
-    final created = await ref
-        .read(agentHostControllerProvider.notifier)
-        .addProviderProfile(
-          preset: draft.preset,
-          api: draft.api,
-          name: draft.name,
-        );
-    if (!mounted) return;
-    if (created == null) {
-      setState(() {
-        _error = ref.read(agentHostControllerProvider).error;
-      });
-      return;
-    }
-    Navigator.of(context).pop(created.id);
-  }
-
-  Future<void> _toggle(AgentProviderProfileConfig profile, bool enabled) async {
-    final ok = await ref
-        .read(agentHostControllerProvider.notifier)
-        .setProviderEnabled(profile.id, enabled);
-    if (!mounted) return;
-    setState(() {
-      _error = ok ? '' : ref.read(agentHostControllerProvider).error;
+    await _commit(() async {
+      final created = await ref
+          .read(agentHostControllerProvider.notifier)
+          .addProviderProfile(
+            preset: draft.preset,
+            api: draft.api,
+            name: draft.name,
+          );
+      if (!mounted) return;
+      if (created == null) {
+        setState(() {
+          _error = ref.read(agentHostControllerProvider).error;
+        });
+        return;
+      }
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(created.id);
+      }
     });
   }
 
-  Future<void> _select(AgentProviderProfileConfig profile) async {
+  Future<void> _toggle(AgentProviderProfileConfig profile, bool enabled) =>
+      _commit(() async {
+        final ok = await ref
+            .read(agentHostControllerProvider.notifier)
+            .setProviderEnabled(profile.id, enabled);
+        if (!mounted) return;
+        setState(() {
+          _error = ok ? '' : ref.read(agentHostControllerProvider).error;
+        });
+      });
+
+  Future<void> _select(AgentProviderProfileConfig profile) => _commit(() async {
     final controller = ref.read(agentHostControllerProvider.notifier);
     final ok = await controller.selectProviderProfile(profile.id);
     if (!mounted) return;
@@ -60,76 +76,81 @@ class _AgentProvidersPageState extends ConsumerState<AgentProvidersPage> {
       });
       return;
     }
-    Navigator.of(context).pop(profile.id);
-  }
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(profile.id);
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(agentHostControllerProvider);
     final shownError = _error.isNotEmpty ? _error : state.error;
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text('提供商'),
-        actions: [
-          IconButton(
-            tooltip: '添加提供商',
-            onPressed: _addProvider,
-            icon: const Icon(Symbols.add_rounded),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (shownError.isNotEmpty) _ErrorBanner(shownError),
-          Expanded(
-            child: state.providerProfiles.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(QhSpacing.xl),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '还没有添加提供商',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: QhSpacing.xs),
-                          const Text(
-                            '点右上角加号，从预置提供商中选择或创建自定义提供商。',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: QhSpacing.md),
-                          FilledButton(
-                            onPressed: _addProvider,
-                            child: const Text('添加提供商'),
-                          ),
-                        ],
+    return _SubmissionGuard(
+      busy: _writing,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: () => Navigator.of(context).pop()),
+          title: const Text('提供商'),
+          actions: [
+            IconButton(
+              tooltip: '添加提供商',
+              onPressed: _addProvider,
+              icon: const Icon(Symbols.add_rounded),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (shownError.isNotEmpty) _ErrorBanner(shownError),
+            Expanded(
+              child: state.providerProfiles.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(QhSpacing.xl),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '还没有添加提供商',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: QhSpacing.xs),
+                            const Text(
+                              '点右上角加号，从预置提供商中选择或创建自定义提供商。',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: QhSpacing.md),
+                            FilledButton(
+                              onPressed: _addProvider,
+                              child: const Text('添加提供商'),
+                            ),
+                          ],
+                        ),
                       ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.md,
+                        QhSpacing.sm,
+                        QhSpacing.md,
+                        QhSpacing.xl,
+                      ),
+                      itemCount: state.providerProfiles.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: QhSpacing.xs),
+                      itemBuilder: (context, index) {
+                        final profile = state.providerProfiles[index];
+                        return _ProviderProfileRow(
+                          profile: profile,
+                          active: profile.id == state.activeProfileId,
+                          onOpen: () => _select(profile),
+                          onToggle: (enabled) => _toggle(profile, enabled),
+                        );
+                      },
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.md,
-                      QhSpacing.sm,
-                      QhSpacing.md,
-                      QhSpacing.xl,
-                    ),
-                    itemCount: state.providerProfiles.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: QhSpacing.xs),
-                    itemBuilder: (context, index) {
-                      final profile = state.providerProfiles[index];
-                      return _ProviderProfileRow(
-                        profile: profile,
-                        active: profile.id == state.activeProfileId,
-                        onOpen: () => _select(profile),
-                        onToggle: (enabled) => _toggle(profile, enabled),
-                      );
-                    },
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,4 +1,11 @@
+// Assistant settings integration tests exercise the real routes with local
+// stores, a simulated runtime and delayed writes. No external model is used.
+// Persistence checks reload platform data to avoid trusting optimistic caches.
 import 'dart:async';
+
+// Exercise the same platform interface used by the pinned preferences plugin.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +17,10 @@ import 'package:qinghui_tasks/application/agent_controller.dart';
 import 'package:qinghui_tasks/application/agent_runtime_transport.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/backup/backup_service.dart';
+import 'package:qinghui_tasks/data/sync/s3_codec.dart' show snapshotRows;
+import 'package:qinghui_tasks/data/sync/task_sync_payload.dart';
+import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/design/qh_theme.dart';
 import 'package:qinghui_tasks/domain/models/agent.dart';
 import 'package:qinghui_tasks/features/assistant/assistant_page.dart';
@@ -26,9 +37,11 @@ class _SettingsFakeRuntime implements AgentRuntimeTransport {
   final approvals = <(String, bool)>[];
   int requestModelsCount = 0;
   Completer<void>? pendingModels;
+  bool rejectConfig = false;
 
   @override
   Future<void> configure(Map<String, dynamic> config) async {
+    if (rejectConfig) throw StateError('configure');
     this.config = Map<String, dynamic>.from(config);
   }
 
@@ -107,6 +120,7 @@ Future<void> _pumpFullApp(
   required QhDatabase database,
   required AgentCredentialStore credentials,
   required List<_SettingsFakeRuntime> runtimes,
+  Future<bool> Function(String)? probe,
 }) async {
   tester.view.physicalSize = const Size(1000, 2000);
   tester.view.devicePixelRatio = 1;
@@ -115,6 +129,7 @@ Future<void> _pumpFullApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (probe != null) agentAddressProbeProvider.overrideWithValue(probe),
         sharedPreferencesProvider.overrideWithValue(preferences),
         qhDatabaseProvider.overrideWithValue(database),
         agentCredentialStoreProvider.overrideWithValue(credentials),
@@ -249,7 +264,576 @@ Future<List<_SettingsFakeRuntime>> _openCatalog(
   return runtimes;
 }
 
+// A platform exception can occur before the secure write or after it commits.
+class _Vault extends MemoryAgentCredentialStore {
+  bool? failAfterWrite;
+
+  @override
+  Future<void> write(String key, String value) async {
+    final fail = failAfterWrite;
+    failAfterWrite = null;
+    if (fail == false) throw StateError('vault busy');
+    await super.write(key, value);
+    if (fail == true) throw StateError('missing acknowledgement');
+  }
+}
+
+class _DelayedPreferences extends InMemorySharedPreferencesStore {
+  _DelayedPreferences(super.data) : super.withData();
+  String? fail;
+  bool throws = false;
+  Completer<void>? pending;
+  final writes = <String>[];
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    writes.add(key);
+    await pending?.future;
+    if (key == fail) {
+      fail = null;
+      if (throws) throw StateError('platform write failed');
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+Future<
+  (_DelayedPreferences, SharedPreferences, List<_SettingsFakeRuntime>, _Vault)
+>
+_fixture(
+  WidgetTester tester, {
+  Map<String, Object> initial = _legacyProviderPrefs,
+  Future<bool> Function(String)? probe,
+}) async {
+  SharedPreferences.setMockInitialValues(initial);
+  final store = _DelayedPreferences(
+    await SharedPreferencesStorePlatform.instance.getAll(),
+  );
+  SharedPreferencesStorePlatform.instance = store;
+  final prefs = await SharedPreferences.getInstance();
+  final db = QhDatabase.inMemory();
+  addTearDown(db.close);
+  final runtimes = <_SettingsFakeRuntime>[];
+  final credentials = _Vault();
+  await _pumpFullApp(
+    tester,
+    preferences: prefs,
+    probe: probe,
+    database: db,
+    credentials: credentials,
+    runtimes: runtimes,
+  );
+  return (store, prefs, runtimes, credentials);
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('测试地址按请求隔离，A 到 B 再回 A 不接收旧结果或发送密钥', (tester) async {
+    final probes = <Completer<bool>>[];
+    final urls = <String>[];
+    final (store, _, runtimes, _) = await _fixture(
+      tester,
+      probe: (url) {
+        urls.add(url);
+        probes.add(Completer<bool>());
+        return probes.last.future;
+      },
+    );
+    await _tap(tester, find.text('去设置'));
+    store.writes.clear();
+    final url = _textFieldWithLabel('API 地址');
+    final base = tester.widget<TextField>(url).controller!.text;
+    await tester.enterText(_textFieldWithLabel('API Key'), 'local-only-key');
+    await _tap(tester, find.text('测试地址'));
+    for (final value in ['https://b.example.com/v1', base]) {
+      await tester.enterText(url, value);
+      await tester.pump();
+      await _tap(tester, find.text('测试地址'));
+    }
+    expect(urls, [base, 'https://b.example.com/v1', base]);
+    probes.first.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('正在检查…'), findsOneWidget);
+    probes.last.complete(false);
+    await tester.pumpAndSettle();
+    probes[1].complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('无法连接，请检查地址和网络'), findsOneWidget);
+    await _tap(tester, find.text('重试'));
+    probes.last.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('地址可达，未验证密钥和模型'), findsOneWidget);
+    await _tap(tester, find.text('名称与接口协议'));
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('agent-api-openai-completions')),
+    );
+    await _tap(tester, find.text('OpenAI Responses').last);
+    expect(tester.widget<TextField>(url).controller!.text, base);
+    expect(find.text('地址可达，未验证密钥和模型'), findsNothing);
+    expect(store.writes.where((s) => s.startsWith('flutter.agent.')), isEmpty);
+    expect(runtimes.every((r) => r.requestModelsCount == 0), isTrue);
+  });
+
+  testWidgets('快捷词慢写时拒绝遮罩、下滑和系统返回，成功只退一层', (tester) async {
+    final (store, _, _, _) = await _fixture(tester);
+    await _openSettingsAction(tester, '自定义提示词');
+    await _tap(tester, find.byTooltip('新建提示词'));
+    await tester.enterText(
+      find.byKey(const ValueKey('agent-prompt-label')),
+      '只写一次',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('agent-prompt-content')),
+      '简单回答',
+    );
+    store.pending = Completer<void>();
+    store.writes.clear();
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+    await tester.tapAt(const Offset(20, 60));
+    await tester.dragFrom(
+      tester.getCenter(find.text('新建提示词')),
+      const Offset(0, 550),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('保存中…'), findsOneWidget);
+    store.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('只写一次'), findsOneWidget);
+    expect(find.byType(AgentPromptManagerPage), findsOneWidget);
+    expect(
+      store.writes.where((k) => k == 'flutter.agent.prompt_library'),
+      hasLength(1),
+    );
+  });
+
+  for (final afterWrite in [false, true]) {
+    testWidgets('凭据${afterWrite ? "写后丢回执" : "写前失败"}取消重开仍使用原服务器与密钥', (
+      tester,
+    ) async {
+      final (_, prefs, runtimes, vault) = await _fixture(tester);
+      await _tap(tester, find.text('去设置'));
+      await tester.enterText(_textFieldWithLabel('API Key'), 'saved-a');
+      await _tap(tester, find.text('保存'));
+      final id = prefs.getString('agent.active_profile_id');
+      final original = prefs.getString('agent.provider_profiles');
+      await _tap(tester, find.byTooltip('切换模型'));
+      await _tap(tester, find.text('模型与连接'));
+      await tester.enterText(
+        _textFieldWithLabel('API 地址'),
+        'https://new.example.com/v1',
+      );
+      await tester.enterText(_textFieldWithLabel('API Key'), 'replace-b');
+      vault.failAfterWrite = afterWrite;
+      await _tap(tester, find.text('保存'));
+      expect(find.text('无法写入安全凭据，请重试'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(_textFieldWithLabel('API Key'))
+            .controller!
+            .text,
+        'replace-b',
+      );
+      await _tap(tester, find.text('取消'));
+      expect(runtimes.every((r) => r.requestModelsCount == 0), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await prefs.reload();
+      expect(
+        prefs.getString('agent.apiKeyEndpoint.profile.$id'),
+        'https://opencode.ai',
+      );
+      expect(prefs.getString('agent.provider_profiles'), original);
+      expect(await vault.read('agent.apiKey.profile.$id'), 'saved-a');
+      final reopened = <_SettingsFakeRuntime>[];
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      await _pumpFullApp(
+        tester,
+        preferences: prefs,
+        database: database,
+        credentials: vault,
+        runtimes: reopened,
+      );
+      expect(await reopened.last.readApiKey(), 'saved-a');
+      expect(find.text('先配置模型 API Key'), findsNothing);
+    });
+  }
+
+  testWidgets('换址再回可信服务器只沿用原密钥，绝不恢复已丢弃草稿', (tester) async {
+    final (_, prefs, runtimes, vault) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    final key = _textFieldWithLabel('API Key');
+    final url = _textFieldWithLabel('API 地址');
+    await tester.enterText(key, 'saved-a');
+    await _tap(tester, find.text('保存'));
+    await _tap(tester, find.byTooltip('切换模型'));
+    await _tap(tester, find.text('模型与连接'));
+    await tester.enterText(key, 'discard-me');
+    await tester.enterText(url, 'https://new.example.com/v1');
+    await tester.pump();
+    expect(tester.widget<TextField>(key).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(key).decoration!.hintText, '请重新填写 API Key');
+    await tester.enterText(url, 'https://opencode.ai/another/path');
+    await tester.pump();
+    expect(tester.widget<TextField>(key).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(key).decoration!.hintText, '已保存，留空不修改');
+    await _tap(tester, find.text('保存'));
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(await runtimes.last.readApiKey(), 'saved-a');
+    expect(
+      await vault.read(
+        'agent.apiKey.profile.${prefs.getString('agent.active_profile_id')}',
+      ),
+      'saved-a',
+    );
+    expect(
+      prefs.getString('agent.base_url'),
+      'https://opencode.ai/another/path',
+    );
+  });
+
+  testWidgets('档案后续写失败回滚，取消不留下新名称', (tester) async {
+    final (store, prefs, runtimes, _) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    await tester.enterText(_textFieldWithLabel('API Key'), 'first');
+    await _tap(tester, find.text('保存'));
+    final prior = prefs.getString('agent.provider_profiles');
+    await _tap(tester, find.byTooltip('切换模型'));
+    await _tap(tester, find.text('模型与连接'));
+    await _tap(tester, find.text('名称与接口协议'));
+    await tester.enterText(_textFieldWithLabel('显示名称'), '没有提交');
+    await tester.enterText(
+      _textFieldWithLabel('API 地址'),
+      'https://new.example.com/v1',
+    );
+    await tester.enterText(_textFieldWithLabel('API Key'), 'not-committed');
+    store.fail = 'flutter.agent.active_profile_id';
+    await _tap(tester, find.text('保存'));
+    expect(find.text('保存失败，请重试'), findsOneWidget);
+    await prefs.reload();
+    expect(prefs.getString('agent.provider_profiles'), prior);
+    expect(
+      prefs.getString(
+        'agent.apiKeyEndpoint.profile.${prefs.getString('agent.active_profile_id')}',
+      ),
+      'https://opencode.ai',
+    );
+    await _tap(tester, find.text('取消'));
+    expect(await runtimes.last.readApiKey(), 'first');
+  });
+
+  testWidgets('窄屏深色大字与减少动态下折叠不留焦点，变量面板能取消', (tester) async {
+    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+    final prefs = await SharedPreferences.getInstance();
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          qhDatabaseProvider.overrideWithValue(db),
+        ],
+        child: MaterialApp(
+          theme: QhTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: child!,
+          ),
+          home: const AgentSettingsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('agent-provider-advanced'));
+    final ink = find.descendant(of: toggle, matching: find.byType(InkWell));
+    expect(tester.widget<InkWell>(ink).highlightColor, Colors.transparent);
+    await tester.tap(toggle);
+    await tester.pump();
+    final name = find.byKey(const ValueKey('agent-provider-name'));
+    expect(name, findsOneWidget);
+    await tester.enterText(name, '名字');
+    await tester.ensureVisible(toggle);
+    await _tap(tester, toggle);
+    expect(name, findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    Navigator.of(tester.element(toggle)).push<void>(
+      MaterialPageRoute(builder: (_) => const AgentSystemPromptPage()),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('agent-system-prompt'));
+    await tester.enterText(field, '保留原文');
+    final c = tester.widget<TextField>(field).controller!;
+    c.selection = const TextSelection(baseOffset: 0, extentOffset: 2);
+    await tester.ensureVisible(find.text('插入变量'));
+    await _tap(tester, find.text('插入变量'));
+    await _tap(tester, find.byTooltip('关闭'));
+    expect(c.text, '保留原文');
+    expect(c.selection, const TextSelection(baseOffset: 0, extentOffset: 2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('本机提示词和密钥不进入普通任务同步或备份', (tester) async {
+    final (_, prefs, runtimes, _) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    await tester.enterText(
+      _textFieldWithLabel('API Key'),
+      'sentinel-credential',
+    );
+    await _tap(tester, find.text('保存'));
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(AssistantPage)),
+    );
+    final host = c.read(agentHostControllerProvider.notifier);
+    expect(await host.addPrompt('私人示例', 'sentinel-shortcut'), isNull);
+    expect(await host.savePromptTemplate('sentinel-template'), isTrue);
+    await prefs.reload();
+    expect(
+      prefs.getString('agent.prompt_library'),
+      contains('sentinel-shortcut'),
+    );
+    expect(prefs.getString('agent.prompt'), 'sentinel-template');
+    expect(await runtimes.last.readApiKey(), 'sentinel-credential');
+    final repo = c.read(taskRepositoryProvider);
+    final task = repo.createTask(const TaskDraft(title: '公开任务'));
+    for (final payload in [
+      taskSyncPayload(task, tags: const []).toString(),
+      snapshotRows(repo).toString(),
+      BackupService(repo).exportJson(),
+    ]) {
+      expect(payload, contains('公开任务'));
+      expect(payload, isNot(contains('sentinel-')));
+    }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('已配置新会话不显示介绍或空库提示，填词不发送', (tester) async {
+    final (_, _, runtimes, _) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    await tester.enterText(_textFieldWithLabel('API Key'), 'sample');
+    await _tap(tester, find.text('保存'));
+    expect(find.text('可以直接创建、整理和查询任务。'), findsNothing);
+    final field = find.byKey(const ValueKey('agent-composer'));
+    await tester.enterText(field, '草稿  ');
+    await _tap(tester, find.text('规划今天'));
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      '草稿\n帮我规划今天最重要的三件事',
+    );
+    expect(runtimes.last.sent, isEmpty);
+    final c = ProviderScope.containerOf(tester.element(field));
+    for (final p in c.read(agentHostControllerProvider).prompts) {
+      expect(
+        await c.read(agentHostControllerProvider.notifier).deletePrompt(p.id),
+        isTrue,
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('还没有自定义提示词'), findsNothing);
+    expect(find.text('清辉助手'), findsOneWidget);
+  });
+
+  testWidgets('名称与协议折叠中途反向保持标题位置与草稿，空名错误能定位', (tester) async {
+    await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    final header = find.byKey(const ValueKey('agent-provider-advanced'));
+    final name = find.byKey(const ValueKey('agent-provider-name'));
+    final y = tester.getTopLeft(find.text('名称与接口协议')).dy;
+    final top = tester.getTopLeft(find.text('接口与密钥')).dy;
+    await tester.tap(header);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('OpenAI Completions'), findsWidgets);
+    final mid = tester.getTopLeft(find.text('接口与密钥')).dy;
+    expect(mid, greaterThan(top));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('接口与密钥')).dy, greaterThan(mid));
+    expect(tester.getTopLeft(find.text('名称与接口协议')).dy, y);
+    await tester.enterText(name, '改名');
+    await tester.tap(header);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    await _tap(tester, header);
+    expect(tester.widget<TextField>(name).controller!.text, '改名');
+    await tester.enterText(name, '');
+    await _tap(tester, header);
+    await _tap(tester, find.text('保存'));
+    expect(find.text('名称不能为空'), findsOneWidget);
+    expect(name, findsOneWidget);
+  });
+
+  testWidgets('本次输入只属于输入时的服务器，换址后保存和刷新都不发旧密钥', (tester) async {
+    final (_, prefs, runtimes, credentials) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    final key = _textFieldWithLabel('API Key');
+    final url = _textFieldWithLabel('API 地址');
+    await tester.enterText(key, 'draft-a');
+    await _tap(tester, find.byTooltip('显示 API Key'));
+    await tester.enterText(url, 'https://opencode.ai/v2');
+    expect(tester.widget<TextField>(key).controller!.text, 'draft-a');
+    await tester.enterText(url, 'https://other.example.com/v2');
+    await tester.pump();
+    expect(tester.widget<TextField>(key).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(key).obscureText, isTrue);
+    await _tap(tester, find.text('保存'));
+    expect(find.textContaining('重新填写 API Key'), findsWidgets);
+    await _tap(tester, find.byTooltip('添加模型'));
+    await _refreshCatalog(tester);
+    expect(runtimes.every((r) => r.requestModelsCount == 0), isTrue);
+    final id = prefs.getString('agent.active_profile_id');
+    expect(await credentials.read('agent.apiKey.profile.$id'), isNull);
+    await _tap(tester, find.byTooltip('关闭'));
+    await tester.enterText(key, 'draft-b');
+    await _tap(tester, find.text('保存'));
+    expect(await runtimes.last.readApiKey(), 'draft-b');
+  });
+
+  testWidgets('端点标记拒写时不写凭据、不刷新且保留重试输入', (tester) async {
+    final (store, prefs, runtimes, credentials) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    final id = prefs.getString('agent.active_profile_id');
+    final marker = 'agent.apiKeyEndpoint.profile.$id';
+    store.fail = 'flutter.$marker';
+    await tester.enterText(_textFieldWithLabel('API Key'), 'draft');
+    await _tap(tester, find.byTooltip('添加模型'));
+    await _refreshCatalog(tester);
+    expect(await credentials.read('agent.apiKey.profile.$id'), isNull);
+    expect(runtimes.every((r) => r.requestModelsCount == 0), isTrue);
+    expect(prefs.getString(marker), isNull);
+    await prefs.reload();
+    expect(prefs.getString(marker), isNull);
+    await _refreshCatalog(tester);
+    expect(await runtimes.last.readApiKey(), 'draft');
+    expect(runtimes.last.requestModelsCount, 1);
+    runtimes.last.onEvent(_catalog(['after-retry']));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('保存时屏蔽返回和重复写，进入提供商前保护草稿', (tester) async {
+    final (store, _, _, _) = await _fixture(tester);
+    await _tap(tester, find.text('去设置'));
+    await tester.enterText(_textFieldWithLabel('API Key'), 'draft');
+    await _tap(tester, find.byTooltip('提供商列表'));
+    expect(find.text('继续编辑'), findsOneWidget);
+    await _tap(tester, find.text('继续编辑'));
+    expect(
+      tester.widget<TextField>(_textFieldWithLabel('API Key')).controller!.text,
+      'draft',
+    );
+    store.writes.clear();
+    store.pending = Completer<void>();
+    await tester.tap(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('模型与连接'), findsOneWidget);
+    store.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      store.writes.where((s) => s.contains('apiKeyEndpoint.profile.')),
+      hasLength(1),
+    );
+    expect(find.byType(AssistantPage), findsOneWidget);
+  });
+
+  testWidgets('快捷词保存后续写失败回滚，重试不重复，删除异常保留原项', (tester) async {
+    final (store, prefs, _, _) = await _fixture(tester);
+    await _openSettingsAction(tester, '自定义提示词');
+    final before = prefs.getString('agent.prompt_library');
+    await _tap(tester, find.byTooltip('新建提示词'));
+    await tester.enterText(
+      find.byKey(const ValueKey('agent-prompt-label')),
+      '本周计划',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('agent-prompt-content')),
+      '规划周三',
+    );
+    store.fail = 'flutter.agent.prompt_library_seeded';
+    await _tap(tester, find.text('保存'));
+    expect(find.byKey(const ValueKey('agent-prompt-content')), findsOneWidget);
+    await prefs.reload();
+    expect(prefs.getString('agent.prompt_library'), before);
+    await _tap(tester, find.text('保存'));
+    expect(find.text('本周计划'), findsOneWidget);
+    store.throws = true;
+    store.fail = 'flutter.agent.prompt_library';
+    await _tap(tester, find.byTooltip('提示词 本周计划 的操作'));
+    await _tap(tester, find.text('删除'));
+    await _tap(tester, find.widgetWithText(FilledButton, '删除'));
+    expect(find.text('本周计划'), findsOneWidget);
+    expect(find.textContaining('删除失败'), findsOneWidget);
+    await prefs.reload();
+    expect(
+      AgentPromptRules.decode(
+        prefs.getString('agent.prompt_library'),
+      ).where((p) => p.label == '本周计划'),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('系统指令写入失败可重试，落盘后应用失败只需重连', (tester) async {
+    final (store, prefs, runtimes, _) = await _fixture(tester);
+    await _openSettingsAction(tester, '系统提示词');
+    final field = find.byKey(const ValueKey('agent-system-prompt'));
+    await tester.enterText(field, '保持简练');
+    store.fail = 'flutter.agent.prompt';
+    await _tap(tester, find.text('保存'));
+    expect(field, findsOneWidget);
+    expect(prefs.getString('agent.prompt'), isNull);
+    await prefs.reload();
+    expect(prefs.getString('agent.prompt'), isNull);
+    runtimes.last.rejectConfig = true;
+    await _tap(tester, find.text('保存'));
+    expect(find.textContaining('已保存'), findsWidgets);
+    await prefs.reload();
+    expect(prefs.getString('agent.prompt'), '保持简练');
+    await _tap(tester, find.text('重连'));
+    expect(runtimes.last.config['promptTemplate'], contains('保持简练'));
+    expect(find.byType(AgentSettingsOverviewPage), findsOneWidget);
+  });
+
+  testWidgets('变量替换选区，系统上限不截断表情', (tester) async {
+    await _fixture(tester);
+    await _openSettingsAction(tester, '系统提示词');
+    final field = find.byKey(const ValueKey('agent-system-prompt'));
+    final c = tester.widget<TextField>(field).controller!;
+    await tester.enterText(field, '看今天安排');
+    c.selection = const TextSelection(baseOffset: 1, extentOffset: 3);
+    await _tap(tester, find.text('插入变量'));
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('agent-system-variable-date')),
+    );
+    expect(c.text, '看 {{date}} 安排');
+    expect(c.selection.baseOffset, '看 {{date}} '.length);
+    final full = '字' * 1999;
+    await tester.enterText(field, '$full😀');
+    expect(c.text, full);
+    c.selection = const TextSelection.collapsed(offset: 1999);
+    await _tap(tester, find.text('插入变量'));
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('agent-system-variable-time')),
+    );
+    expect(c.text, full);
+    expect(c.selection.baseOffset, 1999);
+    expect(find.textContaining('不能超过'), findsOneWidget);
+  });
+
   testWidgets('旧连接的模型请求延迟失败不会中断新连接的加载', (tester) async {
     final runtimes = await _openCatalog(tester, ['old-model']);
     final delayed = Completer<void>();
@@ -415,7 +999,7 @@ void main() {
     expect(find.text('助手设置'), findsOneWidget);
     expect(find.text('工具管理'), findsNothing);
     expect(find.text('自定义提示词管理'), findsNothing);
-    expect(find.text('自定义系统提示词'), findsNothing);
+    expect(find.text('系统提示词'), findsNothing);
     await tester.tap(find.text('助手设置'));
     await tester.pumpAndSettle();
     expect(find.text('数据与同步'), findsNothing);
@@ -474,14 +1058,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('系统提示词'));
     await tester.pumpAndSettle();
-    expect(find.text('自定义系统提示词'), findsOneWidget);
-    expect(find.text('追加在系统规则之后，不能覆盖时间、审批和工具规则。'), findsOneWidget);
+    expect(find.text('系统提示词'), findsOneWidget);
+    expect(find.text('追加在系统规则之后，不能覆盖时间、审批和工具规则。'), findsNothing);
+    expect(find.text('你的指令会追加在系统规则之后。'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('你的指令会追加在系统规则之后。')).dy,
+      greaterThan(
+        tester
+            .getBottomLeft(find.byKey(const ValueKey('agent-system-prompt')))
+            .dy,
+      ),
+    );
     await tester.enterText(
       find.byKey(const ValueKey('agent-system-prompt')),
       '先给结论',
     );
     await tester.pump();
+    expect(
+      find.byKey(const ValueKey('agent-system-variable-time')),
+      findsNothing,
+    );
+    await tester.tap(find.text('插入变量'));
+    await tester.pumpAndSettle();
+    expect(find.text('当前时间'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('agent-system-variable-time')));
+    await tester.pumpAndSettle();
     await tester.pump();
     var promptField = tester.widget<TextField>(
       find.byKey(const ValueKey('agent-system-prompt')),
@@ -511,7 +1112,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '保存'));
     await tester.pumpAndSettle();
     expect(find.text('未知变量：{{bad}}'), findsOneWidget);
-    expect(find.text('自定义系统提示词'), findsOneWidget);
+    expect(find.text('系统提示词'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '取消'));
     await tester.pumpAndSettle();
   });
@@ -566,8 +1167,10 @@ void main() {
       expect(find.text('已添加模型'), findsOneWidget);
       expect(find.text('接口与密钥'), findsOneWidget);
       expect(find.text('名称与接口协议'), findsOneWidget);
-      expect(find.text('只检查服务器地址和端口是否可达，不验证 API Key 或模型。'), findsOneWidget);
-      expect(find.text('测试地址连通性'), findsOneWidget);
+      expect(find.text('只检查服务器地址和端口是否可达，不验证 API Key 或模型。'), findsNothing);
+      expect(find.text('清除已保存的 API Key'), findsNothing);
+      expect(find.bySemanticsLabel('清除已保存的 API Key'), findsNothing);
+      expect(find.text('测试地址'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, '保存'));
       await tester.pumpAndSettle();
       expect(preferences.getString('agent.thinking'), 'high');
@@ -758,7 +1361,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('模型与连接'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('提供商列表'));
+    await tester.tap(find.byTooltip('提供商列表'));
     await tester.pumpAndSettle();
     expect(find.text('提供商'), findsOneWidget);
     expect(find.text('OpenCode Go'), findsOneWidget);
@@ -823,7 +1426,7 @@ void main() {
     expect(find.text('我的 OpenAI'), findsOneWidget);
     await tester.tap(find.text('模型与连接'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('提供商列表'));
+    await tester.tap(find.byTooltip('提供商列表'));
     await tester.pumpAndSettle();
     expect(find.byType(Switch), findsNWidgets(2));
     await tester.tap(find.byType(Switch).at(1));

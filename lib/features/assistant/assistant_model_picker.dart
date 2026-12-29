@@ -48,6 +48,7 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
   }
 
   Future<void> _refresh() async {
+    if (_saving) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -111,93 +112,100 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
                   model.name.toLowerCase().contains(query)))
             AgentProfileModel(id: model.id, name: model.name),
     ];
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: ListView.builder(
-          shrinkWrap: true,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(QhSpacing.md),
-          itemCount: models.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text('添加模型', style: text.titleLarge)),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Symbols.close_rounded),
-                      ),
-                    ],
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('手动添加'),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: _saving ? null : _manual,
-                  ),
-                  Row(
-                    children: [
-                      const Expanded(child: QhSettingsSectionTitle('远端模型')),
-                      IconButton(
-                        tooltip: '刷新远端模型',
-                        onPressed: loading ? null : _refresh,
-                        icon: const Icon(Symbols.refresh_rounded),
-                      ),
-                    ],
-                  ),
-                  TextField(
-                    key: const ValueKey('remote-model-search'),
-                    controller: _search,
-                    decoration: const InputDecoration(
-                      hintText: '搜索名称或模型 ID',
-                      prefixIcon: Icon(Symbols.search_rounded),
+    return _SubmissionGuard(
+      busy: _saving,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListView.builder(
+            shrinkWrap: true,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.all(QhSpacing.md),
+            itemCount: models.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text('添加模型', style: text.titleLarge)),
+                        IconButton(
+                          tooltip: '关闭',
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.pop(context),
+                          icon: const Icon(Symbols.close_rounded),
+                        ),
+                      ],
                     ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  if (loading || error.isNotEmpty || models.isEmpty)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        loading
-                            ? '正在从远端拉取模型…'
-                            : error.isNotEmpty
-                            ? error
-                            : query.isNotEmpty
-                            ? '没有匹配的模型'
-                            : matches && state.models.isNotEmpty
-                            ? '没有可添加的模型'
-                            : '刷新后可从提供商的模型列表中选择。',
-                        style: error.isEmpty
-                            ? secondary
-                            : secondary?.copyWith(color: palette.highRed),
-                      ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('手动添加'),
+                      trailing: const Icon(Symbols.chevron_right_rounded),
+                      onTap: _saving ? null : _manual,
                     ),
-                ],
+                    Row(
+                      children: [
+                        const Expanded(child: QhSettingsSectionTitle('远端模型')),
+                        IconButton(
+                          tooltip: '刷新远端模型',
+                          onPressed: loading ? null : _refresh,
+                          icon: const Icon(Symbols.refresh_rounded),
+                        ),
+                      ],
+                    ),
+                    TextField(
+                      key: const ValueKey('remote-model-search'),
+                      controller: _search,
+                      decoration: const InputDecoration(
+                        hintText: '搜索名称或模型 ID',
+                        prefixIcon: Icon(Symbols.search_rounded),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: QhSpacing.sm),
+                    if (loading || error.isNotEmpty || models.isEmpty)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          loading
+                              ? '正在从远端拉取模型…'
+                              : error.isNotEmpty
+                              ? error
+                              : query.isNotEmpty
+                              ? '没有匹配的模型'
+                              : matches && state.models.isNotEmpty
+                              ? '没有可添加的模型'
+                              : '刷新后可从提供商的模型列表中选择。',
+                          style: error.isEmpty
+                              ? secondary
+                              : secondary?.copyWith(color: palette.highRed),
+                        ),
+                      ),
+                  ],
+                );
+              }
+              final model = models[index - 1];
+              void add() => Navigator.pop(context, model);
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(model.displayName),
+                subtitle: model.displayName == model.id
+                    ? null
+                    : Text(model.id, style: secondary),
+                onTap: loading ? null : add,
+                trailing: IconButton(
+                  tooltip: '添加 ${model.displayName}',
+                  onPressed: loading ? null : add,
+                  icon: Icon(Symbols.add_rounded, color: palette.primary),
+                ),
               );
-            }
-            final model = models[index - 1];
-            void add() => Navigator.pop(context, model);
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(model.displayName),
-              subtitle: model.displayName == model.id
-                  ? null
-                  : Text(model.id, style: secondary),
-              onTap: loading ? null : add,
-              trailing: IconButton(
-                tooltip: '添加 ${model.displayName}',
-                onPressed: loading ? null : add,
-                icon: Icon(Symbols.add_rounded, color: palette.primary),
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );
