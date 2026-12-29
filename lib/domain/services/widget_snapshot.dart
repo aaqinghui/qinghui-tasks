@@ -7,6 +7,7 @@ import '../models/task.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
 import 'task_definition.dart';
+import 'task_filter.dart';
 
 class WidgetSnapshot {
   const WidgetSnapshot({
@@ -125,8 +126,7 @@ abstract final class WidgetSnapshotPlanner {
     required int writerGeneration,
   }) {
     final today = dateOnly(now);
-    final tomorrow = addCalendarDays(today, 1);
-    final upcomingEnd = addCalendarDays(today, 7);
+    final upcomingEnd = TaskFilterProjector.upcomingEnd(today);
     final weekDates = [
       for (var offset = 0; offset < 5; offset++) addCalendarDays(today, offset),
     ];
@@ -162,7 +162,7 @@ abstract final class WidgetSnapshotPlanner {
         final overdue = _latestOverdue(task, today);
         if (overdue != null) overdueBySeries[task.id] = overdue;
         final upcoming = visible
-            .where((item) => !dateOnly(item.dueDate!).isBefore(tomorrow))
+            .where((item) => !dateOnly(item.dueDate!).isBefore(today))
             .firstOrNull;
         if (upcoming != null) upcomingBySeries[task.id] = upcoming;
         continue;
@@ -177,7 +177,7 @@ abstract final class WidgetSnapshotPlanner {
           overdueBySeries[task.id] = task;
         }
       }
-      if (!due.isBefore(tomorrow) && !due.isAfter(upcomingEnd)) {
+      if (!due.isBefore(today) && !due.isAfter(upcomingEnd)) {
         upcomingBySeries[task.id] = task;
       }
       for (var index = 0; index < weekDates.length; index++) {

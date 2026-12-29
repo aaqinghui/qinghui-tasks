@@ -269,6 +269,21 @@ void main() {
       expect(p.view(DesktopConfig(DeskKind.dayProgress), wednesday).done, 1);
     },
   );
+  test('今日卡片切换到未来 7 天时，今天仍算第一天', () {
+    final p = data([
+      task('第七天', start: DateTime(2026, 12, 27)),
+      task('第八天', start: DateTime(2026, 12, 28)),
+    ]);
+    final config = DesktopConfig(DeskKind.today, {'future': true});
+    final future = p.view(config, day);
+    expect(future.upcoming, isTrue);
+    expect(future.tasks.map((t) => t.id), ['第七天']);
+    expect(p.view(config, DateTime(2026, 12, 22)).tasks.map((t) => t.id), [
+      '第七天',
+      '第八天',
+    ]);
+  });
+
   test(
     'R16 and R18 legacy quick add, future add target and cross-year dates are explicit',
     () {

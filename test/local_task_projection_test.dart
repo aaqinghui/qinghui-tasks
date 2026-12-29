@@ -202,15 +202,22 @@ void main() {
   });
 
   test(
-    'upcoming starts tomorrow, includes day seven and excludes ongoing spans',
+    'upcoming covers starts today through six days later across New Year',
     () {
-      for (var i = 0; i <= 8; i++) {
+      for (var i = -1; i <= 8; i++) {
         repo.createTask(
           TaskDraft(title: 'D$i', dueDate: addCalendarDays(today, i)),
         );
       }
       repo.createTask(
-        TaskDraft(title: '进行中', dueDate: today, endDate: tomorrow),
+        TaskDraft(title: '今天开始', dueDate: today, endDate: tomorrow),
+      );
+      repo.createTask(
+        TaskDraft(
+          title: '昨天开始',
+          dueDate: addCalendarDays(today, -1),
+          endDate: tomorrow,
+        ),
       );
       final series = repo.createTask(
         TaskDraft(
@@ -223,11 +230,11 @@ void main() {
       final matches = filter(TaskFilterDateScope.next7Days);
       expect(
         matches.where((t) => t.id != series.id).map((t) => t.title),
-        unorderedEquals(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7']),
+        unorderedEquals(['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', '今天开始']),
       );
       expect(
         matches.where((t) => t.id == series.id).map((t) => t.occurrenceDate),
-        [for (var i = 1; i <= 7; i++) isoDate(addCalendarDays(today, i))],
+        [for (var i = 0; i <= 6; i++) isoDate(addCalendarDays(today, i))],
       );
     },
   );

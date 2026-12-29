@@ -46,8 +46,8 @@ extension _TaskPageSections on _TaskPageState {
         !filterActive &&
         (isToday || location.view == TaskView.upcoming);
     final window = (
-      start: isToday ? today : addCalendarDays(today, 1),
-      end: isToday ? today : addCalendarDays(today, 7),
+      start: today,
+      end: isToday ? today : TaskFilterProjector.upcomingEnd(today),
       tasks: true,
     );
     final projection = displayEvents
@@ -262,28 +262,32 @@ extension _TaskPageSections on _TaskPageState {
           }
         case TaskView.upcoming:
           final tomorrow = addCalendarDays(today, 1);
-          final tomorrowRows = open
-              .where(
-                (task) =>
-                    task.dueDate != null && dateOnly(task.dueDate!) == tomorrow,
-              )
-              .toList(growable: false);
-          final weekend = open
-              .where(
-                (task) =>
-                    task.dueDate != null &&
-                    dateOnly(task.dueDate!) != tomorrow &&
-                    dateOnly(task.dueDate!).weekday >= 6,
-              )
-              .toList(growable: false);
-          final other = open
-              .where(
-                (task) =>
-                    task.dueDate == null ||
-                    (dateOnly(task.dueDate!) != tomorrow &&
-                        dateOnly(task.dueDate!).weekday < 6),
-              )
-              .toList(growable: false);
+          final todayRows = <Task>[];
+          final tomorrowRows = <Task>[];
+          final weekend = <Task>[];
+          final other = <Task>[];
+          for (final task in open) {
+            final start = task.dueDate ?? task.endDate;
+            final day = start == null ? null : dateOnly(start);
+            if (day == today) {
+              todayRows.add(task);
+            } else if (day == tomorrow) {
+              tomorrowRows.add(task);
+            } else if (day != null && day.weekday >= DateTime.saturday) {
+              weekend.add(task);
+            } else {
+              other.add(task);
+            }
+          }
+          if (todayRows.isNotEmpty) {
+            addGroup(
+              slot: 'today',
+              title: '今天',
+              tasks: todayRows,
+              dotColor: palette.primary,
+              groupDate: isoDate(today),
+            );
+          }
           if (tomorrowRows.isNotEmpty) {
             addGroup(
               slot: 'tomorrow',
@@ -440,6 +444,7 @@ extension _TaskPageSections on _TaskPageState {
     }
 
     if (query.isEmpty) emitSlot('overdue');
+    if (location.view == TaskView.upcoming) emitSlot('today');
     for (final slot in sceneOrder) {
       emitSlot(slot);
       if (slot == 'group1' && habits != null && habits.isNotEmpty) {
