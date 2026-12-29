@@ -35,6 +35,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   bool allowInsecure = false;
   bool _editing = false;
   bool _reuseSaved = false;
+  bool incremental = false;
   S3Controller get controller => ref.read(s3ControllerProvider.notifier);
   @override
   void initState() {
@@ -45,6 +46,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   }
 
   void _fill(S3Config? c) {
+    incremental = c?.deltaSpace != null;
     _addresses.clear();
     _editing = false;
     _reuseSaved = c != null;
@@ -128,7 +130,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   bool _canReuse(S3Config? c) {
     if (!_reuseSaved || c == null || provider != c.provider) return false;
     try {
-      return _draft().source == c.source &&
+      return _draft().storageSource == c.storageSource &&
           access.text.isEmpty &&
           secret.text.isEmpty;
     } catch (_) {
@@ -165,11 +167,12 @@ class _S3PageState extends ConsumerState<S3Page> {
       if (save) {
         String location(S3Config c) =>
             '${c.origin} · ${c.region}\n${c.bucket}/${c.key}';
-        await controller.save(
+        final saved = await controller.save(
           draft,
           access.text,
           secret.text,
           reuseSaved: _canReuse(old),
+          incremental: incremental,
           confirm: (preview) async {
             if (!mounted) return false;
             return reviewFileChanges(
@@ -181,15 +184,17 @@ class _S3PageState extends ConsumerState<S3Page> {
                 '目标位置\n${location(draft)}',
                 '本机 ${preview.local} 项，云端 ${preview.remote} 项（含删除记录 ${preview.deleted} 项），同一条目内容不同 ${preview.differing} 项。',
                 '确认后将本机数据与目标位置双向合并。请使用私有桶。',
-                '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
+                if (incremental)
+                  '增量同步需所有设备选择同一新路径，旧位置保留。请先同步并停用旧设备，历史原文等资料需要按新位置授权。'
+                else
+                  '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
               ].join('\n\n'),
               old == null ? '确认并同步' : '切换并同步',
             );
           },
         );
         if (!mounted) return;
-        final saved = ref.read(s3ControllerProvider).config;
-        if (identical(saved, draft)) setState(() => _fill(saved));
+        if (saved != null) setState(() => _fill(saved));
       } else {
         await controller.test(
           draft,
@@ -555,6 +560,16 @@ class _S3PageState extends ConsumerState<S3Page> {
                       hint: reuse ? '留空沿用已保存值' : null,
                     ),
 
+                    QhSwitchTile(
+                      title: const Text('增量同步'),
+                      value: incremental,
+                      onChanged: enabled
+                          ? (value) => setState(() {
+                              incremental = value;
+                              dirty = true;
+                            })
+                          : null,
+                    ),
                     const SizedBox(height: QhSpacing.sm),
                     OutlinedButton(
                       onPressed: enabled ? () => _submit(false) : null,

@@ -207,7 +207,7 @@ class SyncLedger {
     }
   }
 
-  void checkSwitch(String channel, String source) {
+  void checkSwitch(String channel, String source, {String? renewing}) {
     if (channel == 'http' && httpSource.isNotEmpty && httpSource != source) {
       throw const SyncScopeException('服务器实例、账号或工作区已变化，旧数据已隔离');
     }
@@ -231,6 +231,23 @@ class SyncLedger {
         !(channel == 'http' && (httpSource.isEmpty || httpSource == source))) {
       throw const SyncScopeException('请先核对原服务器的待确认请求');
     }
+    // Renewal is allowed to reconcile only this exact file scope. Foreign
+    // pending uploads, HTTP conflicts and independent grants still block it.
+    if (renewing != null &&
+        renewing == previous &&
+        lease.channel == channel &&
+        get(previous, 'delta:enabled') != null &&
+        db.select(
+          "SELECT 1 FROM sync_local_state WHERE name='upload' AND source!=? LIMIT 1",
+          [previous],
+        ).isEmpty &&
+        db.select(
+          "SELECT 1 FROM s3_state WHERE conflicts_json!='[]' AND source!=? LIMIT 1",
+          [previous],
+        ).isEmpty &&
+        db.select('SELECT 1 FROM sync_conflicts LIMIT 1').isEmpty) {
+      return;
+    }
     if (hasUpload || hasConflict) {
       throw const SyncScopeException('请先核对原目标的上传或冲突');
     }
@@ -241,11 +258,12 @@ class SyncLedger {
     String source, {
     required SyncLease previous,
     required int revision,
+    String? renewing,
   }) {
     if (previous != lease || revision != this.revision) {
       throw const SyncScopeException('同步内容已变化，请重新确认');
     }
-    checkSwitch(channel, source);
+    checkSwitch(channel, source, renewing: renewing);
     if (previous.source != source) {
       revokeNickname(previous.source);
       revokeNickname(source);

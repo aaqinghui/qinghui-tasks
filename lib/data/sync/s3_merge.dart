@@ -2,6 +2,8 @@
 // Re-read the live rows after network I/O inside BEGIN IMMEDIATE. Persist
 // their exact clocks before PUT so a crash cannot reuse a clock for new data.
 import 'dart:convert';
+import 'delta_decisions.dart';
+import '../database/delta_queue.dart';
 import '../../domain/services/tag_references.dart';
 import '../repositories/task_repository.dart';
 import '../backup/backup_service.dart';
@@ -210,10 +212,24 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
   void Function(S3Conflict conflict, S3Entity selected)? onHistoryChoice,
   int previousSequence = 0,
   Set<String> initialFolders = const {},
+  List<List<String>>? atomicGroups,
+  Set<String> heldTasks = const {},
 }) {
   return repo.runInTransaction(() {
     final state = S3Baseline.read(repo, source);
-    final local = snapshotRows(repo);
+    final delta =
+        atomicGroups != null ||
+        repo.ledger.get(source, 'delta:enabled') != null;
+    final local = snapshotRows(repo, delta: delta);
+    for (final id in heldTasks) {
+      final key = ('task', id);
+      final old = state.rows[key];
+      if (old == null) {
+        local.remove(key);
+      } else {
+        local[key] = old.payload;
+      }
+    }
     final current = state.localRows(local, writer);
     for (final id in initialFolders) {
       final k = ('projectFolder', id);
@@ -231,7 +247,7 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
       );
     }
     final target = Entities.of(current);
-    final locked = repo.httpLocked;
+    final locked = repo.httpLocked..addAll(heldTasks.map((id) => ('task', id)));
     final now = DateTime.now().millisecondsSinceEpoch;
     if (decision != null) {
       final k = decision.key;
@@ -445,12 +461,48 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
       _repair(target, current, state.pending, locked, writer, now);
       if (state.pending.isNotEmpty) throw const S3Error('所选版本会造成引用冲突，请重新选择');
     }
+    if (atomicGroups != null) {
+      retainAtomicChoices(
+        repo,
+        source,
+        atomicGroups,
+        current,
+        target,
+        state.pending,
+      );
+    }
+    if (atomicGroups != null && state.pending.isNotEmpty) {
+      final held = {
+        for (final key in state.pending.keys) jsonEncode([key.$1, key.$2]),
+      };
+      var more = true;
+      while (more) {
+        final count = held.length;
+        for (final group in atomicGroups) {
+          if (group.any(held.contains)) held.addAll(group);
+        }
+        more = held.length > count;
+      }
+      for (final k in target.keys.toList()) {
+        if (!held.contains(jsonEncode([k.$1, k.$2])) ||
+            target[k]?.payload['purgedAt'] != null) {
+          continue;
+        }
+        final local = current[k];
+        if (local == null) {
+          target.remove(k);
+        } else {
+          target[k] = local;
+        }
+      }
+    }
     final changes = target.values
         .where((e) => current[e.key]?.digest != e.digest)
         .toList();
-    repo.applyS3Rows(changes);
+    repo.applyS3Rows(changes, delta: delta);
+    if (atomicGroups != null) DeltaQueue.discardReceiveKeys(repo.ledger.db);
     if (changes.isNotEmpty) {
-      final stored = snapshotRows(repo);
+      final stored = snapshotRows(repo, delta: delta);
       for (final e in changes) {
         checkS3(s3Hash(canonical(stored[e.key])) == e.digest);
       }

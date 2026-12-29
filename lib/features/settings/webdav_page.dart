@@ -32,6 +32,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   bool _reuseSaved = true;
   bool _submitting = false;
   bool _editing = false;
+  bool incremental = false;
   WebDavController get controller =>
       ref.read(webDavControllerProvider.notifier);
   @override
@@ -45,6 +46,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   }
 
   void _fill(WebDavConfig? config) {
+    incremental = config?.deltaSpace != null;
     provider = config?.provider ?? WebDavProvider.nutstore;
     address.text = config?.base.toString() ?? provider.example;
     username.text = config?.username ?? '';
@@ -163,16 +165,19 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         return;
       }
       var committed = false;
-      await controller.save(
+      final saved = await controller.save(
         c,
         c.username,
         password.text,
+        incremental: incremental,
         reuseSaved: _reuseSaved,
         reviewPrior: reviewPrior,
         current: current,
         installed: () {
           committed = true;
-          if (mounted && _editVersion == version) setState(() => _fill(c));
+          if (mounted && _editVersion == version) {
+            setState(() => _fill(ref.read(webDavServiceProvider).config));
+          }
         },
         confirm: (p) async {
           if (!current()) return false;
@@ -191,12 +196,15 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
             [
               '当前 · $from',
               '目标 · ${c.provider.label} · ${c.username}\n${c.target}',
-              if (service.requiresReview || service.pending)
+              if (!incremental && (service.requiresReview || service.pending))
                 '原上传结果待核对。保留原快照并换用新的设备标识。',
-              if (service.config != null && service.config!.source != c.source)
+              if (service.config != null &&
+                  service.config!.storageSource != c.storageSource)
                 '将替换本机保存的 WebDAV 配置，原目录中的文件保留。',
               '本机 ${p.local} 项，网盘 ${p.remote} 项。内容不同 ${p.differing} 项，远端删除记录 ${p.deleted} 项。',
               if (p.directoryGap != null) '将创建 ${c.directory} 并上传本机内容。',
+              if (incremental)
+                '增量同步需所有设备选择同一新目录，旧位置保留。请先同步并停用旧设备，历史原文等资料需要按新位置授权。',
               '任务会以可读文件存放在此目录，请使用私人目录。',
             ].join('\n\n'),
             p.directoryGap != null ? '创建并同步' : '确认并同步',
@@ -204,6 +212,9 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         },
       );
       if (!mounted) return;
+      if (saved != null && !committed && _editVersion == version) {
+        setState(() => _fill(saved));
+      }
       final result = ref.read(webDavControllerProvider);
       if (committed && result.error) {
         setState(() => error = '已保存，同步未完成。${result.message}');
@@ -497,6 +508,16 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                       secret: true,
                     ),
                     field('同步目录', directory),
+                    QhSwitchTile(
+                      title: const Text('增量同步'),
+                      value: incremental,
+                      onChanged: enabled
+                          ? (value) => setState(() {
+                              incremental = value;
+                              _edit();
+                            })
+                          : null,
+                    ),
                     if (error != null ||
                         (!stale && view.message.isNotEmpty && !view.busy))
                       Padding(

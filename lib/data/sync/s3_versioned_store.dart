@@ -11,7 +11,9 @@ const _moved = S3Error('旧版 S3 快照发生变化，请停止旧设备同步�
 const _invalid = S3Error('S3 迁移清单缺失或不匹配，已停止写入');
 
 class VersionedS3Store implements VersionedStore {
-  VersionedS3Store(this.wire, this.book);
+  VersionedS3Store(this.wire, this.book) {
+    wire.ledger = book;
+  }
   final S3Wire wire;
   final SyncLedger book;
   S3Config get c => wire.config;

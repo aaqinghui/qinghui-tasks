@@ -157,8 +157,16 @@ class S3Schedule {
     _timer = null;
   }
 
-  void request({bool edit = false}) {
+  bool immediate = false;
+  void request({bool edit = false, Duration? retry}) {
     pause();
+    if (immediate) {
+      _timer = Timer(retry ?? Duration.zero, () {
+        _timer = null;
+        unawaited(trigger());
+      });
+      return;
+    }
     final remaining =
         last?.add(const Duration(minutes: 1)).difference(_now()) ??
         Duration.zero;
@@ -196,6 +204,10 @@ abstract class FileSyncController<C extends FileLocation>
 
   void pause() {
     if (_running || !active) return;
+    if (_service.incremental && _service.pending) {
+      _show('请先核对未确认的上传，再暂停同步', error: true);
+      return;
+    }
     _schedule.pause();
     _service.ledger.pause();
     _show('已暂停');
@@ -207,6 +219,8 @@ abstract class FileSyncController<C extends FileLocation>
   bool _foreground = true;
   bool _running = false;
   bool _again = false;
+  int _backoff = 2;
+  bool _otherGroups = true;
   List<DeviceSlot> _devices = [];
   List<S3Conflict> _conflicts = [];
   @override
@@ -221,6 +235,10 @@ abstract class FileSyncController<C extends FileLocation>
     String? previousPending;
     final updates = db.updatesSync.listen((event) {
       if (event.tableName == 'sync_local_state') profileChange = true;
+      if (event.tableName == 'habit_operations' ||
+          event.tableName == 'file_calendars') {
+        _otherGroups = true;
+      }
       if (const {
         'tasks',
         'projects',
@@ -250,11 +268,19 @@ abstract class FileSyncController<C extends FileLocation>
             previousPending != pending &&
             _service.ledger.get(source, 'nick.grant') != null) {
           changed = true;
+          _otherGroups = true;
         }
         previousPending = pending;
       }
       profileChange = false;
-      if (changed && ref.mounted && _enabled) _schedule.request(edit: true);
+      if (changed && ref.mounted) {
+        if (_enabled) _schedule.request(edit: true);
+        if (_service.incremental && !_running) {
+          scheduleMicrotask(() {
+            if (ref.mounted && !_running && _service.queued) _show('');
+          });
+        }
+      }
       changed = false;
     });
     final rollbacks = db.rollbacks.listen((_) {
@@ -278,10 +304,11 @@ abstract class FileSyncController<C extends FileLocation>
       _service.automatic &&
       _service.enabled &&
       !_service.requiresReview &&
-      !_service.pending;
+      (!_service.pending || _service.incremental);
   Future<void> _load() async {
     try {
       await _service.load();
+      _schedule.immediate = _service.incremental;
       if (!ref.mounted) return;
       _conflicts = _service.conflicts;
       final last = _service.last;
@@ -300,6 +327,7 @@ abstract class FileSyncController<C extends FileLocation>
     if (!value) {
       _schedule.pause();
     } else if (_enabled) {
+      _otherGroups = true;
       _schedule.request();
     }
   }
@@ -308,6 +336,7 @@ abstract class FileSyncController<C extends FileLocation>
   /// hooks. Route it through the existing debounce and destination guard.
   void externalCommit(SyncLease ticket) {
     if (_enabled && _service.ledger.lease == ticket) {
+      _otherGroups = true;
       _schedule.request(edit: true);
     }
   }
@@ -318,7 +347,19 @@ abstract class FileSyncController<C extends FileLocation>
       _again = true;
       return;
     }
-    await sync();
+    final retry = _service.retryAfter;
+    if (retry != null && retry.isAfter(DateTime.now())) {
+      _schedule.request(retry: retry.difference(DateTime.now()));
+      return;
+    }
+    final tasksOnly = _service.incremental && !_otherGroups;
+    _otherGroups = false;
+    await _run(
+      '正在同步…',
+      () => _transfer(tasksOnly: tasksOnly),
+      writer: true,
+      transfer: true,
+    );
   }
 
   bool _transferring = false, _transferError = false;
@@ -330,7 +371,17 @@ abstract class FileSyncController<C extends FileLocation>
       transferring: _transferring,
       transferError: _transferError,
       transferMessage: _transferMessage,
-      message: message,
+      message:
+          !busy &&
+              !error &&
+              _service.incremental &&
+              _service.enabled &&
+              _conflicts.isEmpty &&
+              (_service.queued || _service.pending)
+          ? (_service.pending ? '正在核对上传结果' : '已存本机，待上传')
+          : !busy && !error && _service.maintenanceLimited && _conflicts.isEmpty
+          ? '${message.isEmpty ? '任务已同步' : message} · 存储不支持安全清理，旧历史分块仍保留'
+          : message,
       busy: busy,
       automatic: _service.automatic,
       last: _service.last,
@@ -414,7 +465,35 @@ abstract class FileSyncController<C extends FileLocation>
           message = '本机同步状态异常，请检查配置';
         }
         _show(message, error: failed);
-        if (_again && _enabled) _schedule.request(edit: true);
+        _schedule.immediate = _service.incremental;
+        if (failed &&
+            writer &&
+            !switching &&
+            _enabled &&
+            _service.incremental) {
+          _otherGroups = true;
+          _service.deferAutomatic(
+            DateTime.now().add(Duration(seconds: _backoff)),
+          );
+          _schedule.request(retry: Duration(seconds: _backoff));
+          _backoff = (_backoff * 2).clamp(2, 300);
+        } else {
+          if (!failed && writer) {
+            _backoff = 2;
+            _service.deferAutomatic(null);
+          }
+          if (_again && _enabled) {
+            _schedule.request(edit: true);
+          } else if (_enabled &&
+              _service.incremental &&
+              _service.queued &&
+              _conflicts.isEmpty) {
+            final wait = _service.ledger.undoWait;
+            _schedule.request(
+              retry: Duration(milliseconds: wait > 0 ? wait + 20 : 0),
+            );
+          }
+        }
         _again = false;
       }
     }
@@ -435,7 +514,7 @@ abstract class FileSyncController<C extends FileLocation>
     ref.read(organizerControllerProvider.notifier).refresh();
   }
 
-  Future<void> save(
+  Future<C?> save(
     C c,
     String a,
     String s, {
@@ -444,33 +523,42 @@ abstract class FileSyncController<C extends FileLocation>
     bool reviewPrior = false,
     bool Function()? current,
     void Function()? installed,
-  }) => _run(
-    '正在核对同步位置…',
-    () async {
-      final result = await _service.saveAndSync(
-        c,
-        a,
-        s,
-        confirm: confirm,
-        reuseSaved: reuseSaved,
-        reviewPrior: reviewPrior,
-        current: current,
-        installed: () {
-          _transferError = false;
-          _transferring = true;
-          installed?.call();
-        },
-        onCommitted: _afterMerge,
-        progress: (s) => _show(s, busy: true),
-      );
-      if (result == null) return '已取消，原配置未变';
-      _schedule.pause();
-      _schedule.last = DateTime.now();
-      return _summary(result);
-    },
-    writer: true,
-    switching: true,
-  );
+    bool incremental = false,
+  }) async {
+    C? saved;
+    await _run(
+      '正在核对同步位置…',
+      () async {
+        final result = await _service.saveAndSync(
+          c,
+          a,
+          s,
+          confirm: confirm,
+          incremental: incremental,
+          reuseSaved: reuseSaved,
+          reviewPrior: reviewPrior,
+          current: current,
+          installed: () {
+            _transferError = false;
+            _transferring = true;
+            installed?.call();
+          },
+          onCommitted: _afterMerge,
+          progress: (s) => _show(s, busy: true),
+        );
+        if (result == null) return '已取消，原配置未变';
+        saved = _service.config;
+        _schedule.immediate = _service.incremental;
+        _schedule.pause();
+        _schedule.last = DateTime.now();
+        return _summary(result);
+      },
+      writer: true,
+      switching: true,
+    );
+    return saved;
+  }
+
   Future<void> syncNickname(SyncLease ticket) async {
     if (_running) throw const S3Error('请等待本次同步完成');
     await _run('正在核对昵称…', () async {
@@ -481,14 +569,15 @@ abstract class FileSyncController<C extends FileLocation>
   }
 
   Future<void> sync() => _run('正在同步…', _transfer, writer: true, transfer: true);
-  Future<String> _transfer() async {
+  Future<String> _transfer({bool tasksOnly = false}) async {
     _schedule.pause();
     _schedule.last = DateTime.now();
     final result = await _service.sync(
+      tasksOnly: tasksOnly,
       onCommitted: _afterMerge,
       progress: (s) => _show(s, busy: true),
     );
-    if (!ref.mounted) return _summary(result);
+    if (!ref.mounted || tasksOnly) return _summary(result);
     final calendars = await ref.read(calendarGatewayProvider).afterTasks();
     return '${_summary(result)}$calendars';
   }
@@ -510,6 +599,7 @@ abstract class FileSyncController<C extends FileLocation>
   Future<void> automatic(bool enabled) => _run('正在保存…', () async {
     await _service.setAutomatic(enabled);
     if (!enabled) _schedule.pause();
+    if (enabled && _enabled && _service.incremental) _schedule.request();
     return enabled ? '已开启前台自动同步' : '已关闭自动同步';
   });
   Future<void> resolve(S3Conflict c, S3Entity? choice) =>

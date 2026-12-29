@@ -241,6 +241,69 @@ void main() {
       dir.deleteSync(recursive: true);
     });
   });
+  test(
+    'delta nickname DAV authorization stays local while name and task travel',
+    () async {
+      final task = a.repo.createTask(const TaskDraft(title: 'new'));
+      for (final d in [a, b]) {
+        await d.service.saveAndSync(
+          c,
+          c.username,
+          'fixture',
+          incremental: true,
+          confirm: (_) async => true,
+        );
+      }
+      final sa = a.service.config!.source, sb = b.service.config!.source;
+      expect(sa, isNot(sb));
+      expect(a.service.config!.deltaSpace, b.service.config!.deltaSpace);
+      final names = NicknameRepository(a.repo);
+      names.edit('芒种');
+      names.grant(sa, true);
+      await a.service.sync();
+      await b.service.sync();
+      expect(NicknameRepository(b.repo).value, isNull);
+      NicknameRepository(b.repo).grant(sb, true);
+      await b.service.syncNickname(b.repo.ledger.lease);
+      expect(NicknameRepository(b.repo).value, '芒种');
+      b.repo.saveTask(b.repo.findById(task.id)!.copyWith(title: 'received'));
+      NicknameRepository(b.repo).edit('夏至');
+      await b.service.sync();
+      await a.restart();
+      await a.service.sync();
+      expect(NicknameRepository(a.repo).value, '夏至');
+      expect(a.repo.findById(task.id)!.title, 'received');
+    },
+  );
+  test(
+    'delta directory creation requires the approved paths and current draft',
+    () async {
+      final original = {...cloud.dirs};
+      Future<void> save(bool accept, bool current) async {
+        await a.service.saveAndSync(
+          c,
+          c.username,
+          'fixture',
+          incremental: true,
+          current: () => current,
+          confirm: (preview) async {
+            expect(preview.directoryGap, isNotNull);
+            return accept;
+          },
+        );
+      }
+
+      await save(false, true);
+      expect(cloud.dirs, original);
+      await expectLater(save(true, false), throwsA(isA<S3Error>()));
+      expect(a.service.config, isNull);
+      expect(cloud.dirs, original);
+      expect(cloud.uploads, 0);
+      await save(true, true);
+      expect(a.service.incremental, isTrue);
+      expect(cloud.uploads, greaterThan(1));
+    },
+  );
   test('收集箱看板、标签及筛选 WebDAV 双向与个人备份', () async {
     await a.confirm(c);
     await b.confirm(c);

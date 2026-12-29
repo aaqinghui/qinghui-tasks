@@ -140,8 +140,28 @@ Task decodeTask(Json p, {int version = 1}) => Task(
   ],
 );
 
+/// Permanent deletion never needs the original title, notes or relations.
+/// A deterministic, valid local placeholder can cross the existing merge API.
+Json deltaTerminal(Json p) {
+  final instant = _time(p['purgedAt'])!;
+  return encodeTask(
+    Task(
+      id: p['id'],
+      title: '已清除',
+      createdAt: instant,
+      updatedAt: instant,
+      deletedAt: _time(p['deletedAt']) ?? instant,
+      purgedAt: instant,
+    ),
+  );
+}
+
 /// Decode legacy backups without invoking additive import or writing extras.
-Payloads snapshotRows(TaskRepository repo, {BackupDecodeResult? legacy}) {
+Payloads snapshotRows(
+  TaskRepository repo, {
+  BackupDecodeResult? legacy,
+  bool delta = false,
+}) {
   final m = legacy?.metadata;
   final result = <KeyId, Json>{};
   void add(String kind, Json p) {
@@ -152,7 +172,8 @@ Payloads snapshotRows(TaskRepository repo, {BackupDecodeResult? legacy}) {
 
   for (final t in legacy?.tasks ?? repo.listAllForBackup()) {
     if (t.hasUnsupportedRule) throw const S3Error('重复规则暂不支持，请先修正或升级');
-    add('task', encodeTask(t));
+    final row = encodeTask(t);
+    add('task', delta && t.purged ? deltaTerminal(row) : row);
   }
   for (final c in m?.categories ?? repo.listCategories(includeDeleted: true)) {
     add('category', {

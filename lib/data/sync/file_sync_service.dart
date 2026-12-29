@@ -10,6 +10,7 @@ import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 
 import '../../platform/agent_credentials.dart';
 import '../database/qh_database.dart';
+import '../database/delta_queue.dart';
 import '../repositories/task_repository.dart';
 import 's3_codec.dart';
 import 's3_merge.dart';
@@ -18,12 +19,16 @@ import 'file_store.dart';
 import 'webdav_wire.dart';
 import 'nickname_exchange.dart';
 import 'webdav_config.dart';
+import 'delta_store.dart';
+import 'delta_decisions.dart';
+import 'delta_codec.dart';
 import 'habit_exchange.dart';
 import 'habit_files.dart';
 import 's3_versioned_store.dart';
 import 's3_wire.dart';
 import 'history_bundle.dart';
 part 's3_history.dart';
+part 'delta_exchange.dart';
 part 's3_history_directory.dart';
 
 typedef S3Result = ({int pulled, int pushed, int conflicts});
@@ -154,6 +159,8 @@ typedef _Frozen = ({
   int pushed,
   int conflicts,
   String? body,
+  Map<String, List<String>> intents,
+  List<String> undoRequests,
   int revision,
   _HistoryOutput history,
   String historyRevision,
@@ -174,10 +181,13 @@ _Frozen _freeze(
   int? expectedRevision,
   Map<KeyId, String>? choices,
   _HistoryInput history,
+  List<List<String>>? groups,
 ) {
   return repo.runInTransaction(() {
     repo.ledger.guard(ticket);
-    if (repo.ledger.undoWait > 0) throw const S3Error('清除仍可撤销，请稍后再同步');
+    if (groups == null && repo.ledger.undoWait > 0) {
+      throw const S3Error('清除仍可撤销，请稍后再同步');
+    }
     if (expectedRevision != null && repo.ledger.revision != expectedRevision) {
       throw const S3Error('本机内容已变化，请重新确认同步位置');
     }
@@ -187,7 +197,15 @@ _Frozen _freeze(
         repo.historyTextAllowed(source) != history.authorized) {
       throw const S3Error('历史数据或授权已变化，请重新同步');
     }
-    if (repo.heldPurges.isNotEmpty) throw const S3Error('请在删除撤销提示结束后同步');
+    final held = repo.heldPurges;
+    if (groups == null && held.isNotEmpty) throw const S3Error('请在删除撤销提示结束后同步');
+    final intents = groups == null
+        ? <String, List<String>>{}
+        : DeltaQueue.pending(repo.ledger, source);
+    final heldKeys = {
+      for (final id in held) jsonEncode(['task', id]),
+    };
+    intents.removeWhere((_, keys) => keys.any(heldKeys.contains));
     final result = mergeS3(
       repo,
       source,
@@ -199,8 +217,13 @@ _Frozen _freeze(
           history.stageChoice(repo, source, conflict, selected),
       previousSequence: own?.device.sequence ?? 0,
       initialFolders: initialFolders,
+      atomicGroups: groups,
+      heldTasks: held,
     );
     final previous = {for (final e in own?.entities ?? <S3Entity>[]) e.key: e};
+    if (groups != null) {
+      _projectWriter(result.entities, previous, incoming);
+    }
     var pushed = 0;
     for (final e in result.entities) {
       final old = previous[(e['kind'] as String, e['id'] as String)];
@@ -210,14 +233,15 @@ _Frozen _freeze(
       }
     }
     final blocked =
+        groups != null && result.conflicts > 0 ||
         result.conflicts > 0 &&
-        repo.readS3Conflicts(source).any((raw) {
-          final conflict = S3Conflict.parse(raw as Json);
-          return conflict.quarantined ||
-              (conflict.key.$1 == 'task' &&
-                  conflict.local?.deleted == false &&
-                  conflict.others.any((e) => e.deleted));
-        });
+            repo.readS3Conflicts(source).any((raw) {
+              final conflict = S3Conflict.parse(raw as Json);
+              return conflict.quarantined ||
+                  (conflict.key.$1 == 'task' &&
+                      conflict.local?.deleted == false &&
+                      conflict.others.any((e) => e.deleted));
+            });
     final unchanged =
         own != null &&
         own.history != null &&
@@ -230,7 +254,14 @@ _Frozen _freeze(
         history.idleRevision == repo.historyReplicaRevision;
     final output = unchanged
         ? _HistoryOutput(own.history, {})
-        : history.merge(repo, source, writer, result.conflicts, own?.history);
+        : history.merge(
+            repo,
+            source,
+            writer,
+            result.conflicts,
+            own?.history,
+            delta: groups != null,
+          );
     final changed =
         own == null ||
         pushed > 0 ||
@@ -239,7 +270,14 @@ _Frozen _freeze(
             canonical(_historyWire(own.history)) !=
                 canonical(_historyWire(output.root));
     if (blocked) pushed = 0;
-    final body = !blocked && changed
+    final receivingOnly =
+        groups != null &&
+        own == null &&
+        incoming.isNotEmpty &&
+        pushed == 0 &&
+        output.blocks.isEmpty &&
+        _emptyFacts(output.root);
+    final body = !blocked && changed && !receivingOnly
         ? jsonEncode({
             'format': format,
             'version':
@@ -258,7 +296,9 @@ _Frozen _freeze(
             'entities': result.entities,
           })
         : null;
-    if (body != null && utf8.encode(body).length > S3Wire.maxBytes) {
+    if (groups == null &&
+        body != null &&
+        utf8.encode(body).length > S3Wire.maxBytes) {
       throw const S3Error('合并后的快照超过 25 MB，已停止同步');
     }
     return (
@@ -266,6 +306,10 @@ _Frozen _freeze(
       pushed: pushed,
       conflicts: result.conflicts,
       body: body,
+      intents: intents,
+      undoRequests: groups == null || body == null
+          ? <String>[]
+          : _undoRequests(repo.ledger, ticket, body),
       revision: repo.ledger.revision,
       history: output,
       historyRevision: repo.historyReplicaRevision,
@@ -289,6 +333,7 @@ Future<_Frozen> _background(
   int? expectedRevision,
   Map<KeyId, String>? choices,
   _HistoryInput history,
+  List<List<String>>? groups,
 ) => Isolate.run(() {
   final db = QhDatabase.open(path);
   try {
@@ -306,6 +351,7 @@ Future<_Frozen> _background(
       expectedRevision,
       choices,
       history,
+      groups,
     );
   } finally {
     db.close();
@@ -353,14 +399,17 @@ abstract class FileSyncService<C extends FileLocation> {
       ledger.get(_alias, 'prior') != null;
 
   Future<String> _priorSecret(C c) async {
-    if (canReviewPrior && c is WebDavConfig && c.source == config?.source) {
+    if (canReviewPrior &&
+        c is WebDavConfig &&
+        c.storageSource == config?.storageSource) {
       final raw = await _store.read(ledger.get(_alias, 'prior')!);
       if (raw != null) {
         final data = jsonDecode(raw) as Json;
         final old = _decodeConfig(data['config']);
         if (old is WebDavConfig &&
             old.provider == c.provider &&
-            old.source == c.source &&
+            old.storageSource == c.storageSource &&
+            old.deltaSpace == config?.deltaSpace &&
             data['access'] == c.username) {
           return data['secret'] as String;
         }
@@ -371,10 +420,35 @@ abstract class FileSyncService<C extends FileLocation> {
 
   Json _profile = {};
   C? config;
+  bool get incremental => config?.deltaSpace != null;
+  DateTime? get retryAfter {
+    if (!incremental) return null;
+    final value = int.tryParse(ledger.get(config!.source, 'delta:retry') ?? '');
+    return value == null ? null : DateTime.fromMillisecondsSinceEpoch(value);
+  }
+
+  void deferAutomatic(DateTime? until) {
+    if (incremental && enabled) {
+      ledger.put(
+        config!.source,
+        'delta:retry',
+        until?.millisecondsSinceEpoch.toString(),
+      );
+    }
+  }
+
+  bool get queued =>
+      incremental &&
+      ledger.db.select(
+        "SELECT 1 FROM sync_local_state WHERE source=? AND name GLOB 'delta:q:*' LIMIT 1",
+        [config!.source],
+      ).isNotEmpty;
   bool get automatic => _profile['automatic'] == true;
   int? get last => _profile['last'] as int?;
   String get _writer => _profile['writer'];
   String get _binding => _profile['binding'];
+  bool get maintenanceLimited =>
+      incremental && ledger.get(config!.source, 'delta:maintenance') != null;
   bool get pendingHistoryCleanup =>
       config != null && repo.historyGcPendingFor(config!.source, _writer);
   String? get otherCleanupWriter => config == null
@@ -388,7 +462,9 @@ abstract class FileSyncService<C extends FileLocation> {
     if (c == null) return [];
     return [
       for (final value in repo.readS3Conflicts(c.source))
-        S3Conflict.parse(value),
+        if (!incremental ||
+            !isStagedChoice(repo, c.source, S3Conflict.parse(value)))
+          S3Conflict.parse(value),
     ];
   }
 
@@ -472,6 +548,7 @@ abstract class FileSyncService<C extends FileLocation> {
     bool reviewPrior = false,
     bool Function()? current,
     void Function()? installed,
+    bool incremental = false,
     void Function(String)? progress,
     void Function()? onCommitted,
   }) async {
@@ -485,17 +562,83 @@ abstract class FileSyncService<C extends FileLocation> {
       if (ledger.undoWait > 0) throw const S3Error('清除仍可撤销，请稍后再同步');
       final previous = ledger.lease;
       final revision = ledger.revision;
-      ledger.checkSwitch(c.channel, c.source);
-      if (conflicts.isNotEmpty && config?.source != c.source) {
+      var creating = false;
+      if (incremental) {
+        final probe = _factory(c, a, s);
+        try {
+          final bound = await DeltaStore.bind(
+            probe,
+            c,
+            config,
+            a == profile['access'] && s == profile['secret'],
+          );
+          c = bound.$1 as C;
+          creating = bound.$2;
+        } finally {
+          probe.close();
+        }
+      } else if (config?.deltaSpace != null &&
+          config?.storageSource == c.storageSource) {
+        throw const S3Error('此位置已使用增量同步，请勿切换为旧版快照');
+      }
+      final oldConfig = config;
+      final renewing =
+          incremental &&
+              oldConfig != null &&
+              oldConfig.deltaSpace != null &&
+              previous.source == oldConfig.source &&
+              previous.channel == c.channel &&
+              oldConfig.storageSource == c.storageSource &&
+              oldConfig.deltaSpace == c.deltaSpace &&
+              c.source != oldConfig.source
+          ? oldConfig.source
+          : null;
+      if (this.incremental && pending && renewing == null) {
+        throw const S3Error('请先在原位置核对未确认上传');
+      }
+      final originalUpload = renewing == null
+          ? null
+          : ledger.get(renewing, 'upload');
+      ledger.checkSwitch(c.channel, c.source, renewing: renewing);
+      if (renewing == null &&
+          conflicts.isNotEmpty &&
+          config?.source != c.source) {
         throw const S3Error('请先处理原位置的同步冲突');
       }
-      final client = _factory(c, a, s);
+      if (c.deltaSpace != null) DeltaQueue.attach(ledger.db);
+      final rawClient = _factory(c, a, s);
+      final FileStore client = c.deltaSpace == null
+          ? rawClient
+          : DeltaStore(rawClient, c, ledger, creating: creating);
       try {
+        if (!incremental &&
+            (client is VersionedS3Store || client is DeltaWire) &&
+            await DeltaStore.discover(client) != null) {
+          throw const S3Error('此位置使用增量同步，请开启增量同步后重试');
+        }
         if (client is DirectoryStore) client.bypassCache();
         if (client is VersionedStore) await client.open(confirmMigration: true);
-        final before = await _preview(c, client);
-        final approvedGap = client is WebDavWire ? client.missingFrom : null;
-        if (client is WebDavWire) before.counts.directoryGap = client.userGap;
+        // The delta reader only sees the journal. Check the user path and
+        // reject legacy slots on both sides of the confirmation dialog.
+        Future<void> checkDeltaPath() async {
+          if (client is DeltaStore &&
+              rawClient is WebDavWire &&
+              (await rawClient.list()).isNotEmpty) {
+            throw const S3Error('原位置有旧快照，请为增量同步选择新的独立目录');
+          }
+        }
+
+        await checkDeltaPath();
+        final before = await _preview(c, client, renewing: renewing);
+        if (originalUpload != null) {
+          (client as DeltaStore).verifyPrior(originalUpload);
+        }
+        final approvedGap = rawClient is WebDavWire
+            ? rawClient.missingFrom
+            : null;
+        if (rawClient is WebDavWire) {
+          before.counts.directoryGap = rawClient.userGap;
+        }
         Future<HabitComparison> checkHabits() => HabitComparison.read(
           repo.habits,
           c.channel,
@@ -504,12 +647,12 @@ abstract class FileSyncService<C extends FileLocation> {
           (stream, comparison) async {
             if (stream.scope == 'journal' &&
                 c is S3Config &&
-                c.origin.scheme != 'https') {
+                (c as S3Config).origin.scheme != 'https') {
               throw const S3Error('日志传输需要 HTTPS');
             }
             await syncHabitFiles(
               c,
-              client,
+              rawClient,
               stream,
               compare: (groups, hashes) =>
                   comparison.include(stream, groups, hashes),
@@ -528,11 +671,13 @@ abstract class FileSyncService<C extends FileLocation> {
         final incoming = <S3Entity>[];
         if (client is VersionedStore) await client.open(confirmMigration: true);
         final slots = <_Slot>[];
+        await checkDeltaPath();
         final after = await _preview(
           c,
           client,
           collect: incoming,
           slots: slots,
+          renewing: renewing,
         );
         final checkedHabits = await checkHabits();
         if (checkedHabits.digest != initialHabits.digest ||
@@ -541,24 +686,32 @@ abstract class FileSyncService<C extends FileLocation> {
             ledger.lease != previous) {
           throw const S3Error('本机或云端内容已变化，请重新确认同步位置');
         }
+        if (originalUpload != null) {
+          (client as DeltaStore).verifyPrior(originalUpload);
+        }
         void checkCandidate() {
           if (current?.call() == false ||
               ledger.lease != previous ||
               ledger.revision != revision) {
             throw const S3Error('本机或同步位置已变化，请重新核对');
           }
-          ledger.checkSwitch(c.channel, c.source);
+          ledger.checkSwitch(c.channel, c.source, renewing: renewing);
         }
 
-        if (client is WebDavWire) {
+        if (rawClient is WebDavWire) {
           checkCandidate();
-          if (client.missing &&
-              (approvedGap == null || client.missingFrom! < approvedGap)) {
+          if (rawClient.missing &&
+              (approvedGap == null || rawClient.missingFrom! < approvedGap)) {
             throw const S3Error('同步目录已变化，请重新核对');
           }
-          client.setGuard(checkCandidate);
-          if (client.missing) {
-            await client.initialize();
+          rawClient.setGuard(checkCandidate);
+          if (rawClient.missing) {
+            if (client is DeltaStore) {
+              final gap = rawClient.userGap;
+              if (gap != null) await rawClient.createUserDirectory(gap);
+            } else {
+              await rawClient.initialize();
+            }
             if ((await checkHabits()).digest != initialHabits.digest) {
               throw const S3Error('同步内容已变化，请重新核对');
             }
@@ -614,14 +767,18 @@ abstract class FileSyncService<C extends FileLocation> {
         await _store.write(staged, jsonEncode(next));
         final SyncLease ticket;
         try {
-          if (client is WebDavWire) checkCandidate();
+          checkCandidate();
           ticket = repo.runInTransaction(() {
             final acquired = ledger.begin(
               c.channel,
               c.source,
               previous: previous,
               revision: revision,
+              renewing: renewing,
             );
+            if (renewing != null) {
+              _moveDeltaBaseline(renewing, c.source, originalUpload);
+            }
             if (!same || _profile['access'] != a || _profile['secret'] != s) {
               ledger.revokeNickname(c.source);
               HabitExchange.rotateCredentials(repo.habits, c.source);
@@ -630,15 +787,20 @@ abstract class FileSyncService<C extends FileLocation> {
               ledger.put(
                 _alias,
                 'credentialSource',
-                same &&
+                (same || renewing != null) &&
                         config is WebDavConfig &&
-                        (config as WebDavConfig).provider == c.provider &&
+                        (config as WebDavConfig).provider ==
+                            (c as WebDavConfig).provider &&
                         _profile['secret'] != s &&
                         last != null
                     ? c.source
                     : null,
               );
             }
+            if (c.deltaSpace != null) {
+              ledger.put(c.source, 'delta:enabled', c.deltaSpace);
+            }
+            if (creating) ledger.put(c.source, 'delta:bootstrap', c.deltaSpace);
             ledger.put(_alias, 'profile', staged);
             ledger.put(_alias, 'prior', ledger.get(_alias, 'prior') ?? oldKey);
             if (rotate) {
@@ -656,6 +818,7 @@ abstract class FileSyncService<C extends FileLocation> {
         config = c;
         installed?.call();
         try {
+          if (client is DeltaStore) client.guard = () => ledger.guard(ticket);
           if (client is DirectoryStore) {
             client.setGuard(() => ledger.guard(ticket));
             if (client is! WebDavWire) await client.initialize();
@@ -703,7 +866,11 @@ abstract class FileSyncService<C extends FileLocation> {
       if (scope == 'journal' && c is S3Config && c.origin.scheme != 'https') {
         throw const S3Error('日志传输需要 HTTPS');
       }
-      final extra = await syncHabitFiles(c, client, stream);
+      final extra = await syncHabitFiles(
+        c,
+        client is DeltaStore ? client.base : client,
+        stream,
+      );
       result = (
         pulled: result.pulled + extra.pulled,
         pushed: result.pushed + extra.pushed,
@@ -714,7 +881,10 @@ abstract class FileSyncService<C extends FileLocation> {
         ledger.lease == ticket &&
         ledger.get(ticket.source, 'nick.grant') != null) {
       try {
-        await NicknameExchange(repo, ticket).files(c, client);
+        await NicknameExchange(
+          repo,
+          ticket,
+        ).files(c, client is DeltaStore ? client.base : client);
       } on DavError catch (error) {
         if (error.code == 401) ledger.pause(expected: ticket);
         throw const S3HistoryWarning('任务已同步，请核对昵称同步的访问权限');
@@ -731,6 +901,7 @@ abstract class FileSyncService<C extends FileLocation> {
     List<S3Entity>? collect,
     Database? staging,
     List<_Slot>? slots,
+    String? renewing,
   }) async {
     _Slot? own;
     final records = collect ?? <S3Entity>[];
@@ -802,7 +973,7 @@ abstract class FileSyncService<C extends FileLocation> {
         rows.dispose();
       }
     }
-    final local = snapshotRows(repo);
+    final local = snapshotRows(repo, delta: c.deltaSpace != null);
     var differing = 0;
     for (final entry in local.entries) {
       final hash = s3Hash(canonical(entry.value));
@@ -815,10 +986,11 @@ abstract class FileSyncService<C extends FileLocation> {
     final problems = <KeyId, S3Conflict>{};
     final plan = mergeS3(
       repo,
-      c.source,
+      renewing ?? c.source,
       config?.source == c.source ? _writer : const Uuid().v4(),
       records,
       preview: problems,
+      atomicGroups: client is DeltaStore ? client.groups : null,
     );
     final sending = <String>[], receiving = <String>[];
     for (final e in plan.entities) {
@@ -864,6 +1036,7 @@ abstract class FileSyncService<C extends FileLocation> {
       throw const S3Error('请先核对原位置和未完成的上传');
     }
     final ticket = ledger.lease, revision = ledger.revision;
+    if (c.deltaSpace != null) throw const S3Error('增量位置不支持旧快照恢复，请保留原位置并核对同步设备');
     final reader = recoveryReader(c, _profile['secret']);
     if (reader == null) throw const S3Error('该位置不支持只读恢复');
     void guard() {
@@ -937,7 +1110,11 @@ abstract class FileSyncService<C extends FileLocation> {
   });
 
   Future<void> clear() => _exclusive(() async {
+    if (incremental && (pending || conflicts.isNotEmpty || queued)) {
+      throw const S3Error('请先核对增量待发与冲突，再清除配置');
+    }
     final source = config?.source;
+    final clearingDelta = incremental;
     if (source != null) {
       ledger.revokeNickname(source);
       HabitExchange.rotateCredentials(repo.habits, source);
@@ -950,6 +1127,7 @@ abstract class FileSyncService<C extends FileLocation> {
     ledger.put(_alias, 'credentialSource', null);
     ledger.put(_alias, 'prior', null);
     if (source != null) ledger.clearPrefix(source, 'cache:');
+    if (clearingDelta && source != null) ledger.clearPrefix(source, 'delta:');
     _profile = {};
     config = null;
     if (source != null && repo.readS3Conflicts(source).isEmpty) {
@@ -998,7 +1176,10 @@ abstract class FileSyncService<C extends FileLocation> {
       _exclusive(() async {
         final c = config;
         if (c == null) throw const S3Error('请先配置同步位置');
-        final client = _factory(c, _profile['access'], _profile['secret']);
+        final rawClient = _factory(c, _profile['access'], _profile['secret']);
+        final FileStore client = c.deltaSpace == null
+            ? rawClient
+            : DeltaStore(rawClient, c, ledger);
         try {
           if (client is VersionedStore) await client.open();
           return await action(c, client);
@@ -1042,6 +1223,7 @@ abstract class FileSyncService<C extends FileLocation> {
 
   /// Recheck source, binding and sequence after the confirmation dialog.
   Future<void> remove(DeviceSlot slot) => _connected((c, client) async {
+    if (client is DeltaStore) throw const S3Error('请保留增量设备记录，移除前需迁移至新位置');
     if (conflicts.isNotEmpty || pending) throw const S3Error('先处理冲突和待确认上传');
     if (!enabled) throw const S3Error('请先切换到此同步位置');
     final ticket = ledger.lease;
@@ -1139,6 +1321,18 @@ abstract class FileSyncService<C extends FileLocation> {
           throw const S3Error('请先切换到此同步位置');
         }
         ledger.guard(ledger.lease);
+        if (incremental &&
+            repo.runInTransaction(
+              () => resolveAtomicChoice(
+                repo,
+                config!.source,
+                _writer,
+                conflict,
+                selected,
+              ),
+            )) {
+          return;
+        }
         mergeS3(
           repo,
           config!.source,
@@ -1187,6 +1381,12 @@ abstract class FileSyncService<C extends FileLocation> {
         }
         final client = _factory(c, _profile['access'], _profile['secret']);
         try {
+          final lease = ledger.lease;
+          if (c.deltaSpace != null &&
+              await DeltaStore.discover(client) != c.deltaSpace) {
+            throw deltaInvalid;
+          }
+          ledger.guard(lease);
           return await action(
             client is VersionedS3Store ? client.wire : client,
           );
@@ -1199,6 +1399,10 @@ abstract class FileSyncService<C extends FileLocation> {
     final raw = ledger.get(c.source, 'upload');
     if (raw == null) return;
     final Json flight = jsonDecode(raw);
+    if (client is DeltaStore) {
+      await _publishDelta(c, client, ticket, flight);
+      return;
+    }
     final String key = flight['key'];
     final current = await client.read(key);
     ledger.guard(ticket);
@@ -1215,6 +1419,7 @@ abstract class FileSyncService<C extends FileLocation> {
   }
 
   Future<S3Result> sync({
+    bool tasksOnly = false,
     void Function(String)? progress,
     void Function()? onCommitted,
   }) {
@@ -1222,7 +1427,9 @@ abstract class FileSyncService<C extends FileLocation> {
     if (active != null) return active;
     final run =
         _connected<S3Result>((c, client) async {
-          if (ledger.undoWait > 0) throw const S3Error('清除仍可撤销，请稍后再同步');
+          if (client is! DeltaStore && ledger.undoWait > 0) {
+            throw const S3Error('清除仍可撤销，请稍后再同步');
+          }
           c.checkKeyLength();
           final ticket = ledger.lease;
           if (ticket.channel != c.channel || ticket.source != c.source) {
@@ -1233,6 +1440,7 @@ abstract class FileSyncService<C extends FileLocation> {
             client.setGuard(() => ledger.guard(ticket));
             if (pending) client.bypassCache();
           }
+          if (client is DeltaStore) client.guard = () => ledger.guard(ticket);
           await _reconcile(c, client, ticket);
           // Folders alone can vanish without leaving a SQLite tombstone.
           // Record their identities before the first network await.
@@ -1241,6 +1449,30 @@ abstract class FileSyncService<C extends FileLocation> {
           };
           progress?.call('正在读取设备列表…');
           repo.cleanHistory();
+          if (client is DeltaStore &&
+              enabled &&
+              !queued &&
+              !pending &&
+              (!pendingHistoryCleanup || maintenanceLimited) &&
+              conflicts.isEmpty &&
+              repo.heldPurges.isEmpty) {
+            String stamp() =>
+                '${ledger.revision}:${repo.historyReplicaRevision}:${repo.historyTextAllowed(c.source)}:${repo.historyPolicyAllowed(c.source)}';
+            final revision = stamp();
+            if (await client.unchanged(revision) &&
+                stamp() == revision &&
+                !queued) {
+              ledger.guard(ticket);
+              await _write({
+                ..._profile,
+                'last': DateTime.now().millisecondsSinceEpoch,
+              });
+              ledger.guard(ticket);
+              const idle = (pulled: 0, pushed: 0, conflicts: 0);
+              if (tasksOnly) return idle;
+              return _withHabits(c, client, ticket, idle);
+            }
+          }
           final keys = await client.list();
           final migrated = repo.hasS3State(c.source);
           final ownKey = c.slotKey(_writer);
@@ -1313,6 +1545,7 @@ abstract class FileSyncService<C extends FileLocation> {
             onCommitted,
             slots,
           );
+          if (client is DeltaStore && tasksOnly) return taskResult;
           return _withHabits(c, client, ticket, taskResult);
         }).whenComplete(() {
           _active = null;
@@ -1337,6 +1570,9 @@ abstract class FileSyncService<C extends FileLocation> {
   ) async {
     ledger.guard(ticket);
     repo.cleanHistory();
+    final applied = client is DeltaStore
+        ? client.observed
+        : const <String, int>{};
     final authorized = repo.historyTextAllowed(c.source);
     final revision = repo.historyReplicaRevision;
     final receipt = repo.historyReplicaReceipt(c.source, _writer)?.split('.');
@@ -1390,6 +1626,7 @@ abstract class FileSyncService<C extends FileLocation> {
             expectedRevision,
             choices,
             history,
+            client is DeltaStore ? client.groups : null,
           )
         : await _background(
             path,
@@ -1405,6 +1642,7 @@ abstract class FileSyncService<C extends FileLocation> {
             expectedRevision,
             choices,
             history,
+            client is DeltaStore ? client.groups : null,
           );
     ledger.guard(ticket);
     onCommitted?.call();
@@ -1425,7 +1663,7 @@ abstract class FileSyncService<C extends FileLocation> {
         if (own?.history != null) ..._refs(own!.history!, 'blocks'),
         if (own?.history != null) ..._refs(own!.history!, 'text'),
       });
-      progress?.call('正在上传本机快照…');
+      progress?.call(client is DeltaStore ? '正在上传增量…' : '正在上传本机快照…');
       await _writeBlocks(
         client,
         c,
@@ -1435,44 +1673,62 @@ abstract class FileSyncService<C extends FileLocation> {
         checkAccess,
       );
       checkAccess();
-      final flight = jsonEncode({
-        'key': key,
-        'hash': s3Hash(body),
-        'body': body,
-        'bytes': utf8.encode(body).length,
-        'count': (jsonDecode(body)['entities'] as List).length,
-        'epoch': ticket.epoch,
-      });
-      ledger.put(c.source, 'upload', flight);
-      try {
-        await client.put(key, body);
-      } on S3Error catch (e) {
-        if (e != pendingUpload) ledger.put(c.source, 'upload', null);
-        rethrow;
-      } catch (_) {
-        throw pendingUpload;
-      }
-      ledger.guard(ticket);
-      if (client is DirectoryStore ||
-          last == null ||
-          own == null ||
-          result.history.blocks.isNotEmpty) {
-        progress?.call('正在核对云端快照…');
+      if (client is DeltaStore) {
+        final flight = client.plan(body, result.undoRequests, result.intents);
+        flight.addAll({
+          'epoch': ticket.epoch,
+          'fence': result.fence.epoch,
+          'expiry': result.fence.expiry,
+          'authorized': history.authorized,
+        });
+        repo.runInTransaction(() {
+          checkAccess();
+          if (ledger.get(c.source, 'upload') != null) throw pendingUpload;
+          ledger.put(c.source, 'upload', jsonEncode(flight));
+        });
+        if (!await _publishDelta(c, client, ticket, flight)) {
+          throw const S3Error('授权已变化，请重新同步');
+        }
+      } else {
+        final flight = jsonEncode({
+          'key': key,
+          'hash': s3Hash(body),
+          'body': body,
+          'bytes': utf8.encode(body).length,
+          'count': (jsonDecode(body)['entities'] as List).length,
+          'epoch': ticket.epoch,
+        });
+        ledger.put(c.source, 'upload', flight);
         try {
-          if (await client.read(key) != body) throw pendingUpload;
-          if (client is DirectoryStore) {
-            client.accept(
-              key,
-              body,
-              (jsonDecode(body)['entities'] as List).length,
-            );
-          }
+          await client.put(key, body);
+        } on S3Error catch (e) {
+          if (e != pendingUpload) ledger.put(c.source, 'upload', null);
+          rethrow;
         } catch (_) {
           throw pendingUpload;
         }
+        ledger.guard(ticket);
+        if (client is DirectoryStore ||
+            last == null ||
+            own == null ||
+            result.history.blocks.isNotEmpty) {
+          progress?.call('正在核对云端快照…');
+          try {
+            if (await client.read(key) != body) throw pendingUpload;
+            if (client is DirectoryStore) {
+              client.accept(
+                key,
+                body,
+                (jsonDecode(body)['entities'] as List).length,
+              );
+            }
+          } catch (_) {
+            throw pendingUpload;
+          }
+        }
+        ledger.guard(ticket);
+        ledger.put(c.source, 'upload', null);
       }
-      ledger.guard(ticket);
-      ledger.put(c.source, 'upload', null);
     }
     if (client is DirectoryStore) {
       await client.verify(key, null);
@@ -1491,6 +1747,7 @@ abstract class FileSyncService<C extends FileLocation> {
     }
     checkAccess();
     final pending = repo.pendingHistoryBlocks(c.source, _writer);
+    var deferredCleanup = false;
     if (!result.blocked &&
         pending.isNotEmpty &&
         !history.unreadableDirectories.contains(_writer)) {
@@ -1504,20 +1761,34 @@ abstract class FileSyncService<C extends FileLocation> {
       for (final digest in pending) {
         checkAccess();
         if (!retained.contains(digest)) {
+          if (client is DeltaStore && maintenanceLimited) continue;
           try {
             final path = _blockKey(c, _writer, digest);
             await client.remove(path);
             checkAccess();
             if (await client.read(path) != null) throw pendingUpload;
-          } catch (_) {
-            throw const S3HistoryWarning('任务已同步，远端历史分块待清理，请重试');
+          } on FileDeleteUnavailable {
+            checkAccess();
+            if (client is! DeltaStore) {
+              throw const S3HistoryWarning('任务已同步，远端历史分块待清理，请重试');
+            }
+            ledger.put(c.source, 'delta:maintenance', 'no-delete');
+            continue;
+          } on S3Error {
+            checkAccess();
+            if (client is! DeltaStore) {
+              throw const S3HistoryWarning('任务已同步，远端历史分块待清理，请重试');
+            }
+            deferredCleanup = true;
+            break;
           }
         }
         repo.confirmHistoryBlock(c.source, _writer, digest);
       }
     }
     ledger.guard(ticket);
-    if (result.conflicts == 0) {
+    if (result.conflicts == 0 &&
+        !(client is DeltaStore && repo.heldPurges.isNotEmpty)) {
       await _write({
         ..._profile,
         'last': DateTime.now().millisecondsSinceEpoch,
@@ -1527,7 +1798,26 @@ abstract class FileSyncService<C extends FileLocation> {
       // purge hold only after verifying this exact revision and target.
       repo.runInTransaction(() {
         ledger.guard(ticket);
-        if (ledger.revision == result.revision) {
+        if (client is DeltaStore) {
+          ledger.put(c.source, 'delta:applied', '${result.revision}');
+          client.acceptApplied(applied);
+          if (!history.missingText &&
+              history.deferred.isEmpty &&
+              history.missing.isEmpty &&
+              repo.validHistoryFence(result.fence)) {
+            client.rememberClean(
+              applied,
+              _writer,
+              '${result.revision}:${result.historyRevision}:${history.authorized}:${repo.historyPolicyAllowed(c.source)}',
+            );
+          } else {
+            ledger.put(c.source, 'delta:idle', null);
+          }
+          ledger.put(c.source, 'delta:bootstrap', null);
+          if (body == null) {
+            DeltaQueue.confirm(ledger, c.source, result.intents.keys);
+          }
+        } else if (ledger.revision == result.revision) {
           ledger.db.execute(
             "UPDATE transfer_undo SET confirmed=1 WHERE confirmed=0 AND channel=? AND target=?",
             [ticket.channel, ticket.source],
@@ -1549,7 +1839,8 @@ abstract class FileSyncService<C extends FileLocation> {
     if (history.deferred.isNotEmpty) {
       throw const S3HistoryWarning('任务已同步，历史文字正在分批接收，下次同步将继续');
     }
-    if (pendingHistoryCleanup) {
+    if (deferredCleanup) throw const S3HistoryWarning('任务已同步，远端历史分块待清理，请重试');
+    if (pendingHistoryCleanup && !maintenanceLimited) {
       throw const S3HistoryWarning('任务已同步，含有效文字的旧分块待清理，请在信任该位置时开启历史文字同步');
     }
     if (authorized &&

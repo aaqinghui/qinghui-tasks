@@ -34,7 +34,7 @@ class S3Service extends FileSyncService<S3Config> {
     // A bucket or object-key change also needs a new credential decision.
     if (reuseSaved &&
         c.provider == config?.provider &&
-        c.source == config?.source) {
+        c.storageSource == config?.storageSource) {
       if (access.isEmpty) access = profile['access'];
       if (secret.isEmpty && access == profile['access']) {
         secret = profile['secret'];

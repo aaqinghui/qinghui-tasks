@@ -76,7 +76,7 @@ class WebDavService extends FileSyncService<WebDavConfig> {
     if (access != c.username) throw const S3Error('请检查 WebDAV 用户名');
     if (reuseSaved &&
         secret.isEmpty &&
-        c.source == config?.source &&
+        c.storageSource == config?.storageSource &&
         c.provider == config?.provider &&
         access == profile['access']) {
       secret = profile['secret'];

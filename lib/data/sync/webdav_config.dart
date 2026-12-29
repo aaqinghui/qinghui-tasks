@@ -90,7 +90,20 @@ class WebDavConfig implements FileLocation {
       throw _badPath;
     }
   }
-  WebDavConfig._(this.base, this.username, this.root, this.provider);
+  WebDavConfig._(
+    this.base,
+    this.username,
+    this.root,
+    this.provider, [
+    this.deltaSpace,
+    this._grant,
+  ]);
+  @override
+  final String? deltaSpace;
+  final String? _grant;
+  @override
+  WebDavConfig withDelta(String space, String grant) =>
+      WebDavConfig._(base, username, root, provider, space, grant);
   final Uri base;
   final String username;
   final List<String> root;
@@ -134,7 +147,11 @@ class WebDavConfig implements FileLocation {
   @override
   String get service => source;
   @override
-  String get source => s3Hash(
+  String get source => deltaSpace == null
+      ? storageSource
+      : s3Hash(jsonEncode([storageSource, deltaSpace, _grant]));
+  @override
+  String get storageSource => s3Hash(
     jsonEncode(['webdav', 1, base.origin, davSegments(base), username, root]),
   );
   @override
@@ -152,15 +169,23 @@ class WebDavConfig implements FileLocation {
 
   @override
   Map<String, dynamic> toJson() => {
+    if (deltaSpace != null) ...{'space': deltaSpace, 'grant': _grant},
     'address': base.toString(),
     'username': username,
     'directory': directory,
     'provider': provider.name,
   };
-  factory WebDavConfig.fromJson(Map<String, dynamic> j) => WebDavConfig(
-    address: j['address'],
-    username: j['username'],
-    directory: j['directory'],
-    provider: WebDavProvider.values.byName(j['provider']),
-  );
+  factory WebDavConfig.fromJson(Map<String, dynamic> j) {
+    final parsed = WebDavConfig(
+      address: j['address'],
+      username: j['username'],
+      directory: j['directory'],
+      provider: WebDavProvider.values.byName(j['provider']),
+    );
+    if (j['space'] == null) return parsed;
+    if (!s3Uuid.hasMatch(j['space']) || !s3Uuid.hasMatch(j['grant'])) {
+      throw _badPath;
+    }
+    return parsed.withDelta(j['space'], j['grant']);
+  }
 }
