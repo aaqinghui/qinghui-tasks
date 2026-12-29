@@ -157,21 +157,16 @@ abstract final class AgentPromptRules {
 abstract final class AgentPromptTemplate {
   static const maxLength = QhControlPolicy.agentPromptMaxLength;
 
-  static const variables = <(String, String)>[
-    ('time', '当前时间，例如 14:30'),
-    ('date', '今天日期，例如 2026-12-08'),
-    ('datetime', '日期和时间'),
-    ('timezone', 'IANA 时区，例如 Asia/Shanghai'),
-    ('weekday', '星期，例如 星期二'),
+  /// Each variable supplies its wire name, display label and display example.
+  static const variables = <(String, String, String)>[
+    ('time', '当前时间', '14:30'),
+    ('date', '今天日期', '2026-12-08'),
+    ('datetime', '日期和时间', '2026-12-08 14:30'),
+    ('timezone', '时区', 'Asia/Shanghai'),
+    ('weekday', '星期', '星期二'),
   ];
 
-  static const _known = <String>{
-    'time',
-    'date',
-    'datetime',
-    'timezone',
-    'weekday',
-  };
+  static final _known = {for (final variable in variables) variable.$1};
 
   static String? validate(String template) {
     if (template.length > maxLength) {

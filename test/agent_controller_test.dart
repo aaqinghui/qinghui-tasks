@@ -132,7 +132,7 @@ class _ObservingCredentialStore implements AgentCredentialStore {
   final Map<String, String> values = {};
   String profileId = '';
   String? endpointAtLastWrite;
-  bool failNextWrite = false;
+  int rejectedWrites = 0;
 
   @override
   Future<String?> read(String key) async => values[key];
@@ -142,8 +142,8 @@ class _ObservingCredentialStore implements AgentCredentialStore {
     endpointAtLastWrite = profileId.isEmpty
         ? null
         : preferences.getString('agent.apiKeyEndpoint.profile.$profileId');
-    if (failNextWrite) {
-      failNextWrite = false;
+    if (rejectedWrites > 0) {
+      rejectedWrites--;
       throw Exception('vault busy');
     }
     values[key] = value;
@@ -2255,7 +2255,9 @@ void main() {
       );
       expect(store.values['agent.apiKey.profile.${profile.id}'], 'key-two');
 
-      store.failNextWrite = true;
+      // Both the replacement and its compensating write fail. Neither
+      // origin may read an unverified credential, even after reopening.
+      store.rejectedWrites = 2;
       expect(
         await controller.updateProviderProfile(
           profileId: profile.id,
@@ -2268,6 +2270,7 @@ void main() {
         ),
         isFalse,
       );
+      expect(store.rejectedWrites, 0);
       expect(
         preferences.getString('agent.apiKeyEndpoint.profile.${profile.id}'),
         'https://three.example.com',

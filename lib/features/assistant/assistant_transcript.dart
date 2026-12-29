@@ -75,28 +75,19 @@ class _EmptyAssistant extends StatelessWidget {
               ),
               const SizedBox(height: QhSpacing.md),
               Text('清辉助手', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: QhSpacing.sm),
-              Text(
-                configured
-                    ? '可以直接创建、整理和查询任务。'
-                    : hasKey
-                    ? '选择模型后开始对话'
-                    : '先配置模型 API Key',
-                textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
-              ),
-              const SizedBox(height: QhSpacing.md),
-              if (!configured)
-                FilledButton(onPressed: onConfigure, child: const Text('去设置')),
-              if (configured && prompts.isEmpty)
+              if (!configured) ...[
+                const SizedBox(height: QhSpacing.sm),
                 Text(
-                  '还没有自定义提示词',
+                  hasKey ? '选择模型后开始对话' : '先配置模型 API Key',
+                  textAlign: TextAlign.center,
                   style: Theme.of(
                     context,
-                  ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                  ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
                 ),
+                const SizedBox(height: QhSpacing.md),
+                FilledButton(onPressed: onConfigure, child: const Text('去设置')),
+              ],
+              if (prompts.isNotEmpty) const SizedBox(height: QhSpacing.md),
               if (prompts.isNotEmpty)
                 Wrap(
                   alignment: WrapAlignment.center,

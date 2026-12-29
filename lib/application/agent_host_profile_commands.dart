@@ -134,35 +134,20 @@ extension _AgentHostProfileCommands on AgentHostController {
       ]);
     }
     final previous = _hostState.settings;
-    final credentialKey = _profileCredentialKey(targetId);
     final trimmedKey = apiKey.trim();
     final trustedKey = _hostState.keyProfileIds.contains(targetId);
     final endpoint = _credentialEndpoint(uri);
     final storedEndpoint = _preferences.getString(
       _profileEndpointKey(targetId),
     );
-    if (trimmedKey.isNotEmpty) {
-      await _preferences.setString(_profileEndpointKey(targetId), endpoint);
-      try {
-        await _credentials.write(credentialKey, trimmedKey);
-      } catch (_) {
-        _invalidateProfileKeyState(targetId);
-        if (_hostRef.mounted) {
-          _hostState = _hostState.copyWith(error: '无法写入安全凭据，请重试');
-        }
-        return false;
-      }
-    }
-    final bool hasKey;
-    try {
-      hasKey = (await _credentials.read(credentialKey))?.isNotEmpty == true;
-    } catch (_) {
-      if (trimmedKey.isNotEmpty) _invalidateProfileKeyState(targetId);
-      if (_hostRef.mounted) {
-        _hostState = _hostState.copyWith(error: '无法读取安全凭据，请重试');
-      }
-      return false;
-    }
+    final credential = await _prepareProfileCredential(
+      targetId,
+      endpoint,
+      storedEndpoint,
+      trimmedKey,
+    );
+    if (credential == null) return false;
+    final hasKey = credential.hasKey;
     if (trimmedKey.isEmpty && hasKey && storedEndpoint != endpoint) {
       if (_hostRef.mounted) {
         _hostState = _hostState.copyWith(error: '模型 API 地址已变更，请重新填写 API Key');
@@ -201,9 +186,21 @@ extension _AgentHostProfileCommands on AgentHostController {
             for (final profile in profiles)
               if (profile.id == target.id) target else profile,
           ];
-    await _writeProfilesAsync(profilesNext, target.id, target);
-    await _preferences.setString(_thinkingKey, thinkingLevel);
-    await _preferences.setString(_promptKey, normalizedPrompt);
+    if (!await _writeProfilesAsync(
+      profilesNext,
+      target.id,
+      target,
+      extra: {_thinkingKey: thinkingLevel, _promptKey: normalizedPrompt},
+    )) {
+      if (trimmedKey.isNotEmpty) {
+        await _restoreProfileCredential(
+          target.id,
+          credential.previous,
+          storedEndpoint,
+        );
+      }
+      return false;
+    }
     if (hasKey) {
       await _mirrorLegacyKey(target);
     } else {
@@ -291,7 +288,9 @@ extension _AgentHostProfileCommands on AgentHostController {
       enabled: true,
     );
     final profilesNext = [..._hostState.providerProfiles, profile];
-    await _writeProfilesAsync(profilesNext, profile.id, profile);
+    if (!await _writeProfilesAsync(profilesNext, profile.id, profile)) {
+      return null;
+    }
     if (!_hostRef.mounted) return null;
     final keys = _keySets(profilesNext, _hostState.keyProfileIds);
     _hostState = _hostState.copyWith(
@@ -358,35 +357,20 @@ extension _AgentHostProfileCommands on AgentHostController {
         selected = cleanModels.first.id;
       }
     }
-    final credentialKey = _profileCredentialKey(profileId);
     final trimmedKey = apiKey.trim();
     final trustedKey = _hostState.keyProfileIds.contains(profileId);
     final endpoint = _credentialEndpoint(uri);
     final storedEndpoint = _preferences.getString(
       _profileEndpointKey(profileId),
     );
-    if (trimmedKey.isNotEmpty) {
-      await _preferences.setString(_profileEndpointKey(profileId), endpoint);
-      try {
-        await _credentials.write(credentialKey, trimmedKey);
-      } catch (_) {
-        _invalidateProfileKeyState(profileId);
-        if (_hostRef.mounted) {
-          _hostState = _hostState.copyWith(error: '无法写入安全凭据，请重试');
-        }
-        return false;
-      }
-    }
-    final bool hasKey;
-    try {
-      hasKey = (await _credentials.read(credentialKey))?.isNotEmpty == true;
-    } catch (_) {
-      if (trimmedKey.isNotEmpty) _invalidateProfileKeyState(profileId);
-      if (_hostRef.mounted) {
-        _hostState = _hostState.copyWith(error: '无法读取安全凭据，请重试');
-      }
-      return false;
-    }
+    final credential = await _prepareProfileCredential(
+      profileId,
+      endpoint,
+      storedEndpoint,
+      trimmedKey,
+    );
+    if (credential == null) return false;
+    final hasKey = credential.hasKey;
     if (!hasKey) {
       _hostState = _hostState.copyWith(error: '请填写 API Key');
       return false;
@@ -414,7 +398,16 @@ extension _AgentHostProfileCommands on AgentHostController {
     final activeProfile = activeId == profileId
         ? updated
         : _selectActiveProfile(profilesNext, activeId);
-    await _writeProfilesAsync(profilesNext, activeId, activeProfile);
+    if (!await _writeProfilesAsync(profilesNext, activeId, activeProfile)) {
+      if (trimmedKey.isNotEmpty) {
+        await _restoreProfileCredential(
+          profileId,
+          credential.previous,
+          storedEndpoint,
+        );
+      }
+      return false;
+    }
     if (activeId == profileId) await _mirrorLegacyKey(updated);
     if (!_hostRef.mounted) return false;
     final keyProfileIds = {..._hostState.keyProfileIds, profileId};
@@ -471,7 +464,13 @@ extension _AgentHostProfileCommands on AgentHostController {
       _hostState = _hostState.copyWith(error: '');
       return true;
     }
-    await _writeProfilesAsync(_hostState.providerProfiles, profileId, target);
+    if (!await _writeProfilesAsync(
+      _hostState.providerProfiles,
+      profileId,
+      target,
+    )) {
+      return false;
+    }
     if (!_hostRef.mounted) return false;
     final hasKey = _hostState.keyProfileIds.contains(profileId);
     _modelsTimeout?.cancel();
@@ -516,7 +515,9 @@ extension _AgentHostProfileCommands on AgentHostController {
     ];
     final hasKey = _hostState.keyProfileIds.contains(profileId);
     if (previousActiveId != profileId) {
-      await _writeProfilesAsync(profilesNext, profileId, updatedTarget);
+      if (!await _writeProfilesAsync(profilesNext, profileId, updatedTarget)) {
+        return false;
+      }
       if (!_hostRef.mounted) return false;
       _modelsTimeout?.cancel();
       _hostState = _hostState.copyWith(
@@ -532,7 +533,9 @@ extension _AgentHostProfileCommands on AgentHostController {
       if (hasKey) await _mirrorLegacyKey(updatedTarget);
       if (_transport != null) await _replaceTransport();
     } else {
-      await _writeProfilesAsync(profilesNext, profileId, updatedTarget);
+      if (!await _writeProfilesAsync(profilesNext, profileId, updatedTarget)) {
+        return false;
+      }
       if (!_hostRef.mounted) return false;
       _hostState = _hostState.copyWith(
         settings: _hostState.settings.copyWith(model: normalized),
@@ -583,7 +586,13 @@ extension _AgentHostProfileCommands on AgentHostController {
       nextActiveId = _selectActiveProfile(profilesNext, '').id;
     }
     final activeProfile = _selectActiveProfile(profilesNext, nextActiveId);
-    await _writeProfilesAsync(profilesNext, activeProfile.id, activeProfile);
+    if (!await _writeProfilesAsync(
+      profilesNext,
+      activeProfile.id,
+      activeProfile,
+    )) {
+      return false;
+    }
     if (!_hostRef.mounted) return false;
     final activeChanged = _hostState.activeProfileId != activeProfile.id;
     _hostState = _hostState.copyWith(
@@ -639,7 +648,7 @@ extension _AgentHostProfileCommands on AgentHostController {
         for (final item in _hostState.providerProfiles)
           if (item.id == updated.id) updated else item,
       ];
-      await _writeProfilesAsync(profilesNext, updated.id, updated);
+      if (!await _writeProfilesAsync(profilesNext, updated.id, updated)) return;
       if (!_hostRef.mounted) return;
       _hostState = _hostState.copyWith(
         settings: _hostState.settings.copyWith(model: normalized),

@@ -1,6 +1,8 @@
 // Agent settings pages for providers, credentials, tools and prompt library.
 // Credentials are written only through the platform secure store; endpoint
 // binding and provider profile changes invalidate stale runtime sessions.
+import 'dart:async';
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -13,6 +15,7 @@ import '../../domain/models/agent.dart';
 import '../../platform/agent_connectivity.dart';
 
 part 'assistant_add_model.dart';
+part 'assistant_connection_fields.dart';
 part 'assistant_model_picker.dart';
 part 'assistant_prompt_settings.dart';
 part 'assistant_provider_settings.dart';
@@ -61,22 +64,54 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   bool _probing = false;
   bool? _reachable;
 
+  int _probeEpoch = 0;
+  String? _keyOrigin;
+  bool _needsKey = false;
+  bool _needsReconnect = false;
+  final _nameFocus = FocusNode();
+  final _scroll = ScrollController();
+
+  String get _endpoint => AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api);
+  String? get _origin => AgentProviderCatalog.credentialOrigin(_endpoint);
+
+  // Returning to the saved origin may reuse its trusted credential. Never
+  // resurrect the discarded draft, even when the URL returns to its old value.
+  bool _requiresReplacement(
+    AgentHostState state,
+    AgentProviderProfileConfig profile,
+  ) {
+    if (!state.keyProfileIds.contains(profile.id)) return _needsKey;
+    return _origin != AgentProviderCatalog.credentialOrigin(profile.baseUrl);
+  }
+
+  void _connectionEdited() {
+    _probeEpoch++;
+    _probing = false;
+    _reachable = null;
+    _localError = '';
+    _needsReconnect = false;
+    // Only discard a draft secret. An address edit must never touch the vault.
+    if (_apiKey.text.isNotEmpty && (_origin == null || _origin != _keyOrigin)) {
+      _apiKey.clear();
+      _keyOrigin = null;
+      _apiKeyVisible = false;
+      _needsKey = true;
+    }
+  }
+
   Future<void> _checkEndpoint() async {
-    final url = AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api);
+    if (_probing || _saving) return;
+    final epoch = ++_probeEpoch;
     setState(() {
       _probing = true;
       _reachable = null;
     });
-    final reachable = await const AgentConnectivityProbe(
-      timeout: Duration(seconds: 8),
-    ).isReachable(url);
-    if (!mounted) return;
+    final probe = ref.read(agentAddressProbeProvider);
+    final reachable = await probe(_endpoint);
+    if (!mounted || epoch != _probeEpoch) return;
     setState(() {
       _probing = false;
-      // A delayed probe must not label an address edited in the meantime.
-      if (url == AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api)) {
-        _reachable = reachable;
-      }
+      _reachable = reachable;
     });
   }
 
@@ -108,6 +143,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
 
   @override
   void dispose() {
+    _nameFocus.dispose();
+    _scroll.dispose();
     _name.dispose();
     _baseUrl.dispose();
     _apiKey.dispose();
@@ -118,17 +155,18 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   void _selectApi(String value) {
     setState(() {
       _api = value;
-      _reachable = null;
       final current = _baseUrl.text.trim();
       final defaults = _template.baseUrls.values.toSet();
       if (current.isEmpty || defaults.contains(current)) {
         _baseUrl.text = _template.baseUrlFor(value);
       }
-      _localError = '';
+      _connectionEdited();
     });
   }
 
   Future<bool> _save({bool forRefresh = false}) async {
+    if (_saving) return false;
+    if (!forRefresh) FocusScope.of(context).unfocus();
     final state = ref.read(agentHostControllerProvider);
     final profile = _findProfile(state.providerProfiles, _profileId);
     if (profile == null) {
@@ -137,17 +175,22 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
     final name = _name.text.trim();
     final url = _baseUrl.text.trim();
-    if (name.isEmpty) {
-      setState(() => _localError = '名称不能为空');
+    if (name.isEmpty || name.length > 30) {
+      setState(() {
+        _advancedOpen = true;
+        _localError = name.isEmpty ? '名称不能为空' : '名称不能超过 30 个字符';
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      if (!forRefresh) _nameFocus.requestFocus();
       return false;
     }
-    if (name.length > 30) {
-      setState(() => _localError = '名称不能超过 30 个字符');
-      return false;
-    }
-    if (!url.toLowerCase().startsWith('http://') &&
-        !url.toLowerCase().startsWith('https://')) {
+    if (_origin == null) {
       setState(() => _localError = '模型 API 地址格式不正确');
+      return false;
+    }
+    if ((_apiKey.text.trim().isEmpty && _requiresReplacement(state, profile)) ||
+        (_apiKey.text.trim().isNotEmpty && _keyOrigin != _origin)) {
+      setState(() => _localError = '模型 API 地址已变更，请重新填写 API Key');
       return false;
     }
     if (_models.isEmpty && !forRefresh) {
@@ -164,46 +207,100 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     setState(() {
       _saving = true;
       _localError = '';
+      _needsReconnect = false;
     });
     final controller = ref.read(agentHostControllerProvider.notifier);
-    final ok = await controller.updateProviderProfile(
-      profileId: _profileId,
-      name: name,
-      api: _api,
-      baseUrl: url,
-      model: _selectedModel,
-      models: _models,
-      apiKey: _apiKey.text,
-      allowEmptyModels: forRefresh,
-    );
-    if (!mounted) return false;
-    if (!ok) {
-      final message = ref.read(agentHostControllerProvider).error;
-      setState(() {
-        _saving = false;
-        _localError = message;
-      });
-      return false;
-    }
-    if (profile.enabled && state.activeProfileId != _profileId) {
-      final activated = await controller.selectProviderProfile(_profileId);
+    try {
+      final ok = await controller.updateProviderProfile(
+        profileId: _profileId,
+        name: name,
+        api: _api,
+        baseUrl: url,
+        model: _selectedModel,
+        models: _models,
+        apiKey: _apiKey.text,
+        allowEmptyModels: forRefresh,
+      );
       if (!mounted) return false;
-      if (!activated) {
-        setState(() => _saving = false);
+      if (!ok) {
+        setState(
+          () => _localError = ref.read(agentHostControllerProvider).error,
+        );
         return false;
       }
-    }
-    if (!mounted) return false;
-    _apiKey.clear();
-    if (!forRefresh) {
-      Navigator.of(context).pop();
+      _apiKey.clear();
+      _apiKeyVisible = false;
+      _keyOrigin = null;
+      _baseUrl.text = _endpoint;
+      if (profile.enabled && state.activeProfileId != _profileId) {
+        final activated = await controller.selectProviderProfile(_profileId);
+        if (!mounted) return false;
+        if (!activated) {
+          setState(() => _localError = '配置已保存，切换提供商失败，请重试');
+          return false;
+        }
+      }
+      final current = ref.read(agentHostControllerProvider);
+      if (current.activeProfileId == _profileId &&
+          current.started &&
+          !current.ready) {
+        setState(() {
+          _needsReconnect = true;
+          _localError = '配置已保存，重连后生效';
+        });
+        return false;
+      }
+      if (!forRefresh && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
       return true;
+    } catch (_) {
+      if (mounted) setState(() => _localError = '保存失败，请重试');
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    setState(() => _saving = false);
-    return true;
   }
 
+  bool _hasDraft(AgentProviderProfileConfig profile) =>
+      _apiKey.text.isNotEmpty ||
+      _name.text != profile.name ||
+      _api != profile.api ||
+      _baseUrl.text != profile.baseUrl ||
+      _selectedModel != profile.selectedModel ||
+      _models.length != profile.models.length ||
+      _models.asMap().entries.any(
+        (e) =>
+            e.value.id != profile.models[e.key].id ||
+            e.value.name != profile.models[e.key].name,
+      );
+
   Future<void> _openProviders() async {
+    final profile = _findProfile(
+      ref.read(agentHostControllerProvider).providerProfiles,
+      _profileId,
+    );
+    if (profile != null && _hasDraft(profile)) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('有未保存的改动'),
+          content: const Text('切换或新增提供商将放弃这些改动。直接返回会保留输入。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('继续编辑'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('查看提供商'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || proceed != true) return;
+    }
     final selectedId = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const AgentProvidersPage()),
     );
@@ -221,7 +318,9 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     final selected = await showModalBottomSheet<AgentProfileModel>(
       context: context,
       useSafeArea: true,
+      enableDrag: false,
       isScrollControlled: true,
+      sheetAnimationStyle: qhSheetMotion(context),
       backgroundColor: QhPalette.of(context).surface,
       builder: (_) => _ModelPicker(
         profileId: _profileId,
@@ -259,7 +358,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         ref.read(agentHostControllerProvider).activeProfileId != _profileId) {
       return '提供商已更改，请重新打开';
     }
-    await ref.read(agentHostControllerProvider.notifier).requestModels();
+    // Catalog loading is cancellable navigation; only the local commit locks the sheet.
+    unawaited(ref.read(agentHostControllerProvider.notifier).requestModels());
     return '';
   }
 
@@ -337,96 +437,122 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
             showError: false,
           );
 
-    return Scaffold(
-      appBar: AppBar(
-        leadingWidth: QhControl.minTouch + QhSpacing.xxl,
-        leading: TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+    final edited =
+        _api != profile.api ||
+        _endpoint != profile.baseUrl ||
+        _apiKey.text.isNotEmpty;
+    final requiresReplacement = _requiresReplacement(state, profile);
+    return _SubmissionGuard(
+      busy: _saving,
+      child: Scaffold(
+        appBar: AppBar(
+          leadingWidth: QhControl.minTouch + QhSpacing.xxl,
+          leading: TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          title: const Text('模型与连接'),
+          actions: [
+            TextButton(
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      final saved = await _save();
+                      if (!saved && mounted && _scroll.hasClients) {
+                        _scroll.jumpTo(0);
+                      }
+                    },
+              child: Text(
+                _saving
+                    ? '保存中…'
+                    : profile.enabled && state.activeProfileId != _profileId
+                    ? '保存并使用'
+                    : '保存',
+              ),
+            ),
+          ],
         ),
-        title: const Text('模型与连接'),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => _save(),
-            child: Text(
-              _saving
-                  ? '保存中…'
-                  : profile.enabled && state.activeProfileId != _profileId
-                  ? '保存并使用'
-                  : '保存',
+        body: SafeArea(
+          top: false,
+          child: ListTileTheme(
+            data: ListTileTheme.of(context).copyWith(
+              titleTextStyle: text.bodyLarge?.copyWith(color: palette.ink),
+              subtitleTextStyle: secondary,
+              iconColor: palette.mutedStrong,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.md,
+              ),
             ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: ListTileTheme(
-          data: ListTileTheme.of(context).copyWith(
-            titleTextStyle: text.bodyLarge?.copyWith(color: palette.ink),
-            subtitleTextStyle: secondary,
-            iconColor: palette.mutedStrong,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.md,
-            ),
-          ),
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              0,
-              QhSpacing.md,
-              QhSpacing.xxl,
-            ),
-            children: [
-              if (shownError.isNotEmpty) _ErrorBanner(shownError),
-              const QhSettingsSectionTitle('模型提供商'),
-              QhSectionCard(
-                margin: EdgeInsets.zero,
-                children: [
-                  ListTile(
-                    title: const Text('提供商列表'),
-                    subtitle: Wrap(
-                      spacing: QhSpacing.xs,
-                      children: [
-                        Text(
+            child: ListView(
+              controller: _scroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.md,
+                0,
+                QhSpacing.md,
+                QhSpacing.xxl,
+              ),
+              children: [
+                if (shownError.isNotEmpty) _ErrorBanner(shownError),
+                if (_needsReconnect)
+                  TextButton(
+                    onPressed: () async {
+                      if (_saving) return;
+                      setState(() => _saving = true);
+                      try {
+                        await ref
+                            .read(agentHostControllerProvider.notifier)
+                            .reconnect();
+                        if (mounted &&
+                            ref.read(agentHostControllerProvider).ready) {
+                          setState(() {
+                            _needsReconnect = false;
+                            _localError = '';
+                          });
+                        }
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
+                    },
+                    child: const Text('重连'),
+                  ),
+                const QhSettingsSectionTitle('模型提供商'),
+                QhSectionCard(
+                  margin: EdgeInsets.zero,
+                  children: [
+                    Tooltip(
+                      message: '提供商列表',
+                      child: ListTile(
+                        title: Text(
                           _name.text.trim().isEmpty
                               ? profile.name
                               : _name.text.trim(),
                         ),
-                        Text(
-                          connection.label,
-                          style: secondary?.copyWith(color: connection.color),
+                        subtitle: Text(
+                          edited ? '未保存' : connection.label,
+                          style: secondary?.copyWith(
+                            color: edited
+                                ? palette.mutedStrong
+                                : connection.color,
+                          ),
                         ),
-                      ],
-                    ),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: _saving ? null : _openProviders,
-                  ),
-                  ListTile(
-                    key: const ValueKey('agent-provider-advanced'),
-                    title: const Text('名称与接口协议'),
-                    subtitle: _advancedOpen ? null : Text(_protocolLabel(_api)),
-                    trailing: Icon(
-                      _advancedOpen
-                          ? Symbols.expand_less_rounded
-                          : Symbols.expand_more_rounded,
-                    ),
-                    onTap: () => setState(() => _advancedOpen = !_advancedOpen),
-                  ),
-                  if (_advancedOpen)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        QhSpacing.md,
-                        0,
-                        QhSpacing.md,
-                        QhSpacing.md,
+                        trailing: const Icon(Symbols.chevron_right_rounded),
+                        onTap: _saving ? null : _openProviders,
                       ),
+                    ),
+                    _ProtocolSection(
+                      expanded: _advancedOpen,
+                      label: _protocolLabel(_api),
+                      onTap: () {
+                        if (_advancedOpen) FocusScope.of(context).unfocus();
+                        setState(() => _advancedOpen = !_advancedOpen);
+                      },
                       child: Column(
                         children: [
-                          const SizedBox(height: QhSpacing.xs),
                           TextField(
                             key: const ValueKey('agent-provider-name'),
                             controller: _name,
+                            focusNode: _nameFocus,
                             maxLength: 30,
                             decoration: const InputDecoration(
                               labelText: '显示名称',
@@ -449,203 +575,162 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                         ],
                       ),
                     ),
-                ],
-              ),
-              const QhSettingsSectionTitle('接口与密钥'),
-              QhSectionCard(
-                margin: EdgeInsets.zero,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(QhSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _baseUrl,
-                          keyboardType: TextInputType.url,
-                          decoration: const InputDecoration(
-                            labelText: 'API 地址',
-                            hintText: 'https://',
-                          ),
-                          onChanged: (_) => setState(() {
-                            _localError = '';
-                            _reachable = null;
-                          }),
-                        ),
-                        if (AgentProviderCatalog.chatBaseUrl(
-                              _baseUrl.text,
-                              _api,
-                            ) !=
-                            _baseUrl.text.trim())
-                          Text(
-                            'System One 用于分类。保存后将使用 OpenCode Go 的 openai/v1 对话接口。',
-                            style: secondary,
-                          ),
-                        const SizedBox(height: QhSpacing.md),
-                        TextField(
-                          key: const ValueKey('agent-api-key'),
-                          controller: _apiKey,
-                          obscureText: !_apiKeyVisible,
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          decoration: InputDecoration(
-                            labelText: 'API Key',
-                            hintText: keyStored ? '已安全保存，留空不修改' : '请输入 API Key',
-                            suffixIcon: IconButton(
-                              tooltip: _apiKeyVisible
-                                  ? '隐藏 API Key'
-                                  : '显示 API Key',
-                              onPressed: () => setState(
-                                () => _apiKeyVisible = !_apiKeyVisible,
-                              ),
-                              icon: Icon(
-                                _apiKeyVisible
-                                    ? Symbols.visibility_off_rounded
-                                    : Symbols.visibility_rounded,
-                              ),
+                  ],
+                ),
+                const QhSettingsSectionTitle('接口与密钥'),
+                QhSectionCard(
+                  margin: EdgeInsets.zero,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(QhSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _baseUrl,
+                            keyboardType: TextInputType.url,
+                            decoration: _connectionDecoration(context).copyWith(
+                              labelText: 'API 地址',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
+                              hintText: 'https://',
                             ),
+                            onChanged: (_) => setState(_connectionEdited),
                           ),
-                          onChanged: (_) => setState(() => _localError = ''),
-                        ),
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: QhSpacing.xs,
-                          children: [
-                            TextButton(
-                              onPressed: _probing || _saving
-                                  ? null
-                                  : _checkEndpoint,
-                              child: Text(_probing ? '正在检查…' : '测试地址连通性'),
+                          if (AgentProviderCatalog.chatBaseUrl(
+                                _baseUrl.text,
+                                _api,
+                              ) !=
+                              _baseUrl.text.trim())
+                            Text(
+                              'System One 用于分类。保存后将使用 OpenCode Go 的 openai/v1 对话接口。',
+                              style: secondary,
                             ),
-                            if (_reachable != null)
-                              Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  _reachable! ? '地址可达' : '无法连接，请检查地址和网络',
-                                  style: secondary?.copyWith(
-                                    color: _reachable!
-                                        ? palette.green
-                                        : palette.highRed,
-                                  ),
+                          const Divider(height: QhSpacing.lg),
+                          TextField(
+                            key: const ValueKey('agent-api-key'),
+                            controller: _apiKey,
+                            obscureText: !_apiKeyVisible,
+                            enableSuggestions: false,
+                            autocorrect: false,
+                            decoration: _connectionDecoration(context).copyWith(
+                              labelText: 'API Key',
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.always,
+                              hintText: requiresReplacement
+                                  ? '请重新填写 API Key'
+                                  : keyStored
+                                  ? '已保存，留空不修改'
+                                  : '请输入 API Key',
+                              suffixIcon: IconButton(
+                                tooltip: _apiKeyVisible
+                                    ? '隐藏 API Key'
+                                    : '显示 API Key',
+                                onPressed: () => setState(
+                                  () => _apiKeyVisible = !_apiKeyVisible,
+                                ),
+                                icon: Icon(
+                                  _apiKeyVisible
+                                      ? Symbols.visibility_off_rounded
+                                      : Symbols.visibility_rounded,
                                 ),
                               ),
-                          ],
+                            ),
+                            onChanged: (value) => setState(() {
+                              _keyOrigin = _origin;
+                              if (value.trim().isNotEmpty) _needsKey = false;
+                              _localError = '';
+                            }),
+                          ),
+                          const SizedBox(height: QhSpacing.sm),
+                          _AddressTest(
+                            probing: _probing,
+                            reachable: _reachable,
+                            onTest: _checkEndpoint,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const Expanded(child: QhSettingsSectionTitle('已添加模型')),
+                    if (_models.isNotEmpty)
+                      IconButton(
+                        tooltip: '搜索模型',
+                        onPressed: () {
+                          setState(() {
+                            _searchOpen = !_searchOpen;
+                            if (!_searchOpen) _search.clear();
+                          });
+                        },
+                        icon: const Icon(Symbols.search_rounded),
+                      ),
+                    IconButton(
+                      tooltip: '添加模型',
+                      onPressed: _saving ? null : _addModel,
+                      icon: const Icon(Symbols.add_rounded),
+                    ),
+                  ],
+                ),
+                QhSectionCard(
+                  margin: EdgeInsets.zero,
+                  children: [
+                    if (_searchOpen && _models.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(QhSpacing.sm),
+                        child: TextField(
+                          controller: _search,
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            hintText: '搜索模型',
+                            prefixIcon: Icon(Symbols.search_rounded),
+                          ),
+                          onChanged: (_) => setState(() {}),
                         ),
-                        Text(
-                          '只检查服务器地址和端口是否可达，不验证 API Key 或模型。',
+                      ),
+                    if (visibleModels.isEmpty)
+                      ListTile(
+                        title: Text(
+                          _models.isEmpty ? '还没有模型' : '没有匹配的模型',
                           style: secondary,
                         ),
-                        if (keyStored)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed:
-                                  _saving ||
-                                      _profileId != state.activeProfileId ||
-                                      !state.settings.hasApiKey
-                                  ? null
-                                  : () async {
-                                      final ok = await ref
-                                          .read(
-                                            agentHostControllerProvider
-                                                .notifier,
-                                          )
-                                          .clearApiKey();
-                                      if (!mounted || ok) return;
-                                      setState(() {
-                                        _localError = ref
-                                            .read(agentHostControllerProvider)
-                                            .error;
-                                      });
-                                    },
-                              style: TextButton.styleFrom(
-                                foregroundColor: palette.mutedStrong,
-                              ),
-                              child: const Text('清除已保存的 API Key'),
-                            ),
+                      ),
+                    for (final model in visibleModels)
+                      ListTile(
+                        selected: model.id == _selectedModel,
+                        selectedColor: palette.primary,
+                        leading: Icon(
+                          model.id == _selectedModel
+                              ? Symbols.check_circle_rounded
+                              : Symbols.radio_button_unchecked_rounded,
+                        ),
+                        title: Text(model.displayName),
+                        subtitle: model.displayName == model.id
+                            ? null
+                            : Text(model.id),
+                        trailing: IconButton(
+                          tooltip: '移除模型',
+                          onPressed: _saving ? null : () => _removeModel(model),
+                          icon: Icon(
+                            Symbols.delete_outline_rounded,
+                            color: palette.mutedStrong,
                           ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  const Expanded(child: QhSettingsSectionTitle('已添加模型')),
-                  if (_models.isNotEmpty)
-                    IconButton(
-                      tooltip: '搜索模型',
-                      onPressed: () {
-                        setState(() {
-                          _searchOpen = !_searchOpen;
-                          if (!_searchOpen) _search.clear();
-                        });
-                      },
-                      icon: const Icon(Symbols.search_rounded),
-                    ),
-                  IconButton(
-                    tooltip: '添加模型',
-                    onPressed: _saving ? null : _addModel,
-                    icon: const Icon(Symbols.add_rounded),
-                  ),
-                ],
-              ),
-              QhSectionCard(
-                margin: EdgeInsets.zero,
-                children: [
-                  if (_searchOpen && _models.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(QhSpacing.sm),
-                      child: TextField(
-                        controller: _search,
-                        autofocus: true,
-                        decoration: const InputDecoration(
-                          hintText: '搜索模型',
-                          prefixIcon: Icon(Symbols.search_rounded),
                         ),
-                        onChanged: (_) => setState(() {}),
+                        onTap: _saving
+                            ? null
+                            : () {
+                                setState(() {
+                                  _selectedModel = model.id;
+                                  _localError = '';
+                                });
+                              },
                       ),
-                    ),
-                  if (visibleModels.isEmpty)
-                    ListTile(
-                      title: Text(
-                        _models.isEmpty ? '还没有模型' : '没有匹配的模型',
-                        style: secondary,
-                      ),
-                    ),
-                  for (final model in visibleModels)
-                    ListTile(
-                      selected: model.id == _selectedModel,
-                      selectedColor: palette.primary,
-                      leading: Icon(
-                        model.id == _selectedModel
-                            ? Symbols.check_circle_rounded
-                            : Symbols.radio_button_unchecked_rounded,
-                      ),
-                      title: Text(model.displayName),
-                      subtitle: model.displayName == model.id
-                          ? null
-                          : Text(model.id),
-                      trailing: IconButton(
-                        tooltip: '移除模型',
-                        onPressed: _saving ? null : () => _removeModel(model),
-                        icon: Icon(
-                          Symbols.delete_outline_rounded,
-                          color: palette.mutedStrong,
-                        ),
-                      ),
-                      onTap: _saving
-                          ? null
-                          : () {
-                              setState(() {
-                                _selectedModel = model.id;
-                                _localError = '';
-                              });
-                            },
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -3,6 +3,9 @@
 // Public commands still dispatch through AgentHostController.
 part of 'agent_controller.dart';
 
+/// A saved template survives a runtime outage and must not be submitted twice.
+enum AgentPromptSaveResult { failed, saved, needsReconnect }
+
 extension _AgentHostPrompts on AgentHostController {
   List<AgentPromptItem> _initializePrompts() {
     final raw = _preferences.getString(_promptsKey);
@@ -22,21 +25,25 @@ extension _AgentHostPrompts on AgentHostController {
     return prompts;
   }
 
-  Future<bool> _implSavePromptTemplate(String template) async {
+  Future<AgentPromptSaveResult> _implSavePromptTemplate(String template) async {
     final validation = AgentPromptTemplate.validate(template);
     if (validation != null) {
       _hostState = _hostState.copyWith(error: validation);
-      return false;
+      return AgentPromptSaveResult.failed;
     }
     final normalized = template.trim();
-    await _preferences.setString(_promptKey, normalized);
-    if (!_hostRef.mounted) return false;
+    if (!await _writeAgentStrings({_promptKey: normalized}) ||
+        !_hostRef.mounted) {
+      return AgentPromptSaveResult.failed;
+    }
     _hostState = _hostState.copyWith(
       settings: _hostState.settings.copyWith(promptTemplate: normalized),
       error: '',
     );
-    if (_transport != null) await _configureRuntime();
-    return true;
+    if (_transport != null && !await _configureRuntime()) {
+      return AgentPromptSaveResult.needsReconnect;
+    }
+    return AgentPromptSaveResult.saved;
   }
 
   Future<String?> _implAddPrompt(String label, String content) async {
@@ -50,8 +57,9 @@ extension _AgentHostPrompts on AgentHostController {
       createdAt: now,
       updatedAt: now,
     );
-    await _persistPrompts([..._hostState.prompts, prompt]);
-    return null;
+    return await _persistPrompts([..._hostState.prompts, prompt])
+        ? null
+        : '保存失败，请重试';
   }
 
   Future<String?> _implUpdatePrompt(
@@ -71,18 +79,16 @@ extension _AgentHostPrompts on AgentHostController {
       updatedAt: now > previous.updatedAt ? now : previous.updatedAt,
     );
     final prompts = [..._hostState.prompts]..[index] = updated;
-    await _persistPrompts(prompts);
-    return null;
+    return await _persistPrompts(prompts) ? null : '保存失败，请重试';
   }
 
   Future<bool> _implDeletePrompt(String id) async {
     if (_hostState.prompts.every((prompt) => prompt.id != id)) return false;
-    await _persistPrompts(
+    return _persistPrompts(
       _hostState.prompts
           .where((prompt) => prompt.id != id)
           .toList(growable: false),
     );
-    return true;
   }
 
   Future<void> _implSaveEnabledTools(Set<String> tools) async {
@@ -106,11 +112,19 @@ extension _AgentHostPrompts on AgentHostController {
     return candidate;
   }
 
-  Future<void> _persistPrompts(List<AgentPromptItem> prompts) async {
+  Future<bool> _persistPrompts(List<AgentPromptItem> prompts) async {
     final encoded = jsonEncode([for (final prompt in prompts) prompt.toJson()]);
-    await _preferences.setString(_promptsKey, encoded);
-    await _preferences.setString(_promptsSeededKey, _promptsSeededValue);
-    if (!_hostRef.mounted) return;
-    _hostState = _hostState.copyWith(prompts: List.unmodifiable(prompts));
+    if (!await _writeAgentStrings({
+          _promptsKey: encoded,
+          _promptsSeededKey: _promptsSeededValue,
+        }) ||
+        !_hostRef.mounted) {
+      return false;
+    }
+    _hostState = _hostState.copyWith(
+      prompts: List.unmodifiable(prompts),
+      error: '',
+    );
+    return true;
   }
 }

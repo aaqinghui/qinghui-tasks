@@ -35,6 +35,7 @@ part 'agent_host_models.dart';
 part 'agent_host_profile_commands.dart';
 part 'agent_host_profiles.dart';
 part 'agent_host_prompts.dart';
+part 'agent_host_preferences.dart';
 part 'agent_host_runtime_events.dart';
 
 final agentCredentialStoreProvider = Provider<AgentCredentialStore>(
@@ -236,6 +237,7 @@ class AgentHostController extends Notifier<AgentHostState> {
     final factory = ref.read(agentRuntimeFactoryProvider);
     final generation = ++_generation;
     final profileId = state.activeProfileId;
+    final boundOrigin = _endpointOrNull(state.settings.baseUrl);
     final credentialKey = profileId.isEmpty
         ? _legacyCredentialKey(state.settings.provider)
         : _profileCredentialKey(profileId);
@@ -279,10 +281,20 @@ class AgentHostController extends Notifier<AgentHostState> {
           final storedEndpoint = _preferences.getString(
             _profileEndpointKey(profileId),
           );
-          if (currentEndpoint == null || storedEndpoint != currentEndpoint) {
+          if (currentEndpoint == null ||
+              boundOrigin != currentEndpoint ||
+              storedEndpoint != currentEndpoint) {
             return null;
           }
-          return await _credentials.read(credentialKey);
+          final key = await _credentials.read(credentialKey);
+          // The user can replace the endpoint while the vault is unlocked.
+          if (!ref.mounted ||
+              !state.keyProfileIds.contains(profileId) ||
+              boundOrigin !=
+                  _preferences.getString(_profileEndpointKey(profileId))) {
+            return null;
+          }
+          return key;
         } catch (_) {
           return null;
         }
@@ -349,8 +361,12 @@ class AgentHostController extends Notifier<AgentHostState> {
 
   Future<void> selectModel(String model) => _implSelectModel(model);
 
-  Future<bool> savePromptTemplate(String template) =>
+  /// Reports whether local storage or the live runtime needs another attempt.
+  Future<AgentPromptSaveResult> applyPromptTemplate(String template) =>
       _implSavePromptTemplate(template);
+
+  Future<bool> savePromptTemplate(String template) async =>
+      await applyPromptTemplate(template) == AgentPromptSaveResult.saved;
 
   Future<String?> addPrompt(String label, String content) =>
       _implAddPrompt(label, content);
