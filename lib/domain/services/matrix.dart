@@ -6,28 +6,17 @@ import 'generated/qh_control_policy.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
 
-enum MatrixQuadrant {
-  importantUrgent,
-  importantNotUrgent,
-  notImportantUrgent,
-  notImportantNotUrgent,
-}
+import '../models/matrix_rules.dart';
+import '../models/organizer.dart';
+import 'tag_references.dart';
+export '../models/matrix_rules.dart';
+part 'matrix_evaluator.dart';
 
-MatrixQuadrant matrixQuadrant(Task task, DateTime today) {
-  final important =
-      task.priority == TaskPriority.high ||
-      task.priority == TaskPriority.medium;
-  final rawDue = task.dueDate ?? task.endDate;
-  final due = rawDue == null ? null : dateOnly(rawDue);
-  final urgent =
-      due != null && !due.isAfter(addCalendarDays(dateOnly(today), 3));
-  return switch ((important, urgent)) {
-    (true, true) => MatrixQuadrant.importantUrgent,
-    (true, false) => MatrixQuadrant.importantNotUrgent,
-    (false, true) => MatrixQuadrant.notImportantUrgent,
-    _ => MatrixQuadrant.notImportantNotUrgent,
-  };
-}
+MatrixQuadrant matrixQuadrant(Task task, DateTime today) => MatrixEvaluator(
+  MatrixRules.classic,
+  MatrixCatalog(),
+  today,
+).decide(task).quadrant;
 
 Task? matrixDisplayTask(Task task, DateTime today) {
   final reference = dateOnly(today);

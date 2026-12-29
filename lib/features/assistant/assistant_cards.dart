@@ -235,6 +235,70 @@ class _AgentCardSurface extends ConsumerWidget {
           call: call,
           card: card,
         );
+      case 'matrix_preview':
+        final host = ref.read(agentHostControllerProvider.notifier);
+        final state = ref.watch(agentHostControllerProvider);
+        final preview = host.matrixProposal(card.ref);
+        return _SummaryResultCard(
+          card: card,
+          actions: preview == null
+              ? null
+              : Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: state.approval != null
+                          ? null
+                          : () {
+                              final live = host.matrixProposal(card.ref);
+                              if (live == null) {
+                                showQhMessage(
+                                  ScaffoldMessenger.of(context),
+                                  '试算已过期，请重新预览',
+                                );
+                                return;
+                              }
+                              inspectMatrixProposal(context, live);
+                            },
+                      child: const Text('查看变化'),
+                    ),
+                    if (preview.writable && !preview.restore)
+                      TextButton(
+                        onPressed: state.awaiting || state.approval != null
+                            ? null
+                            : () {
+                                final live = host.matrixProposal(card.ref);
+                                if (live == null) {
+                                  showQhMessage(
+                                    ScaffoldMessenger.of(context),
+                                    '试算已过期，请重新预览',
+                                  );
+                                  return;
+                                }
+                                host.takeMatrixDraft(live.ref);
+                                openMatrixRules(
+                                  context,
+                                  ref,
+                                  draft: live.profile,
+                                );
+                              },
+                        child: const Text('手动调整'),
+                      ),
+                    if (preview.writable &&
+                        AgentToolCatalog.permitted(
+                          preview.tool,
+                          state.settings.enabledTools,
+                        ))
+                      FilledButton(
+                        onPressed: state.awaiting || state.approval != null
+                            ? null
+                            : () => host.requestMatrixApproval(card.ref),
+                        child: Text(preview.action),
+                      ),
+                  ],
+                ),
+        );
+      case 'matrix_result':
       case 'summary':
         return _SummaryResultCard(card: card);
       case 'task_result':
@@ -549,7 +613,8 @@ class _BatchResultCardState extends ConsumerState<_BatchResultCard> {
 }
 
 class _SummaryResultCard extends StatelessWidget {
-  const _SummaryResultCard({required this.card});
+  const _SummaryResultCard({required this.card, this.actions});
+  final Widget? actions;
 
   final AgentCardView card;
 
@@ -586,6 +651,7 @@ class _SummaryResultCard extends StatelessWidget {
                 ],
               ),
             ),
+          ?actions,
         ],
       ),
     );

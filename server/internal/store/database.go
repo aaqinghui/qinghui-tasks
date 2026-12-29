@@ -95,7 +95,7 @@ func Migrate(db *gorm.DB) error {
 	}
 	if err := db.AutoMigrate(
 		&User{}, &Workspace{}, &WorkspaceMember{}, &AuthSession{}, &SyncInstance{},
-		&HabitGroup{}, &HabitState{},
+		&HabitGroup{}, &HabitState{}, &PersonalMatrix{}, &MatrixReceipt{},
 		&AdminSession{}, &AuditEvent{}, &DeviceAuthRequest{},
 		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},
@@ -116,6 +116,7 @@ func Migrate(db *gorm.DB) error {
 		{Version: 7, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 		{Version: 8, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 		{Version: 9, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
+		{Version: 10, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 	} {
 		if err := db.FirstOrCreate(&migration, SchemaMigration{Version: migration.Version}).Error; err != nil {
 			return err

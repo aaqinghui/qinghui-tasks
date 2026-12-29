@@ -14,7 +14,7 @@ class AgentToolDefinition {
   final bool write;
 }
 
-/// Frozen catalog of the 24 agent tools and their read/write contract.
+/// Frozen catalog of the 30 agent tools and their read/write contract.
 abstract final class AgentToolCatalog {
   static const version = 2;
 
@@ -163,10 +163,50 @@ abstract final class AgentToolCatalog {
       description: '删除保存的筛选器。',
       write: true,
     ),
+    AgentToolDefinition(
+      name: 'matrix_rules_get',
+      label: '读取矩阵规则',
+      description: '读取当前方案、修订及可编辑条件，保留其他条件。',
+      write: false,
+    ),
+    AgentToolDefinition(
+      name: 'matrix_analyze',
+      label: '分析矩阵分布',
+      description: '只读分析四个象限、例外重叠与失效条件，不发送任务正文。',
+      write: false,
+    ),
+    AgentToolDefinition(
+      name: 'matrix_explain',
+      label: '解释矩阵归类',
+      description: '按所选任务和原始实例日期解释归属。',
+      write: false,
+    ),
+    AgentToolDefinition(
+      name: 'matrix_rules_preview',
+      label: '试算矩阵变化',
+      description: '创建可调整的本机草稿，返回变化与临时引用。',
+      write: false,
+    ),
+    AgentToolDefinition(
+      name: 'matrix_rules_update',
+      label: '应用矩阵方案',
+      description: '按已确认的试算保存矩阵方案，不修改任务。',
+      write: true,
+    ),
+    AgentToolDefinition(
+      name: 'matrix_rules_restore',
+      label: '恢复矩阵方案',
+      description: '经确认切回默认或恢复上一份方案。',
+      write: true,
+    ),
   ];
 
   static const names = <String>{
     'current_time',
+    'matrix_rules_get',
+    'matrix_analyze',
+    'matrix_explain',
+    'matrix_rules_preview',
     'metadata_list',
     'task_list',
     'task_get',
@@ -190,6 +230,8 @@ abstract final class AgentToolCatalog {
     'filter_create',
     'filter_update',
     'filter_delete',
+    'matrix_rules_update',
+    'matrix_rules_restore',
   };
   static const writeNames = <String>{
     'task_create',
@@ -212,6 +254,8 @@ abstract final class AgentToolCatalog {
     'filter_create',
     'filter_update',
     'filter_delete',
+    'matrix_rules_update',
+    'matrix_rules_restore',
   };
 
   static AgentToolDefinition? find(String name) {
@@ -222,6 +266,20 @@ abstract final class AgentToolCatalog {
   }
 
   static String labelOf(String name) => find(name)?.label ?? name;
+
+  static bool permitted(String name, Set<String> enabled) {
+    if (!enabled.contains(name)) return false;
+    return switch (name) {
+      'matrix_explain' => enabled.contains('task_get'),
+      'matrix_analyze' ||
+      'matrix_rules_preview' => enabled.contains('task_list'),
+      'matrix_rules_update' || 'matrix_rules_restore' => enabled.containsAll({
+        'matrix_rules_preview',
+        'task_list',
+      }),
+      _ => true,
+    };
+  }
 
   static bool isWrite(String name) => writeNames.contains(name);
 }

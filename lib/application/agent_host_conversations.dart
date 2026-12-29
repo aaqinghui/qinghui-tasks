@@ -230,6 +230,7 @@ extension _AgentHostConversations on AgentHostController {
     _forkedFromArchive = false;
     _awaitingFreshConversation = false;
     _replacedConversationId = '';
+    _executor.matrix.clear();
     _openingConversationId = id;
     _runtimeConversationId = '';
     final archived = _loadStoredConversation(id);
@@ -326,6 +327,23 @@ extension _AgentHostConversations on AgentHostController {
 
   Future<void> _implApprove(String operationId, bool allow) async {
     if (_hostState.approval?.operationId != operationId) return;
+    if (operationId.startsWith('card:') &&
+        _hostState.approval!.name.startsWith('matrix_')) {
+      final name = _hostState.approval!.name;
+      _hostState = _hostState.copyWith(approval: null);
+      try {
+        final result = _executor.matrix.confirmCard(operationId, name, allow);
+        if (result != null) {
+          _hostRef.invalidate(matrixStateProvider);
+          _hostState = _hostState.copyWith(status: 'idle');
+        }
+      } on AgentToolException catch (e) {
+        _hostState = _hostState.copyWith(error: e.message);
+      } on Exception {
+        _hostState = _hostState.copyWith(error: '矩阵方案未能保存，请重新试算');
+      }
+      return;
+    }
     if (!_approvalMatchesCurrentConversation(operationId)) {
       _hostState = _hostState.copyWith(approval: null);
       return;

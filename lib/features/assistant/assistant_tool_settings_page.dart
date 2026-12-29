@@ -278,6 +278,17 @@ const _agentToolGroups = <(String, Set<String>)>[
       'filter_delete',
     },
   ),
+  (
+    '矩阵规则',
+    {
+      'matrix_rules_get',
+      'matrix_analyze',
+      'matrix_explain',
+      'matrix_rules_preview',
+      'matrix_rules_update',
+      'matrix_rules_restore',
+    },
+  ),
 ];
 
 List<_AgentToolGroup> _partitionAgentTools(List<AgentToolDefinition> tools) {

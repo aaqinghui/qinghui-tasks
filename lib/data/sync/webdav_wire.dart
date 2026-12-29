@@ -89,23 +89,24 @@ class WebDavWire implements DirectoryStore {
   );
   bool _probedDelete = false;
 
-  // Habit objects never share the task listing, validators or cached bodies.
-  final _missingHabitKeys = <String>{};
-  final _habitTags = <String, String?>{};
-  List<String> _habitRoot(String path) {
+  // Private group objects never share the task listing, validators or cached bodies.
+  final _missingGroupKeys = <String>{};
+  final _groupTags = <String, String?>{};
+  List<String> _groupRoot(String path) {
     if (!const [
       'habits/v1/core',
       'habits/v1/journal',
       'habits/v1/preferences',
+      'matrix-rules/v1',
     ].contains(path)) {
       throw invalidListing;
     }
     return [...config.root, 'sync', ...path.split('/')];
   }
 
-  Future<List<String>> habitListing(String path, void Function() guard) async {
+  Future<List<String>> groupListing(String path, void Function() guard) async {
     guard();
-    final rows = await _find([..._habitRoot(path), 'devices'], children: true);
+    final rows = await _find([..._groupRoot(path), 'devices'], children: true);
     if (rows == null) return [];
     if (rows.length > 64) throw _tooLarge;
     return [
@@ -119,35 +120,35 @@ class WebDavWire implements DirectoryStore {
     ];
   }
 
-  Future<String?> readHabit(
+  Future<String?> readGroup(
     String path,
     String key,
     void Function() guard,
   ) async {
     guard();
-    final url = config.uri([..._habitRoot(path), ...key.split('/')]);
+    final url = config.uri([..._groupRoot(path), ...key.split('/')]);
     final r = await _request(
       'GET',
       url,
       headers: {'Cache-Control': 'no-cache'},
     );
-    _habitTags[url.toString()] = r.etag;
+    _groupTags[url.toString()] = r.etag;
     if (r.status == 404) {
-      _missingHabitKeys.add(url.toString());
+      _missingGroupKeys.add(url.toString());
       return null;
     }
-    _missingHabitKeys.remove(url.toString());
+    _missingGroupKeys.remove(url.toString());
     if (r.status != 200 || r.body.isEmpty) throw _changed;
     return r.body;
   }
 
-  Future<void> writeHabit(
+  Future<void> writeGroup(
     String path,
     String key,
     String body,
     void Function() guard,
   ) async {
-    final folder = [..._habitRoot(path), ...key.split('/')];
+    final folder = [..._groupRoot(path), ...key.split('/')];
     folder.removeLast();
     for (var n = config.root.length + 1; n <= folder.length; n++) {
       guard();
@@ -159,8 +160,8 @@ class WebDavWire implements DirectoryStore {
         throw _changed;
       }
     }
-    final url = config.uri([..._habitRoot(path), ...key.split('/')]);
-    final tag = _habitTags[url.toString()];
+    final url = config.uri([..._groupRoot(path), ...key.split('/')]);
+    final tag = _groupTags[url.toString()];
     guard();
     final r = await _request(
       'PUT',
@@ -168,7 +169,7 @@ class WebDavWire implements DirectoryStore {
       body: body,
       headers: {
         'If-Match': ?tag,
-        if (_missingHabitKeys.contains(url.toString())) 'If-None-Match': '*',
+        if (_missingGroupKeys.contains(url.toString())) 'If-None-Match': '*',
       },
     );
     if (!const {200, 201, 204}.contains(r.status)) throw pendingUpload;

@@ -102,13 +102,32 @@ extension _AgentHostRuntimeEvents on AgentHostController {
           restorableDraft: nextRestorable,
         );
       case 'agentApproval':
-        final approval = AgentApprovalRequest.fromEvent(event);
+        var approval = AgentApprovalRequest.fromEvent(event);
+        if (approval != null && approval.name.startsWith('matrix_')) {
+          try {
+            if (_hostState.approval != null ||
+                !_approvalMatchesCurrentConversation(approval.operationId)) {
+              throw const AgentToolException('STALE_PREVIEW', '矩阵试算已过期');
+            }
+            approval = _executor.matrix.approval(
+              approval.operationId,
+              approval.name,
+              Map<String, dynamic>.from(event['arguments'] as Map),
+            );
+          } on Object {
+            unawaited(
+              _transport?.approve(event['operationId'] as String, false),
+            );
+            return;
+          }
+        }
         if (approval != null &&
             _approvalMatchesCurrentConversation(approval.operationId)) {
           _hostState = _hostState.copyWith(approval: approval);
         }
       case 'agentApprovalResolved':
         final id = event['operationId'] as String? ?? '';
+        _executor.matrix.release(id, event['approved'] == true);
         if (_hostState.approval?.operationId == id) {
           _hostState = _hostState.copyWith(approval: null);
         }

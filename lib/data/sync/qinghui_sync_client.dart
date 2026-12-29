@@ -86,6 +86,7 @@ class QinghuiSyncClient {
     },
     'X-Qinghui-Capabilities': [
       'project-folder-sync',
+      if (taskTimes) 'matrix-rules-v1',
       if (taskTimes) ...['task-schedule-reminder-v1', 'guarded-import-undo-v1'],
       if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
       if (taskTimes) 'task-time-unknown-v1',
@@ -476,6 +477,30 @@ class QinghuiSyncClient {
       categoryWrites: response['categoryWrites'] == true,
       raw: response,
     );
+  }
+
+  /// Personal preferences require the verified account binding on every request.
+  Future<Map<String, dynamic>> matrixRequest({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    Map<String, dynamic>? body,
+  }) {
+    if (!_bindings.containsKey(token)) {
+      throw const SyncApiException('请重新核实同步账号');
+    }
+    final uri = Uri.parse(
+      '${normalizeServerUrl(serverUrl)}/v1/me/matrix-rules',
+    );
+    return body == null
+        ? _get(uri, token: token, deviceId: deviceId)
+        : _put(
+            uri,
+            body,
+            token: token,
+            deviceId: deviceId,
+            allowConflict: true,
+          );
   }
 
   Future<Map<String, dynamic>> syncFilters({

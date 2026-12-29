@@ -315,6 +315,9 @@ class S3Wire implements S3Objects {
   final S3Config config;
   final http.Client _client;
   final AWSSigV4Signer _signer;
+  // Only the private matrix namespace uses conditional replacement. Capture
+  // the validator from the immediately preceding checked GET on this wire.
+  final _matrixConditions = <String, Map<String, String>>{};
   static const maxBytes = 25 * 1024 * 1024;
   @override
   void close() => _client.close();
@@ -352,10 +355,17 @@ class S3Wire implements S3Objects {
     final uri = config.uri(key, query: query);
     final bytes = body == null ? <int>[] : utf8.encode(body);
     if (bytes.length > maxBytes) throw const S3Error('设备快照超过 25 MB');
+    final matrixSlot = key.startsWith(
+      '${config.key}.sync/matrix-rules/v1/devices/',
+    );
+    final conditions = matrixSlot && method == AWSHttpMethod.put
+        ? _matrixConditions.remove(key)
+        : null;
     final signed = await _signer.sign(
       AWSHttpRequest(
         method: method,
         uri: uri,
+        headers: conditions ?? const {},
         body: bytes,
         followRedirects: false,
       ),
@@ -389,7 +399,16 @@ class S3Wire implements S3Objects {
       data.add(chunk);
     }
     final text = utf8.decode(data.takeBytes(), allowMalformed: status >= 300);
-    if (status >= 200 && status < 300) return text;
+    if (status >= 200 && status < 300) {
+      if (matrixSlot && method == AWSHttpMethod.get) {
+        final tag = response.headers['etag'];
+        _matrixConditions.remove(key);
+        if (tag != null && tag.isNotEmpty && !tag.startsWith('W/')) {
+          _matrixConditions[key] = {'if-match': tag};
+        }
+      }
+      return text;
+    }
     final code = RegExp(
       r'<Code>\s*([A-Za-z0-9]+)\s*</Code>',
     ).firstMatch(text)?.group(1);
@@ -397,6 +416,7 @@ class S3Wire implements S3Objects {
         method == AWSHttpMethod.get &&
         key.isNotEmpty &&
         (code == 'NoSuchKey' || text.trim().isEmpty)) {
+      if (matrixSlot) _matrixConditions[key] = {'if-none-match': '*'};
       return null;
     }
     if (status >= 500 && method == AWSHttpMethod.put) throw pendingUpload;

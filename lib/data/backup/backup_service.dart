@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import '../../domain/models/habit.dart';
+import '../../domain/models/matrix_rules.dart';
 import '../repositories/habit_repository.dart';
 
 import '../../domain/models/organizer.dart';
@@ -18,6 +19,7 @@ import '../sync/history_bundle.dart';
 
 part 'backup_models.dart';
 part 'habit_backup.dart';
+part 'matrix_backup.dart';
 
 /// Encodes and decodes the versioned personal backup format.
 class BackupService {
@@ -33,6 +35,7 @@ class BackupService {
     'taskFilters',
     'history',
     'fileCalendars',
+    'matrixRules',
     'habitData',
     'habitNotes',
     'habitPreferences',
@@ -44,10 +47,12 @@ class BackupService {
   // already means history plus habits. Keep those exports compatible,
   // and require a v4 reader for transfer data alongside another extension.
   static int _layout({
+    bool matrix = false,
     required bool history,
     required bool habits,
     required bool transfer,
   }) {
+    if (matrix) return 5;
     if (transfer && (history || habits)) return 4;
     if (history && habits) return 3;
     return history || habits || transfer ? 2 : version;
@@ -96,9 +101,14 @@ class BackupService {
     final projectFolders = _repository.listProjectFolders();
     final legacyFolders = extras['projectFolders'];
     final legacyFilters = extras['taskFilters'];
+    final matrix = _repository.matrix.read();
+    final referencedTags = _matrixTagIds(matrix.rules);
+    if (matrix.readOnly) throw const BackupException('矩阵方案损坏，请修复后再备份');
     final root = <String, Object?>{
+      if (matrix.exists) 'matrixRules': matrix.rules.json,
       'format': format,
       'version': _layout(
+        matrix: matrix.exists,
         history: includeHistory,
         habits: habits.isNotEmpty,
         transfer: files.isNotEmpty || tasks.any(_requiresTransfer),
@@ -138,12 +148,19 @@ class BackupService {
               'archived': project.archived,
               'modifiedAt': project.updatedAt,
               'tags': _repository
-                  .listTags(projectId: project.id)
+                  .listTags(
+                    projectId: project.id,
+                    includeDeleted: matrix.exists,
+                  )
+                  .where(
+                    (tag) => !tag.deleted || referencedTags.contains(tag.id),
+                  )
                   .map(
                     (tag) => {
                       'id': tag.id,
                       'name': tag.name,
                       'color': tag.color,
+                      if (tag.deleted) 'deleted': true,
                     },
                   )
                   .toList(growable: false),
@@ -200,7 +217,9 @@ class BackupService {
   // IDs win within one project, a single live name match may reuse a local ID.
   ({Map<String, String> ids, TagResolver resolve}) _tagTargets(
     List<TaskTag> incoming,
+    Set<String> matrixTags,
   ) {
+    final inactive = <String>{};
     // Interpret legacy names using the source snapshot. A destination may
     // have renamed the original tag and reused its name for another ID.
     final sourceOwners = {for (final tag in incoming) tag.id: tag.projectId};
@@ -223,6 +242,13 @@ class BackupService {
     for (final tag in incoming) {
       final name = (tag.projectId, tag.name.trim().toLowerCase());
       final same = byId[tag.id];
+      if (matrixTags.contains(tag.id) &&
+          (tag.deleted || same?.deleted == true) &&
+          (same == null || same.projectId == tag.projectId && same.deleted)) {
+        inactive.add(tag.id);
+        mapping[tag.id] = tag.id;
+        continue;
+      }
       if (same != null) {
         if (same.projectId != tag.projectId || same.deleted != tag.deleted) {
           throw BackupException('标签“${tag.name}”的归属或删除状态冲突，未导入');
@@ -253,10 +279,11 @@ class BackupService {
         );
       }
     }
-    String resolve(String owner, String value) {
+    String? resolve(String owner, String value) {
       final source = sourceOwners[value] == owner
           ? value
           : sourceNames[(owner, value.trim().toLowerCase())];
+      if (inactive.contains(source)) return null;
       return source == null ? value : mapping[source]!;
     }
 
@@ -267,11 +294,26 @@ class BackupService {
     String raw, {
     bool save = true,
     bool restoreHabitPreferences = false,
+    bool restoreMatrix = true,
+    bool duplicateMatrix = false,
   }) {
     final decoded = decode(raw, preserveTagIds: true);
+    final referencedTags = _matrixTagIds(decoded.matrix);
     if (!save) {
-      _tagTargets(decoded.metadata.tags);
+      final targets = _tagTargets(decoded.metadata.tags, referencedTags);
+      final current = _repository.matrix.read();
+      final merged = decoded.matrix != null && restoreMatrix
+          ? _matrixImport(decoded, targets.ids, duplicateMatrix)
+          : null;
+      final added = merged == null
+          ? 0
+          : merged.profiles.length - current.rules.profiles.length;
       return BackupImportResult(
+        matrixChanged:
+            merged != null &&
+            (!current.exists || merged.encoded != current.rules.encoded),
+        matrixAdded: added,
+        matrixSkipped: (decoded.matrix?.profiles.length ?? 0) - added,
         imported: decoded.tasks.length,
         skipped: 0,
         importedHabits: decoded.habits.count - decoded.habits.duplicates,
@@ -279,8 +321,11 @@ class BackupService {
       );
     }
     return _repository.runInTransaction(() {
-      final plan = _tagTargets(decoded.metadata.tags);
+      final plan = _tagTargets(decoded.metadata.tags, referencedTags);
       final tagIds = plan.ids;
+      final merged = decoded.matrix != null && restoreMatrix
+          ? _matrixImport(decoded, tagIds, duplicateMatrix)
+          : null;
       _repository.saveBackupExtras(decoded.extras);
       for (final category in decoded.metadata.categories) {
         _repository.importCategory(category);
@@ -347,12 +392,23 @@ class BackupService {
           importedProjects: freshProjects,
         );
       }
+      final store = _repository.matrix;
+      final current = store.read();
+      final matrixAdded = merged == null
+          ? 0
+          : merged.profiles.length - current.rules.profiles.length;
+      final matrixChanged =
+          merged != null &&
+          store.save(merged, expected: current.revision) != current.revision;
       final (added, skipped, prefs) = decoded.habits.restore(
         _repository.habits,
         preferences: restoreHabitPreferences,
       );
       return BackupImportResult(
         imported: imported.imported,
+        matrixChanged: matrixChanged,
+        matrixAdded: matrixAdded,
+        matrixSkipped: (decoded.matrix?.profiles.length ?? 0) - matrixAdded,
         skipped: imported.skipped,
         importedCalendars: importedCalendars,
         importedHabits: added,
@@ -378,8 +434,16 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        !const {version, 2, 3, 4}.contains(decoded['version'])) {
+        !const {version, 2, 3, 4, 5}.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
+    }
+    MatrixRules? matrix;
+    if (decoded.containsKey('matrixRules')) {
+      try {
+        matrix = MatrixRules.parse(decoded['matrixRules']);
+      } on FormatException catch (e) {
+        throw BackupException('矩阵方案无法导入：${e.message}');
+      }
     }
     final hasHistory = decoded.containsKey('history');
     final hasHabits = decoded.containsKey('habitData');
@@ -424,6 +488,7 @@ class BackupService {
     final hasFiles = decoded.containsKey('fileCalendars');
     if (layout !=
         _layout(
+          matrix: matrix != null,
           history: hasHistory,
           habits: hasHabits,
           transfer: hasFiles || tasks.any(_requiresTransfer),
@@ -469,6 +534,7 @@ class BackupService {
       }
     }
     return BackupDecodeResult(
+      matrix: matrix,
       history: history,
       habits: hasHabits
           ? HabitBackup.decode(decoded, _repository.habits)

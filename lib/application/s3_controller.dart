@@ -208,6 +208,7 @@ abstract class FileSyncController<C extends FileLocation>
         'reminders',
         'task_extras',
         'habit_operations',
+        'matrix_rule_sets',
         'file_calendars',
       }.contains(event.tableName)) {
         changed = true;
@@ -413,7 +414,11 @@ abstract class FileSyncController<C extends FileLocation>
     );
     if (!ref.mounted) return _summary(result);
     final calendars = await ref.read(calendarGatewayProvider).afterTasks();
-    return '${_summary(result)}$calendars';
+    final matrixError = _service.ledger.get(
+      _service.ledger.lease.source,
+      'matrix:error',
+    );
+    return '${_summary(result)}$calendars${matrixError == null ? '' : '。$matrixError'}';
   }
 
   String _summary(S3Result result) {

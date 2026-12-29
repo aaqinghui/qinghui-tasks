@@ -3,6 +3,7 @@
 // the pinned sqlite3 2.x native library boundary is recorded in ADR 0001.
 import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
+import 'matrix_schema.dart';
 import 'task_history_schema.dart';
 import 'habit_schema.dart';
 import 'transfer_tables.dart';
@@ -58,7 +59,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 22;
+  static const schemaVersion = 23;
 
   /// Opaque identity shared by nested commands until commit or rollback.
   Object? get transactionScope => _transactionScope;
@@ -191,6 +192,7 @@ class QhDatabase {
         _ensureColumn('external_events_cache', 'start_utc', 'TEXT');
         _ensureColumn('external_events_cache', 'end_utc', 'TEXT');
       }
+      if (current < 23) migrateMatrix(raw);
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();

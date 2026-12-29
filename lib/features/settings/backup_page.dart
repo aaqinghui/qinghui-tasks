@@ -92,6 +92,16 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final preview = service.decode(raw);
       if (!mounted) return;
       bool restorePreferences = false;
+      bool restoreMatrix = true, duplicateMatrix = false;
+      String? matrixIssue;
+      if (preview.matrix != null) {
+        try {
+          service.importJson(raw, save: false);
+        } on BackupException catch (e) {
+          matrixIssue = e.message;
+          restoreMatrix = false;
+        }
+      }
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -108,6 +118,26 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   '${preview.habits.count == 0 ? '' : '另有 ${preview.habits.count} 个习惯、${preview.habits.records} 条打卡、${preview.habits.notes} 篇日志，其中 ${preview.habits.duplicates} 个习惯已存在。日志另行授权后才会同步。'}'
                   '相同 ID 会跳过，新数据将在本机排队等待同步。',
                 ),
+                if (preview.matrix != null) ...[
+                  if (matrixIssue != null) Text(matrixIssue),
+                  CheckboxListTile(
+                    title: Text('导入矩阵方案（${preview.matrix!.profiles.length} 套）'),
+                    subtitle: Text(
+                      '备份使用「${preview.matrix!.active['name']}」，已有方案时保留本机选择',
+                    ),
+                    value: restoreMatrix,
+                    onChanged: matrixIssue != null
+                        ? null
+                        : (v) => change(() => restoreMatrix = v == true),
+                  ),
+                  if (restoreMatrix)
+                    CheckboxListTile(
+                      title: const Text('同名或同标识冲突时另存'),
+                      value: duplicateMatrix,
+                      onChanged: (v) =>
+                          change(() => duplicateMatrix = v == true),
+                    ),
+                ],
                 if (preview.habits.rows.any((f) => f.type == 'setting'))
                   CheckboxListTile(
                     title: const Text('恢复习惯显示偏好'),
@@ -146,11 +176,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           result = service.importJson(
             raw,
             restoreHabitPreferences: restorePreferences,
+            restoreMatrix: restoreMatrix,
+            duplicateMatrix: duplicateMatrix,
           );
           final changed =
               result.imported > 0 ||
               result.importedHabits > 0 ||
-              result.habitSettings > 0;
+              result.habitSettings > 0 ||
+              result.matrixChanged;
           if (changed) {
             ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
           }
@@ -166,6 +199,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       setState(() {
         _working = false;
         _message = '已导入 ${result.imported} 个任务，跳过 ${result.skipped} 个已存在任务';
+        if (preview.matrix != null) {
+          _message += restoreMatrix
+              ? '。矩阵新增 ${result.matrixAdded} 套，跳过 ${result.matrixSkipped} 套${result.matrixChanged ? '，已更新' : '，原选择不变'}'
+              : '。未导入矩阵方案';
+        }
         if (preview.calendars.isNotEmpty) {
           _message +=
               '。导入 ${result.importedCalendars} 个文件日历，跳过 ${preview.calendars.length - result.importedCalendars} 个';

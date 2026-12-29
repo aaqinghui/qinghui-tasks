@@ -91,6 +91,7 @@ extension _AgentHostPrompts on AgentHostController {
         .where(tools.contains)
         .toList(growable: false);
     await _preferences.setStringList(_enabledToolsKey, normalized);
+    _executor.matrix.clear();
     if (!_hostRef.mounted) return;
     _hostState = _hostState.copyWith(
       settings: _hostState.settings.copyWith(enabledTools: normalized.toSet()),

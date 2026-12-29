@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../habits/habit_sync_card.dart';
+import '../matrix/matrix_sync_card.dart';
 import '../../application/sync_controller.dart';
 import '../../application/s3_controller.dart';
 import '../../application/task_controller.dart';
@@ -161,6 +162,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                 ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
               ),
             ],
+            const MatrixSyncCard(),
             Card(
               child: ListTile(
                 leading: const Icon(Symbols.cloud_sync_rounded),

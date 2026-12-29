@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../app/app_preferences.dart';
+import '../../application/matrix_controller.dart';
+import 'matrix_rules_page.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/navigation_controller.dart';
 import '../../application/task_controller.dart';
@@ -22,6 +24,7 @@ import '../../domain/services/matrix.dart';
 import '../tasks/task_editor_sheet.dart';
 
 part 'matrix_filter_sheet.dart';
+part 'matrix_motion.dart';
 part 'matrix_task_sections.dart';
 
 enum _Quadrant { importantUrgent, importantLater, urgentOnly, later }
@@ -33,7 +36,9 @@ class MatrixPage extends ConsumerStatefulWidget {
   ConsumerState<MatrixPage> createState() => _MatrixPageState();
 }
 
-class _MatrixPageState extends ConsumerState<MatrixPage> {
+class _MatrixPageState extends ConsumerState<MatrixPage>
+    with SingleTickerProviderStateMixin {
+  late final _motion = _MatrixMotion(this);
   bool _searchOpen = false;
   final _searchController = TextEditingController();
   String _query = '';
@@ -45,8 +50,21 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
   List<Task>? _cachedDisplayTasks;
   Object? _cachedTasks;
   Object? _cachedTags;
+  Object? _cachedBoards;
   DateTime? _cachedToday;
   String? _cachedFilterKey;
+
+  bool _visible(Task t) {
+    final org = ref.read(organizerControllerProvider);
+    return _matchesFilter(t, org.tags) && _matchesQuery(t, org);
+  }
+
+  MatrixScope? get _currentScope =>
+      _filterActive || _query.trim().isNotEmpty ? _visible : null;
+  Future<void> _rules() =>
+      openMatrixRules(context, ref, visible: _currentScope);
+  void _explain(Task task) =>
+      showMatrixReason(context, ref, task, visible: _currentScope);
 
   @override
   void initState() {
@@ -61,6 +79,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
 
   @override
   void dispose() {
+    _motion.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -244,7 +263,14 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
         _persistFilter();
       });
     }
-    final today = dateOnly(DateTime.now());
+    final today = ref.watch(matrixTodayProvider);
+    final snapshot = ref.watch(matrixStateProvider);
+    final profile = snapshot.rules.active;
+    final evaluator = MatrixEvaluator(
+      profile,
+      ref.watch(matrixCatalogProvider),
+      today,
+    );
     final query = _query.trim();
     final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;
     final workspaceResults = _searchOpen && _searchAllLists && query.isNotEmpty;
@@ -260,6 +286,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     if (_cachedDisplayTasks != null &&
         identical(_cachedTasks, store.tasks) &&
         identical(_cachedTags, organizer.tags) &&
+        identical(_cachedBoards, organizer.boardColumns) &&
         _cachedToday == today &&
         _cachedFilterKey == filterKey) {
       displayTasks = _cachedDisplayTasks!;
@@ -279,6 +306,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       _cachedDisplayTasks = displayTasks;
       _cachedTasks = store.tasks;
       _cachedTags = organizer.tags;
+      _cachedBoards = organizer.boardColumns;
       _cachedToday = today;
       _cachedFilterKey = filterKey;
     }
@@ -310,7 +338,9 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       for (final quadrant in _Quadrant.values) quadrant: [],
     };
     for (final task in displayTasks) {
-      final quadrant = switch (matrixQuadrant(task, today)) {
+      final quadrant = switch (evaluator
+          .decide(task, explain: false)
+          .quadrant) {
         MatrixQuadrant.importantUrgent => _Quadrant.importantUrgent,
         MatrixQuadrant.importantNotUrgent => _Quadrant.importantLater,
         MatrixQuadrant.notImportantUrgent => _Quadrant.urgentOnly,
@@ -326,11 +356,16 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     }
     final palette = QhPalette.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.75;
+    final compactActions =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(16) >= 28;
     final sectionsLayout =
         QhAppearanceScope.layoutOf(context, 'matrix', page: 'matrix') ==
         'sections';
     final sections = [
       _MatrixSection(
+        motion: _motion,
+        onExplain: _explain,
         quadrant: _Quadrant.importantUrgent,
         title: '重要且紧急',
         color: palette.highRed,
@@ -339,6 +374,8 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
         today: today,
       ),
       _MatrixSection(
+        motion: _motion,
+        onExplain: _explain,
         quadrant: _Quadrant.importantLater,
         title: '重要不紧急',
         color: palette.primary,
@@ -347,6 +384,8 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
         today: today,
       ),
       _MatrixSection(
+        motion: _motion,
+        onExplain: _explain,
         quadrant: _Quadrant.urgentOnly,
         title: '不重要但紧急',
         color: palette.amber,
@@ -355,6 +394,8 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
         today: today,
       ),
       _MatrixSection(
+        motion: _motion,
+        onExplain: _explain,
         quadrant: _Quadrant.later,
         title: '不重要不紧急',
         color: palette.green,
@@ -363,212 +404,231 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
         today: today,
       ),
     ];
-    return Column(
-      children: [
-        Material(
-          color: palette.surface,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.xs,
-                  QhSpacing.xxs,
-                  QhSpacing.xs,
-                  QhSpacing.xxs,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: '打开清单导航',
-                        onPressed: () => Scaffold.of(context).openDrawer(),
-                        icon: const Icon(Symbols.menu_rounded),
-                      ),
-                      Expanded(
-                        child: Text(
-                          '矩阵',
-                          style: Theme.of(context).textTheme.headlineMedium,
+    _motion.update(
+      snapshot.revision,
+      buckets,
+      MediaQuery.disableAnimationsOf(context) ||
+          workspaceResults ||
+          blankSearch,
+    );
+    return _motion.wrap(
+      Column(
+        children: [
+          Material(
+            color: palette.surface,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.xs,
+                    QhSpacing.xxs,
+                    QhSpacing.xs,
+                    QhSpacing.xxs,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: '打开清单导航',
+                          onPressed: () => Scaffold.of(context).openDrawer(),
+                          icon: const Icon(Symbols.menu_rounded),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
-                        onPressed: _toggleSearch,
-                        icon: Icon(
-                          _searchOpen
-                              ? Symbols.close_rounded
-                              : Symbols.search_rounded,
+                        Expanded(
+                          child: Text(
+                            '矩阵',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
                         ),
-                      ),
-                      if (!_searchOpen)
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            IconButton(
-                              key: const ValueKey('matrix-filter-button'),
-                              tooltip: _filterActive ? '矩阵筛选，已启用' : '矩阵筛选',
-                              onPressed: () => _openFilterSheet(
-                                context,
-                                store: store,
-                                organizer: organizer,
-                              ),
-                              style: _filterActive
-                                  ? IconButton.styleFrom(
-                                      backgroundColor: palette.primarySoft,
-                                    )
-                                  : null,
-                              icon: Icon(
-                                Symbols.filter_alt_rounded,
-                                color: _filterActive
-                                    ? palette.primary
-                                    : palette.ink,
-                              ),
-                            ),
-                            if (_filterActive)
-                              Positioned(
-                                right: 8,
-                                top: 8,
-                                child: Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: palette.primary,
-                                    shape: BoxShape.circle,
-                                  ),
+                        IconButton(
+                          tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
+                          onPressed: _toggleSearch,
+                          icon: Icon(
+                            _searchOpen
+                                ? Symbols.close_rounded
+                                : Symbols.search_rounded,
+                          ),
+                        ),
+                        if (!_searchOpen)
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              IconButton(
+                                key: const ValueKey('matrix-filter-button'),
+                                tooltip: _filterActive ? '矩阵筛选，已启用' : '矩阵筛选',
+                                onPressed: () => _openFilterSheet(
+                                  context,
+                                  store: store,
+                                  organizer: organizer,
+                                ),
+                                style: _filterActive
+                                    ? IconButton.styleFrom(
+                                        backgroundColor: palette.primarySoft,
+                                      )
+                                    : null,
+                                icon: Icon(
+                                  Symbols.filter_alt_rounded,
+                                  color: _filterActive
+                                      ? palette.primary
+                                      : palette.ink,
                                 ),
                               ),
-                          ],
-                        ),
-                    ],
+                              if (_filterActive)
+                                Positioned(
+                                  right: 8,
+                                  top: 8,
+                                  child: Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: palette.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        if (!_searchOpen && compactActions)
+                          PopupMenuButton<String>(
+                            tooltip: '更多矩阵操作',
+                            icon: const Icon(Symbols.more_horiz_rounded),
+                            onSelected: (_) => _rules(),
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(
+                                value: 'rules',
+                                child: Text('矩阵规则'),
+                              ),
+                            ],
+                          )
+                        else if (!_searchOpen)
+                          IconButton(
+                            key: const ValueKey('matrix-rules-button'),
+                            tooltip: '矩阵规则，当前使用${profile['name']}',
+                            icon: Icon(
+                              snapshot.readOnly || evaluator.warnings.isNotEmpty
+                                  ? Symbols.warning_rounded
+                                  : Symbols.tune_rounded,
+                            ),
+                            onPressed: _rules,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (_searchOpen) ...[
-                QhSearchScopeLayout(
-                  searchField: Padding(
+                if (_searchOpen) ...[
+                  QhSearchScopeLayout(
+                    searchField: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.md,
+                        QhSpacing.xs,
+                        QhSpacing.md,
+                        QhSpacing.xs,
+                      ),
+                      child: TextField(
+                        key: const ValueKey('matrix-search-input'),
+                        controller: _searchController,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
+                          prefixIcon: const Icon(Symbols.search_rounded),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: '清空搜索',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: const Icon(Symbols.close_rounded),
+                                ),
+                        ),
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                    ),
+                    allLists: _searchAllLists,
+                    onChanged: (value) =>
+                        setState(() => _searchAllLists = value),
+                  ),
+                ],
+                Divider(height: 1, thickness: 1, color: palette.line),
+              ],
+            ),
+          ),
+          Expanded(
+            child: blankSearch
+                ? ColoredBox(
+                    color: palette.canvas,
+                    child: const SizedBox.expand(),
+                  )
+                : workspaceResults
+                ? _buildWorkspaceResults(
+                    context,
+                    store: store,
+                    tasks: displayTasks,
+                    projects: projectResults,
+                    tags: tagResults,
+                  )
+                : displayTasks.isEmpty && query.isNotEmpty
+                ? const QhEmptyState(
+                    icon: Symbols.search_off_rounded,
+                    title: '没有找到结果',
+                    message: '换个关键词再试试',
+                  )
+                : largeText || sectionsLayout
+                ? CustomScrollView(
+                    slivers: [
+                      for (final section in sections)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            QhSpacing.md,
+                            QhSpacing.sm,
+                            QhSpacing.md,
+                            0,
+                          ),
+                          sliver: section.sliver(context),
+                        ),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: QhControl.bottomBarHeight + QhSpacing.md,
+                        ),
+                      ),
+                    ],
+                  )
+                : Padding(
                     padding: const EdgeInsets.fromLTRB(
                       QhSpacing.md,
-                      QhSpacing.xs,
+                      QhSpacing.sm,
                       QhSpacing.md,
-                      QhSpacing.xs,
+                      QhSpacing.sm,
                     ),
-                    child: TextField(
-                      key: const ValueKey('matrix-search-input'),
-                      controller: _searchController,
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
-                        prefixIcon: const Icon(Symbols.search_rounded),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: '清空搜索',
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                                icon: const Icon(Symbols.close_rounded),
-                              ),
-                      ),
-                      onChanged: (value) => setState(() => _query = value),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Expanded(child: sections[0].build(context)),
+                              const SizedBox(width: 10),
+                              Expanded(child: sections[1].build(context)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Expanded(child: sections[2].build(context)),
+                              const SizedBox(width: 10),
+                              Expanded(child: sections[3].build(context)),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  allLists: _searchAllLists,
-                  onChanged: (value) => setState(() => _searchAllLists = value),
-                ),
-              ],
-              Divider(height: 1, thickness: 1, color: palette.line),
-            ],
           ),
-        ),
-        Expanded(
-          child: blankSearch
-              ? ColoredBox(
-                  color: palette.canvas,
-                  child: const SizedBox.expand(),
-                )
-              : workspaceResults
-              ? _buildWorkspaceResults(
-                  context,
-                  store: store,
-                  tasks: displayTasks,
-                  projects: projectResults,
-                  tags: tagResults,
-                )
-              : displayTasks.isEmpty && query.isNotEmpty
-              ? const QhEmptyState(
-                  icon: Symbols.search_off_rounded,
-                  title: '没有找到结果',
-                  message: '换个关键词再试试',
-                )
-              : largeText || sectionsLayout
-              ? ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.md,
-                    QhSpacing.sm,
-                    QhSpacing.md,
-                    QhControl.bottomBarHeight + QhSpacing.md,
-                  ),
-                  itemCount: sections.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: QhSpacing.sm),
-                  itemBuilder: (context, index) =>
-                      sections[index].build(context, scrollable: false),
-                )
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.md,
-                    QhSpacing.sm,
-                    QhSpacing.md,
-                    QhSpacing.sm,
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: sections[0].build(
-                                context,
-                                scrollable: true,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: sections[1].build(
-                                context,
-                                scrollable: true,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: sections[2].build(
-                                context,
-                                scrollable: true,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: sections[3].build(
-                                context,
-                                scrollable: true,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

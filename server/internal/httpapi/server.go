@@ -47,6 +47,8 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.HandleFunc("POST /v1/auth/device/token", server.deviceAuthToken)
 	mux.Handle("POST /v1/auth/logout", server.authenticate(http.HandlerFunc(server.logout)))
 	mux.Handle("POST /v1/auth/change-password", server.authenticate(http.HandlerFunc(server.changePassword)))
+	mux.Handle("GET /v1/me/matrix-rules", server.authenticate(http.HandlerFunc(server.matrixRules)))
+	mux.Handle("PUT /v1/me/matrix-rules", server.authenticate(http.HandlerFunc(server.matrixRules)))
 	mux.Handle("GET /v1/me", server.authenticate(http.HandlerFunc(server.me)))
 	mux.Handle("GET /v1/metadata", server.authenticate(http.HandlerFunc(server.metadata)))
 	mux.Handle("POST /v1/history/push", server.authenticate(http.HandlerFunc(server.pushHistory)))

@@ -81,15 +81,24 @@ void main() {
     expect(repository.findById(id)!.note, '    code\n');
   });
 
-  test('declares the frozen 24-tool catalog with four read tools', () {
-    expect(AgentToolCatalog.tools, hasLength(24));
-    expect(AgentToolCatalog.names, hasLength(24));
-    expect(AgentToolCatalog.writeNames, hasLength(20));
+  test('declares the frozen 30-tool catalog with eight read tools', () {
+    expect(AgentToolCatalog.tools, hasLength(30));
+    expect(AgentToolCatalog.names, hasLength(30));
+    expect(AgentToolCatalog.writeNames, hasLength(22));
     expect(
       AgentToolCatalog.tools
           .where((tool) => !tool.write)
           .map((tool) => tool.name),
-      ['current_time', 'metadata_list', 'task_list', 'task_get'],
+      [
+        'current_time',
+        'metadata_list',
+        'task_list',
+        'task_get',
+        'matrix_rules_get',
+        'matrix_analyze',
+        'matrix_explain',
+        'matrix_rules_preview',
+      ],
     );
   });
 

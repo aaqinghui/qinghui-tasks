@@ -15,9 +15,16 @@ export const WRITE_TOOLS = [
   "category_create", "category_update", "category_delete",
   "tag_create", "tag_update", "tag_delete",
   "filter_create", "filter_update", "filter_delete",
+  "matrix_rules_update", "matrix_rules_restore",
 ];
 
 const TOOL_LABELS = {
+  matrix_rules_get: "读取矩阵规则",
+  matrix_analyze: "分析矩阵分布",
+  matrix_explain: "解释矩阵归类",
+  matrix_rules_preview: "试算矩阵变化",
+  matrix_rules_update: "应用矩阵方案",
+  matrix_rules_restore: "恢复矩阵方案",
   current_time: "获取当前时间",
   metadata_list: "读取清单与分类",
   task_list: "查询任务与日程",
@@ -776,6 +783,10 @@ function metadataList(data, key) {
 export async function previewApproval(name, args, readTool) {
   const value = object(args) || {};
   const patch = object(value.patch) || {};
+  // The host resolves the live proposal and builds the approval itself.
+  if (name === "matrix_rules_update" || name === "matrix_rules_restore") {
+    return {label:toolLabel(name), title:toolLabel(name), summary:"在本机核对矩阵规则", fields:[], details:{}};
+  }
   let task = null;
   const taskId = text(value.taskId);
   if (taskId.length > 0) {

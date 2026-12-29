@@ -7,6 +7,7 @@ Future<void> showTaskOccurrenceEditor(
   BuildContext context, {
   required String taskId,
   required String occurrenceDate,
+  VoidCallback? onMatrixReason,
   bool Function()? reviewActive,
 }) {
   return showModalBottomSheet<void>(
@@ -16,6 +17,7 @@ Future<void> showTaskOccurrenceEditor(
     builder: (_) => _TaskOccurrenceEditorSheet(
       taskId: taskId,
       occurrenceDate: occurrenceDate,
+      onMatrixReason: onMatrixReason,
       reviewActive: reviewActive,
     ),
   );
@@ -32,11 +34,13 @@ class _TaskOccurrenceEditorSheet extends ConsumerStatefulWidget {
   const _TaskOccurrenceEditorSheet({
     required this.taskId,
     required this.occurrenceDate,
+    this.onMatrixReason,
     this.reviewActive,
   });
 
   final String taskId;
   final String occurrenceDate;
+  final VoidCallback? onMatrixReason;
   final bool Function()? reviewActive;
 
   @override
@@ -441,6 +445,12 @@ class _TaskOccurrenceEditorSheetState
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                             ),
+                            if (widget.onMatrixReason != null)
+                              IconButton(
+                                onPressed: widget.onMatrixReason,
+                                tooltip: '为什么在这里',
+                                icon: const Icon(Symbols.info_rounded),
+                              ),
                             IconButton(
                               tooltip: '本次动态',
                               icon: const Icon(Symbols.history_rounded),

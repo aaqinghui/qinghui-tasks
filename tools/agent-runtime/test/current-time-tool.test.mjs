@@ -12,8 +12,9 @@ const tool = createCurrentTimeTool({
 assert.equal(tool.name, "current_time");
 assert.equal(tool.replay, "safe");
 assert.equal(WRITE_TOOLS.includes(tool.name), false, "current_time must stay read-only");
-assert.equal(WRITE_TOOLS.length, 20, "all newly exposed write tools stay in the approval set");
+assert.equal(WRITE_TOOLS.length, 22, "all newly exposed write tools stay in the approval set");
 for (const name of [
+  "matrix_rules_update", "matrix_rules_restore",
   "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
   "project_create", "project_update", "category_create", "category_update", "category_delete",
   "tag_create", "tag_update", "tag_delete", "filter_create", "filter_update", "filter_delete",

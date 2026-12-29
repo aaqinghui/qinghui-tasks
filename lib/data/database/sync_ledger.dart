@@ -197,6 +197,11 @@ class SyncLedger {
     }
     if (lease.channel == channel && lease.source == source) return;
     final previous = lease.source;
+    if (get(previous, 'matrix:sealed') == null &&
+        (get(previous, 'matrix:flight') != null ||
+            get(previous, 'matrix:conflict') != null)) {
+      throw const SyncScopeException('请先核对原位置的矩阵方案或未确认上传');
+    }
     if (db.select("SELECT 1 FROM habit_conflicts WHERE target=? LIMIT 1", [
           previous,
         ]).isNotEmpty ||
@@ -226,6 +231,8 @@ class SyncLedger {
     }
     checkSwitch(channel, source);
     if (previous.source != source) {
+      put(source, 'matrix:grant', null);
+      put(source, 'matrix:epoch', const Uuid().v4());
       final grant = get(source, 'habitGrant:journal');
       if (grant != null) {
         db.execute('DELETE FROM habit_note_grants WHERE target=?', [grant]);

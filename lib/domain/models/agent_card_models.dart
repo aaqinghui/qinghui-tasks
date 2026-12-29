@@ -8,6 +8,8 @@ const _agentCardKinds = {
   'task_result',
   'batch_result',
   'summary',
+  'matrix_preview',
+  'matrix_result',
 };
 
 class AgentCardView {

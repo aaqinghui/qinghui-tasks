@@ -27,7 +27,7 @@ class _Storage implements HabitFiles {
   @override
   Future<List<String>> list() async {
     stream.guard();
-    if (client is WebDavWire) return dav.habitListing(path, stream.guard);
+    if (client is WebDavWire) return dav.groupListing(path, stream.guard);
     if (client is! VersionedS3Store) throw const S3Error('当前存储未提供习惯分组支持');
     final keys = await s3.listSlots('${prefix}devices/');
     return keys.map((key) => key.substring(prefix.length)).toList();
@@ -36,7 +36,7 @@ class _Storage implements HabitFiles {
   @override
   Future<String?> read(String key) async {
     stream.guard();
-    if (client is WebDavWire) return dav.readHabit(path, key, stream.guard);
+    if (client is WebDavWire) return dav.readGroup(path, key, stream.guard);
     return s3.read('$prefix$key');
   }
 
@@ -44,7 +44,7 @@ class _Storage implements HabitFiles {
   Future<void> write(String key, String body) async {
     stream.guard();
     if (client is WebDavWire) {
-      return dav.writeHabit(path, key, body, stream.guard);
+      return dav.writeGroup(path, key, body, stream.guard);
     }
     if (utf8.encode('$prefix$key').length > 850) {
       throw const S3Error('习惯文件路径过长');

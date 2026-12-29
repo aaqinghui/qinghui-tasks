@@ -42,11 +42,15 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
       if (widget.occurrenceDate == null && newInboxEntry)
         _EditorMoreAction.board: '移到列',
       if (task != null) _EditorMoreAction.activity: '任务动态',
+      if (widget.onMatrixReason != null)
+        _EditorMoreAction.matrixReason: '为什么在这里',
       if (task != null) _EditorMoreAction.delete: destructiveLabel,
     };
     Future<void> more(_EditorMoreAction action) async {
       if (!mounted) return;
       switch (action) {
+        case _EditorMoreAction.matrixReason:
+          widget.onMatrixReason?.call();
         case _EditorMoreAction.category:
           final next = await showChoiceSheet(
             context,

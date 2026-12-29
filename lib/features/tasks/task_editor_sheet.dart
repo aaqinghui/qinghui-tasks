@@ -66,6 +66,7 @@ Future<bool?> showTaskEditor(
   bool fromReview = false,
   String? reviewOriginal,
   bool Function()? reviewActive,
+  VoidCallback? onMatrixReason,
   DesktopInput? desktopInput,
 }) {
   // The modal route can call its builder for every IME inset. Its inputs
@@ -84,6 +85,7 @@ Future<bool?> showTaskEditor(
       reviewOriginal: reviewOriginal,
       reviewActive: reviewActive,
       initialDraft: initialDraft,
+      onMatrixReason: onMatrixReason,
       desktopInput: desktopInput,
       authorizeCopy: authorizeCopy,
       onCopied: onCopied,
@@ -98,23 +100,29 @@ Future<bool?> showTaskEditor(
   );
 }
 
-Future<void> showTaskEntry(BuildContext context, Task task) async {
+Future<void> showTaskEntry(
+  BuildContext context,
+  Task task, {
+  VoidCallback? onMatrixReason,
+}) async {
   final occurrenceDate = task.occurrenceDate;
   if (occurrenceDate != null && occurrenceDate.isNotEmpty) {
     await showTaskOccurrenceActions(
       context,
       taskId: task.id,
+      onMatrixReason: onMatrixReason,
       occurrenceDate: occurrenceDate,
     );
     return;
   }
-  await showTaskEditor(context, task.id);
+  await showTaskEditor(context, task.id, onMatrixReason: onMatrixReason);
 }
 
 Future<void> showTaskOccurrenceActions(
   BuildContext context, {
   required String taskId,
   required String occurrenceDate,
+  VoidCallback? onMatrixReason,
   bool Function()? reviewActive,
 }) async {
   final choice = await showDialog<String>(
@@ -153,6 +161,7 @@ Future<void> showTaskOccurrenceActions(
       fromReview: reviewActive != null,
       reviewOriginal: reviewActive == null ? null : occurrenceDate,
       reviewActive: reviewActive,
+      onMatrixReason: onMatrixReason,
     );
     return;
   }
@@ -162,18 +171,28 @@ Future<void> showTaskOccurrenceActions(
       taskId: taskId,
       occurrenceDate: occurrenceDate,
       reviewActive: reviewActive,
+      onMatrixReason: onMatrixReason,
     );
   }
 }
 
 enum _DetailMode { peek, read, edit }
 
-enum _EditorMoreAction { category, board, repeat, pin, activity, delete }
+enum _EditorMoreAction {
+  category,
+  board,
+  repeat,
+  pin,
+  activity,
+  matrixReason,
+  delete,
+}
 
 class TaskEditorSheet extends ConsumerStatefulWidget {
   const TaskEditorSheet({
     super.key,
     required this.taskId,
+    this.onMatrixReason,
     this.fromReview = false,
     this.reviewOriginal,
     this.reviewActive,
@@ -190,6 +209,7 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
   });
 
   final String? taskId;
+  final VoidCallback? onMatrixReason;
   final bool fromReview;
   final String? reviewOriginal;
   final bool Function()? reviewActive;

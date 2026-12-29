@@ -195,6 +195,10 @@ export function buildInstructions(config, options = {}) {
       "需要逐项勾选的内容使用 checklistItems，标题用纯文本，不在 note 重复列出。修改其他字段时保留原描述，未要求修改的字段不要传。",
     );
   }
+  if (tools.includes("matrix_rules_preview")) {
+    lines.push("调整矩阵前读取已授权的当前规则和元数据。只提建议就停在试算，用 cardRef 展示；明确要求保存才请求对应写工具。不能靠改任务实现换格。存在同名、替换与追加含义不明或不能无损表达时先澄清。下一轮用上次 previewRef 作为 baseDraftRef。模拟日期不提交，过期重新核对。");
+    lines.push("矩阵条件组 {match:any/all/never,include:[],exclude:[]}。window 的 source 是 schedule、deadlineFirst、deadlineOnly、earliest，days 是 0 到 365 的日历日，overdue 布尔，long 可选 {when:条件组,days:提前天数}。例外用 {enabled:true,when:条件组,quadrant:importantUrgent/importantNotUrgent/notImportantUrgent/notImportantNotUrgent}。");
+  }
   if (hasTaskList) {
     lines.push(
       "task_list 同时返回 tasks 和 externalEvents；externalEvents 是外部只读日程，带 readOnly 标识，不能修改、完成、删除或移动。",

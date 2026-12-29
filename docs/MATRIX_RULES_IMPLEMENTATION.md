@@ -4,6 +4,20 @@
 
 **实现目标**　Flutter 页面、规则设置预览和助手共用同一套本地判定。给定相同的任务实例、规则、元数据及本地日期，四格归属、命中原因和变化数量完全一致。方案保存一次即可离线工作，不改任务行，不向模型逐条发送任务。
 
+## 落地记录与共用接口
+
+- 以 `12687486` 为基线，文档评审修订 `7c5cd3c2`。下文的数据职责在 SQLite 23 合并为 `matrix_rule_sets`（内容、独立校验副本、上一份、修订、稳定变更 ID 和是否已传播）、`matrix_rule_commands`（本地幂等）及既有 `sync_local_state` 的按来源 `matrix:` 键（授权代次、已确认版本/文件证据、在途、冲突和设备绑定）。未传变更通过本地修订与各端已确认修订比较，发送前另冻结不可变请求。无需五张重复的物理表。
+- [判定、解释与差异](../lib/domain/services/matrix_evaluator.dart)共享 [V1 文档](../lib/domain/models/matrix_rules.dart)。[规则页](../lib/features/matrix/matrix_rules_page.dart)复用原矩阵与详情来源回调，差异明细按需构建。主机测试见[规则](../test/matrix_rules_test.dart)、[入口](../test/matrix_rules_page_test.dart)、[事务](../test/matrix_rule_repository_test.dart)。
+- [矩阵数据范围](../lib/features/matrix/matrix_sync_card.dart)在同步页与习惯分组并列。主同步位置、租约、凭据轮换和授权失效是与同步改版的共用接点。矩阵走独立 [HTTP 交换](../lib/data/sync/matrix_exchange.dart) 和 [文件交换](../lib/data/sync/matrix_files.dart)，不会扩展任务主槽。跨库导入无法核实引用时选择阻止矩阵组，用户可取消勾选该组导入其他内容，原任务标签恢复逻辑不变。
+- 与助手改版共用工具管理、运行包、原生审批、卡片注册、会话切换及从矩阵进入的编辑器。合并时保留[接口说明](ASSISTANT_ARCHITECTURE.md)，重新生成运行包。验证入口为 [助手工具](../test/agent_matrix_test.dart)、[主机控制器](../test/agent_controller_test.dart)、[个人备份](../test/matrix_backup_test.dart)、[冲突](../test/matrix_sync_test.dart)、[两种文件传输](../test/matrix_transport_test.dart)与 [Go 到 Flutter](../server/internal/httpapi/matrix_flutter_test.go)。验收计划中其余设备、在线模型、真实性能指标需另取证。
+
+### 代码评审后的执行细节
+
+- 主动核对或重新授权时，先读取、选择、二次核对，再决定旧在途请求的去向。HTTP 若旧请求仍能通过版本校验，以用户所选文档条件写入封住旧版本；文件端使用新槽继承旧在途向量，不把旧文档再次推送。授权撤回后不复用原写入键，S3 新对象条件创建，强 ETag 可用时条件替换。丢回执后的自动核对与主动重新选择分开。见[在途与重授权回归](../test/matrix_sync_test.dart)。
+- 清除配置或退出后仍可在同步与备份页核对原位置。用户也可确认封存，不清除记录和本机方案，只允许切换。原位置重新授权后需再次比较。矩阵组解析失败独立记录错误，任务和习惯照常完成，身份与租约错误仍中止整轮。见[暂停后的处理入口](../test/matrix_review_ui_test.dart)。
+- 规则保留对已删除标签的 ID 引用，不按名称猜测。导出只带相关删除标志，旧备份没有标志时本地同 ID 同归属的墓碑优先，恢复时对应条件暂停。导入预检和结果区分新方案、跳过及选择变化，只有方案变化也参与身份保护。
+- 旧助手提案失效、只读试算、两条审批路径和撤销见[助手接口](ASSISTANT_ARCHITECTURE.md)。预览按目标象限与既有排序显示，每次 50 条，包含全部和当前范围的分母与换格数。窄屏收至更多菜单，解释只预测确定的非重复任务变化。Dart 与 Go 使用[同一份 256 KiB 边界夹具](../test/fixtures/matrix_boundary.json)。
+
 ## 1. 基线与拆分
 
 | 当前接点 | 已核对的行为 | 拟改动 |

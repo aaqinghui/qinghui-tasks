@@ -29,6 +29,7 @@
 | 首页编辑器 → 日历、矩阵、搜索 | 标题修改后旧内容消失。完成、撤销、回收、恢复后重开文件数据库，任务 ID 不变且没有副本 | [跨页导航](../test/search_navigation_test.dart) |
 | 今天、未来 7 天、保存筛选 | 实例按本次字段匹配。「未来 7 天」以今天为第 1 天，按开始日命中今天及随后 6 天。侧栏计数、任务分组、保存筛选及关联日程均排除第 8 天。进行中的跨日任务未过期 | [本地投影](../test/local_task_projection_test.dart)、[页面入口](../test/occurrence_ui_test.dart) |
 | 每日安排 | 周会改期后按新日期选择，重开仍指向原始实例。同一天多次可区分，完成和跳过后不再作为待办 | [安排选择](../test/occurrence_ui_test.dart)、[计划解析](../test/day_plan_test.dart) |
+| 矩阵规则、助手和跨端恢复 | 默认、截止优先、配置标签及窗口，试算取消零写入；保存并重开、撤销、仅保存、卡片与审批冲突。三种通道各核对两库去向及失去授权，备份同名不误绑 | [入口](../test/matrix_rules_page_test.dart)、[协议](../test/matrix_sync_test.dart)、[文件往返](../test/matrix_transport_test.dart)、[助手](../test/agent_matrix_test.dart)、[HTTP 往返](../tool/matrix_http_test.dart) |
 | 矩阵、卡片、提醒、看板和周回顾 | 重开的单次任务出现在矩阵和卡片，已完成实例不再显示为待办。核对计划、列归属及周内完成记录 | [矩阵](../test/matrix_projection_test.dart)、[投影与状态](../test/local_task_projection_test.dart)、[看板](../test/project_board_test.dart) |
 
 ```sh

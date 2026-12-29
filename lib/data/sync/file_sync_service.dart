@@ -16,6 +16,8 @@ import 's3_merge.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
 import 'habit_exchange.dart';
+import 'matrix_exchange.dart';
+import 'matrix_transport.dart';
 import 'habit_files.dart';
 import 's3_versioned_store.dart';
 import 's3_wire.dart';
@@ -418,6 +420,7 @@ abstract class FileSyncService<C extends FileLocation> {
         _profile['access'] != access ||
         _profile['secret'] != secret) {
       HabitExchange.rotateCredentials(repo.habits, c.source);
+      MatrixExchange.revoke(ledger, c.source);
     }
     await _write({
       if (c.source == config?.source) ..._profile else ..._identity(),
@@ -555,6 +558,7 @@ abstract class FileSyncService<C extends FileLocation> {
             );
             if (!same || _profile['access'] != a || _profile['secret'] != s) {
               HabitExchange.rotateCredentials(repo.habits, c.source);
+              MatrixExchange.revoke(ledger, c.source);
             }
             ledger.put(_alias, 'profile', staged);
             ledger.put(_alias, 'prior', ledger.get(_alias, 'prior') ?? oldKey);
@@ -601,6 +605,27 @@ abstract class FileSyncService<C extends FileLocation> {
     });
   }
 
+  Future<MatrixSyncResult> compareMatrix(
+    SyncLease ticket,
+    MatrixChoice choose,
+  ) => _exclusive(() async {
+    ledger.guard(ticket);
+    final c = config;
+    if (c == null || c.source != ticket.source || c.channel != ticket.channel) {
+      throw const S3Error('同步位置已变化');
+    }
+    final client = _factory(c, _profile['access'], _profile['secret']);
+    try {
+      final stream = MatrixExchange(repo.matrix, ticket);
+      return await stream.files(
+        MatrixTransport(c, client, stream.verify),
+        choose: choose,
+      );
+    } finally {
+      client.close();
+    }
+  });
+
   Future<S3Result> _withHabits(
     C c,
     FileStore client,
@@ -608,6 +633,17 @@ abstract class FileSyncService<C extends FileLocation> {
     S3Result initial,
   ) async {
     var result = initial;
+    final matrix = MatrixExchange(repo.matrix, ticket);
+    if (matrix.enabled) {
+      final extra = await matrix.background(
+        () => matrix.files(MatrixTransport(c, client, matrix.verify)),
+      );
+      result = (
+        pulled: result.pulled + extra.pulled,
+        pushed: result.pushed + extra.pushed,
+        conflicts: result.conflicts + extra.conflicts,
+      );
+    }
     for (final scope in habitCapabilities.keys) {
       if (!HabitExchange.enabled(repo.habits, c.source, scope)) continue;
       final stream = HabitExchange(repo.habits, ticket, scope);
@@ -837,7 +873,10 @@ abstract class FileSyncService<C extends FileLocation> {
 
   Future<void> clear() => _exclusive(() async {
     final source = config?.source;
-    if (source != null) HabitExchange.rotateCredentials(repo.habits, source);
+    if (source != null) {
+      HabitExchange.rotateCredentials(repo.habits, source);
+      MatrixExchange.revoke(ledger, source);
+    }
     if (source != null && ledger.lease.source == source) ledger.pause();
     final prior = ledger.get(_alias, 'prior');
     await _store.delete(_currentKey);

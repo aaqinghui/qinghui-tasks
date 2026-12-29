@@ -17,6 +17,7 @@ import '../data/sync/s3_wire.dart';
 import '../data/sync/http_switch.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../data/sync/habit_exchange.dart';
+import '../data/sync/matrix_exchange.dart';
 import 'habit_controller.dart';
 import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
@@ -180,9 +181,53 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
+  /// The read-only comparison and final conditional write use the same lease.
+  Future<MatrixSyncResult> compareMatrix(
+    SyncLease lease,
+    MatrixChoice choose,
+  ) async {
+    MatrixSyncResult? outcome;
+    final ok = await withFileWriter(
+      () async {
+        outcome = await withCalendarSession(lease, (s) async {
+          final token = s.token!, generation = _sessionGeneration;
+          final meta = await _client.fetchMetadata(
+            serverUrl: s.serverUrl,
+            token: token,
+            deviceId: s.deviceId,
+          );
+          _ensureSessionForToken(token, generation);
+          if (!meta.capabilities.contains('matrix-rules-v1')) {
+            throw const SyncApiException('服务器尚不支持矩阵方案，请先升级');
+          }
+          return MatrixExchange(
+            _repository.matrix,
+            lease,
+            checkSession: () => _ensureSessionForToken(token, generation),
+          ).http(
+            (body) => _client.matrixRequest(
+              serverUrl: s.serverUrl,
+              token: token,
+              deviceId: s.deviceId,
+              body: body,
+            ),
+            choose: choose,
+          );
+        });
+      },
+      switching: false,
+      fileEnabled: true,
+    );
+    if (!ok || outcome == null) throw const SyncApiException('同步进行中，请稍后再试');
+    return outcome!;
+  }
+
   void _pauseHttp() {
     final ledger = _repository.ledger;
-    if (ledger.lease.channel == 'http') ledger.pause();
+    if (ledger.lease.channel == 'http') {
+      MatrixExchange.revoke(ledger, ledger.lease.source);
+      ledger.pause();
+    }
     final token = state.token;
     if (token != null) _client.forgetBinding(token);
     _httpLease = null;
@@ -686,6 +731,31 @@ class SyncController extends Notifier<SyncViewState> {
       }
       final habits = _repository.habits;
       final habitNotes = <String>[];
+      final matrix = MatrixExchange(
+        _repository.matrix,
+        ticket,
+        checkSession: () => _ensureSessionForToken(token, generation),
+      );
+      if (matrix.enabled) {
+        if (!_habitCapabilities.contains('matrix-rules-v1')) {
+          habitNotes.add('服务器未支持矩阵方案，已保留本机变更');
+        } else {
+          final result = await matrix.background(
+            () => matrix.http(
+              (body) => _client.matrixRequest(
+                serverUrl: state.serverUrl,
+                token: token,
+                deviceId: state.deviceId,
+                body: body,
+              ),
+            ),
+          );
+          _ensureSessionForToken(token, generation);
+          if (matrix.error != null) habitNotes.add(matrix.error!);
+          if (result.conflicts > 0) habitNotes.add('矩阵方案需要核对');
+          if (result.pulled + result.pushed > 0) habitNotes.add('已同步矩阵方案');
+        }
+      }
       final before = habits.revision;
       try {
         for (final scope in habitCapabilities.keys) {
