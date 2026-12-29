@@ -96,7 +96,7 @@ abstract final class QhInteractionRulesData {
     "settings": <String, Object?>{
       "home": <String, Object?>{
         "preferencesTitle": "偏好设置",
-        "dataTitle": "账号与数据",
+        "dataTitle": "数据与其他",
         "pages": <String, Object?>{
           "appearance": "外观",
           "mainTabs": "底栏页面",

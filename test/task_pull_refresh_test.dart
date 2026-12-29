@@ -52,9 +52,9 @@ void main() {
     await tester.dragFrom(const Offset(200, 620), const Offset(0, 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('登录服务器后可以同步任务'), findsOneWidget);
-    expect(find.text('同步设置'), findsOneWidget);
-    await tester.tap(find.text('同步设置'));
+    expect(find.text('尚未开启同步'), findsOneWidget);
+    expect(find.text('选择同步方式'), findsOneWidget);
+    await tester.tap(find.text('选择同步方式'));
     await tester.pumpAndSettle();
     expect(find.text('同步与备份'), findsOneWidget);
   });
@@ -74,7 +74,7 @@ void main() {
     await tester.dragFrom(const Offset(200, 620), const Offset(0, 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('登录服务器后可以同步任务'), findsOneWidget);
+    expect(find.text('尚未开启同步'), findsOneWidget);
   });
 
   testWidgets('manual sort disables task pull to refresh', (tester) async {
@@ -93,7 +93,7 @@ void main() {
     await tester.dragFrom(const Offset(200, 620), const Offset(0, 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('登录服务器后可以同步任务'), findsNothing);
+    expect(find.text('尚未开启同步'), findsNothing);
   });
 
   testWidgets('multi-select disables task pull to refresh', (tester) async {
@@ -113,7 +113,7 @@ void main() {
     await tester.dragFrom(const Offset(200, 620), const Offset(0, 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('登录服务器后可以同步任务'), findsNothing);
+    expect(find.text('尚未开启同步'), findsNothing);
   });
 
   testWidgets('login prompt auto dismisses instead of staying on screen', (
@@ -125,13 +125,13 @@ void main() {
 
     await tester.dragFrom(const Offset(200, 620), const Offset(0, 200));
     await tester.pumpAndSettle();
-    expect(find.text('登录服务器后可以同步任务'), findsOneWidget);
+    expect(find.text('尚未开启同步'), findsOneWidget);
     final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(snackBar.persist, isFalse);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text('登录服务器后可以同步任务'), findsNothing);
+    expect(find.text('尚未开启同步'), findsNothing);
   });
 
   testWidgets('a short pull does not trigger and resets the indicator', (

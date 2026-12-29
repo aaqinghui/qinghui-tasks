@@ -85,6 +85,29 @@ class S3Controller extends FileSyncController<S3Config> {
 }
 
 class WebDavController extends FileSyncController<WebDavConfig> {
+  Future<void> createDirectory(
+    WebDavConfig c,
+    String secret,
+    int first, {
+    required bool reuseSaved,
+    required bool Function() current,
+  }) => _run(
+    '正在创建目录…',
+    () async {
+      final made = await ref
+          .read(webDavServiceProvider)
+          .createDirectory(
+            c,
+            secret,
+            first,
+            reuseSaved: reuseSaved,
+            current: current,
+          );
+      return made ? '目录已创建，连接成功' : '目录已存在，连接成功';
+    },
+    writer: true,
+    switching: true,
+  );
   @override
   FileSyncService<WebDavConfig> createService() =>
       ref.watch(webDavServiceProvider);
@@ -97,14 +120,17 @@ class FileSyncView<C extends FileLocation> {
     this.message = '',
     this.busy = false,
     this.automatic = false,
+    this.transferring = false,
+    this.transferError = false,
+    this.transferMessage = '',
     this.last,
     this.conflicts = const [],
     this.devices = const [],
     this.error = false,
   });
   final C? config;
-  final String message;
-  final bool busy, automatic, error;
+  final String message, transferMessage;
+  final bool busy, automatic, error, transferring, transferError;
   final int? last;
   final List<S3Conflict> conflicts;
   final List<DeviceSlot> devices;
@@ -191,7 +217,10 @@ abstract class FileSyncController<C extends FileLocation>
     // File-backed S3 applies use a separate connection and cannot recursively
     // trigger this listener. Ignore local preferences and calendar cache writes.
     var changed = false;
+    var profileChange = false;
+    String? previousPending;
     final updates = db.updatesSync.listen((event) {
+      if (event.tableName == 'sync_local_state') profileChange = true;
       if (const {
         'tasks',
         'projects',
@@ -214,6 +243,17 @@ abstract class FileSyncController<C extends FileLocation>
       }
     });
     final commits = db.commits.listen((_) {
+      if (profileChange && ref.mounted && _enabled) {
+        final source = _service.ledger.lease.source;
+        final pending = _service.ledger.get(source, 'nick.pending');
+        if (pending != null &&
+            previousPending != pending &&
+            _service.ledger.get(source, 'nick.grant') != null) {
+          changed = true;
+        }
+        previousPending = pending;
+      }
+      profileChange = false;
       if (changed && ref.mounted && _enabled) _schedule.request(edit: true);
       changed = false;
     });
@@ -281,10 +321,15 @@ abstract class FileSyncController<C extends FileLocation>
     await sync();
   }
 
+  bool _transferring = false, _transferError = false;
+  String _transferMessage = '';
   void _show(String message, {bool busy = false, bool error = false}) {
     if (!ref.mounted) return;
     state = FileSyncView<C>(
       config: _service.config,
+      transferring: _transferring,
+      transferError: _transferError,
+      transferMessage: _transferMessage,
       message: message,
       busy: busy,
       automatic: _service.automatic,
@@ -300,6 +345,7 @@ abstract class FileSyncController<C extends FileLocation>
     Future<String> Function() action, {
     bool writer = false,
     bool switching = false,
+    bool transfer = false,
   }) async {
     if (_running) return;
     _running = true;
@@ -309,6 +355,7 @@ abstract class FileSyncController<C extends FileLocation>
       done.complete();
       return;
     }
+    _transferring = transfer;
     _show(label, busy: true);
     String message = '';
     var failed = false;
@@ -328,6 +375,7 @@ abstract class FileSyncController<C extends FileLocation>
         message = await action();
       }
     } on S3HistoryWarning catch (warning) {
+      failed = true;
       message = warning.message;
     } catch (e) {
       failed = true;
@@ -344,6 +392,11 @@ abstract class FileSyncController<C extends FileLocation>
           ? e.message
           : '操作失败，请检查安全存储、网络和本机数据后重试';
     } finally {
+      if (_transferring) {
+        _transferError = failed;
+        _transferMessage = failed ? message : '';
+      }
+      _transferring = false;
       _running = false;
       _flight = null;
       done.complete();
@@ -367,11 +420,14 @@ abstract class FileSyncController<C extends FileLocation>
     }
   }
 
-  Future<void> test(C c, String a, String s) => _run('正在测试连接…', () async {
-    await _service.test(c, a, s);
-    if (_service.directoryMissing) return '连接成功，确认同步后将创建清辉目录';
-    return '只读连接成功，可列举设备快照，尚未验证读写';
-  });
+  Future<int?> test(C c, String a, String s, {bool reuseSaved = true}) async {
+    int? gap;
+    await _run('正在测试连接…', () async {
+      gap = await _service.test(c, a, s, reuseSaved: reuseSaved);
+      return gap == null ? '连接成功' : '未找到同步目录';
+    });
+    return gap;
+  }
 
   void _afterMerge() {
     if (!ref.mounted) return;
@@ -384,6 +440,10 @@ abstract class FileSyncController<C extends FileLocation>
     String a,
     String s, {
     required ConfirmS3Target confirm,
+    bool reuseSaved = true,
+    bool reviewPrior = false,
+    bool Function()? current,
+    void Function()? installed,
   }) => _run(
     '正在核对同步位置…',
     () async {
@@ -392,6 +452,14 @@ abstract class FileSyncController<C extends FileLocation>
         a,
         s,
         confirm: confirm,
+        reuseSaved: reuseSaved,
+        reviewPrior: reviewPrior,
+        current: current,
+        installed: () {
+          _transferError = false;
+          _transferring = true;
+          installed?.call();
+        },
         onCommitted: _afterMerge,
         progress: (s) => _show(s, busy: true),
       );
@@ -403,7 +471,16 @@ abstract class FileSyncController<C extends FileLocation>
     writer: true,
     switching: true,
   );
-  Future<void> sync() => _run('正在同步…', _transfer, writer: true);
+  Future<void> syncNickname(SyncLease ticket) async {
+    if (_running) throw const S3Error('请等待本次同步完成');
+    await _run('正在核对昵称…', () async {
+      await _service.syncNickname(ticket);
+      return '';
+    }, writer: true);
+    if (ref.mounted && state.error) throw S3Error(state.message);
+  }
+
+  Future<void> sync() => _run('正在同步…', _transfer, writer: true, transfer: true);
   Future<String> _transfer() async {
     _schedule.pause();
     _schedule.last = DateTime.now();

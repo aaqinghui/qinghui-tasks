@@ -45,6 +45,35 @@ HabitExchange endpoint(String scope, {String channel = 's3'}) {
 }
 
 void main() {
+  test(
+    'a switch preview ignores DAV listing order but still compares all versions',
+    () async {
+      final files = MemoryFiles(), a = endpoint('core'), b = endpoint('core');
+      a.repo.create(const HabitDraft(name: '阅读'));
+      await exchangeHabitFiles(a, files);
+      b.repo.create(const HabitDraft(name: '散步'));
+      await exchangeHabitFiles(b, files);
+      Future<String> preview() async {
+        var digest = '';
+        await exchangeHabitFiles(
+          a,
+          files,
+          compare: (changes, hashes) {
+            expect(hashes.length, greaterThanOrEqualTo(2));
+            digest = s3Hash(jsonEncode([changes, hashes]));
+          },
+        );
+        return digest;
+      }
+
+      final expected = await preview();
+      final reversed = files.map.entries.toList().reversed.toList();
+      files.map
+        ..clear()
+        ..addEntries(reversed);
+      expect(await preview(), expected);
+    },
+  );
   for (final channel in ['s3', 'webdav']) {
     test('R1 $channel 封存迟到清单与分块，空库看到后继且不回退', () async {
       final files = MemoryFiles();

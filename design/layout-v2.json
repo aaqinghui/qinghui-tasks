@@ -174,7 +174,7 @@
     "trash": "最近删除",
     "settings": "设置",
     "sync": "同步与备份",
-    "account": "账号与服务器",
+    "account": "清辉服务器",
     "backup": "S3 与备份",
     "conflict": "同步冲突",
     "external": "订阅与只读日程",
@@ -352,7 +352,7 @@
       "page": "settings",
       "slots": {
         "display": "外观与导航",
-        "account": "账号与数据"
+        "account": "数据与其他"
       }
     },
     "sync": {
@@ -365,7 +365,7 @@
       }
     },
     "account": {
-      "label": "账号与服务器",
+      "label": "清辉服务器",
       "page": "account",
       "slots": {
         "account": "当前账号",

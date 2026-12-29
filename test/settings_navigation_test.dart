@@ -867,7 +867,33 @@ void main() {
     expect(find.text('设置'), findsNothing);
   });
 
-  testWidgets('身份行打开账号设置，独立同步入口保留个人备份', (tester) async {
+  testWidgets('登录在线订阅无需选择或更换任务同步目标', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('关联与导入导出'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日历').last);
+    await tester.pumpAndSettle();
+    for (final action in ['URL 订阅', 'CalDAV']) {
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('去登录'));
+      await tester.pumpAndSettle();
+      expect(find.text('登录日历订阅'), findsOneWidget);
+      expect(find.text('同步方式'), findsNothing);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('昵称独立可编辑，三种同步入口同级，个人备份可达', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
     await _pumpApp(tester, database);
@@ -876,16 +902,28 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('settings-identity-row')));
     await tester.pumpAndSettle();
-    expect(find.text('账号设置'), findsOneWidget);
-    expect(find.text('同步与备份'), findsNothing);
-    expect(find.text('个人备份'), findsNothing);
-    await tester.tap(find.byType(BackButton));
+    expect(find.text('编辑昵称'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('nickname-input')),
+      '  小满  ',
+    );
+    await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
-
+    expect(find.text('小满'), findsOneWidget);
+    expect(find.text('仅存本机'), findsOneWidget);
     await tester.tap(find.text('同步与备份'));
     await tester.pumpAndSettle();
     expect(find.text('同步与备份'), findsOneWidget);
     expect(find.text('个人备份'), findsOneWidget);
+    expect(find.text('凭据安全'), findsNothing);
+    expect(find.text('服务器地址'), findsNothing);
+    expect(find.text('WebDAV'), findsOneWidget);
+    await tester.tap(find.text('清辉服务器'));
+    await tester.pumpAndSettle();
+    expect(find.text('服务器地址'), findsOneWidget);
+    expect(find.text('连接你的清辉服务端'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('S3 兼容存储'));
     await tester.pumpAndSettle();
     expect(find.text('存储服务商'), findsOneWidget);

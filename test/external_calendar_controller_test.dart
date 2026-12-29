@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:qinghui_tasks/application/subscription_session.dart';
+import 'package:qinghui_tasks/application/agent_controller.dart';
+import 'package:qinghui_tasks/platform/agent_credentials.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,8 +148,156 @@ Future<({ProviderContainer container, _TestSyncController sync})> _setup({
   return (container: container, sync: sync);
 }
 
+class _CalendarOnlyClient extends _ControlledExternalClient {
+  bool offline = false;
+  _CalendarOnlyClient() : super(failToken: 'first');
+  @override
+  Future<SyncAuthSession> login({
+    required String serverUrl,
+    required String email,
+    required String password,
+    required String deviceId,
+    bool register = false,
+  }) async => SyncAuthSession(
+    token: email,
+    workspaceId: 'calendar',
+    revision: 0,
+    email: email,
+    instanceId: 'site',
+    userId: email,
+  );
+  @override
+  Future<HttpIdentity> identify({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+  }) async {
+    if (offline) throw const SyncApiException('offline');
+    return (
+      instance: 'site',
+      user: token,
+      workspace: 'calendar',
+      revision: 0,
+      legacySession: false,
+    );
+  }
+}
+
 void main() {
+  for (final offline in [false, true]) {
+    test(
+      'R3 calendar root mounts before independent restoration offline=$offline',
+      () async {
+        final db = QhDatabase.inMemory(),
+            store = MemoryAgentCredentialStore(),
+            client = _CalendarOnlyClient();
+        addTearDown(db.close);
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        ProviderContainer open() => ProviderContainer(
+          overrides: [
+            qhDatabaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            agentCredentialStoreProvider.overrideWithValue(store),
+            syncClientProvider.overrideWithValue(client),
+          ],
+        );
+        final first = open();
+        await first
+            .read(subscriptionLoginProvider.notifier)
+            .login(
+              address: 'https://example.org',
+              email: 'same',
+              password: 'fixture',
+              current: () => true,
+            );
+        final day = DateTime(2026, 12, 29);
+        ExternalCalendarRepository(db).replaceCache(
+          subscriptions: const [],
+          events: [
+            ExternalEvent(
+              id: 'keep',
+              subscriptionId: 'feed',
+              calendarName: '出行',
+              title: '返程',
+              startDate: day,
+              endDate: day,
+            ),
+          ],
+          coverageFrom: day,
+          coverageTo: day,
+        );
+        first.dispose();
+        client.offline = offline;
+        client.failEvents = true;
+        final next = open();
+        addTearDown(next.dispose);
+        next.read(externalEventsProvider);
+        await next.read(subscriptionLoginProvider.notifier).ready;
+        await Future<void>.delayed(Duration.zero);
+        expect(next.read(externalEventsProvider).events.map((e) => e.id), [
+          'keep',
+        ]);
+        expect(ExternalCalendarRepository(db).coverage(), isNotNull);
+        expect(next.read(subscriptionAccessProvider).authenticated, !offline);
+        await next.read(subscriptionLoginProvider.notifier).disconnect();
+        expect(next.read(externalEventsProvider).events, isEmpty);
+        expect(ExternalCalendarRepository(db).coverage(), isNull);
+      },
+    );
+  }
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'calendar login restores without a task lease, rejects a late 401 and clears stale cache',
+    () async {
+      final db = QhDatabase.inMemory(), store = MemoryAgentCredentialStore();
+      addTearDown(db.close);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final client = _CalendarOnlyClient();
+      ProviderContainer open() => ProviderContainer(
+        overrides: [
+          qhDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          agentCredentialStoreProvider.overrideWithValue(store),
+          syncClientProvider.overrideWithValue(client),
+        ],
+      );
+      var scope = open();
+      final ledger = scope.read(taskRepositoryProvider).ledger;
+      final initial = ledger.lease, pending = ledger.pending;
+      Future<void> login(String id) => scope
+          .read(subscriptionLoginProvider.notifier)
+          .login(
+            address: 'https://example.org',
+            email: id,
+            password: 'fixture',
+            current: () => true,
+          );
+      await login('first');
+      expect(scope.read(syncControllerProvider).authenticated, false);
+      scope.dispose();
+      scope = open();
+      addTearDown(scope.dispose);
+      await scope.read(subscriptionLoginProvider.notifier).ready;
+      expect(scope.read(subscriptionAccessProvider).email, 'first');
+      client.gates[1] = Completer<void>();
+      client.started[1] = Completer<void>();
+      scope.read(externalEventsProvider);
+      await client.started[1]!.future;
+      await login('second');
+      expect(scope.read(externalEventsProvider).events, isEmpty);
+      client.gates[1]!.complete();
+      await _waitFor(() => client.calls.length >= 2);
+      expect(scope.read(subscriptionAccessProvider).email, 'second');
+      expect(ledger.lease, initial);
+      expect(ledger.pending, pending);
+      expect(ledger.httpSource, isEmpty);
+      await scope.read(subscriptionLoginProvider.notifier).disconnect();
+      expect(scope.read(externalEventsProvider).events, isEmpty);
+      expect(scope.read(subscriptionAccessProvider).authenticated, false);
+    },
+  );
 
   test(
     'in-flight fetch queues and drains the latest uncached visible range',

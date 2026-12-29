@@ -25,6 +25,7 @@ import 'agent_controller.dart';
 import 'desktop_controller.dart';
 import 'organizer_controller.dart';
 import 'sync_session_store.dart';
+import '../data/sync/nickname_exchange.dart';
 import 'task_controller.dart';
 import 's3_controller.dart';
 
@@ -147,7 +148,7 @@ class SyncController extends Notifier<SyncViewState> {
 
   /// Use the same principal binding on restored and interactive sessions.
   /// A late failure may only revoke the lease which issued the request.
-  Future<T> withCalendarSession<T>(
+  Future<T> withVerifiedHttpSession<T>(
     SyncLease lease,
     Future<T> Function(SyncViewState) work,
   ) async {
@@ -447,6 +448,9 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   Future<void> signOut() async {
+    if (_repository.ledger.lease.channel == 'http') {
+      _repository.ledger.revokeNickname(_repository.ledger.lease.source);
+    }
     _pauseHttp();
     final previousToken = state.token;
     final epoch = ++_sessionGeneration;
@@ -570,6 +574,40 @@ class SyncController extends Notifier<SyncViewState> {
     _activeSync = tracked;
     return tracked;
   }
+
+  Future<void> syncNickname(SyncLease ticket) async {
+    if (_activeSync != null || _s3Round != null || state.syncing) {
+      throw const S3Error('请等待本次同步完成');
+    }
+    await withVerifiedHttpSession(ticket, (session) async {
+      final meta = await _client.fetchMetadata(
+        serverUrl: session.serverUrl,
+        token: session.token!,
+        deviceId: session.deviceId,
+      );
+      if (!meta.capabilities.contains('profile-nickname-v1')) {
+        throw const S3Error('请升级服务器以同步昵称');
+      }
+      if (state.token != session.token) throw const S3Error('登录已变更');
+      await _exchangeNickname(ticket, session.token!, _sessionGeneration);
+    });
+  }
+
+  Future<void> _exchangeNickname(
+    SyncLease ticket,
+    String token,
+    int generation,
+  ) => NicknameExchange(_repository, ticket).http((operation) {
+    if (!_isCurrentSession(generation) || state.token != token) {
+      throw const S3Error('登录已变更');
+    }
+    return _client.profileRequest(
+      serverUrl: state.serverUrl,
+      token: token,
+      deviceId: state.deviceId,
+      change: operation,
+    );
+  });
 
   Future<SyncPullOutcome> pullToRefresh() async {
     final restore = _restoreFuture;
@@ -728,6 +766,18 @@ class SyncController extends Notifier<SyncViewState> {
         rememberHttp(_repository, verified.source);
         ledger.complete(ticket);
       }
+      var nicknameError = '';
+      if (ledger.active && ledger.get(ticket.source, 'nick.grant') != null) {
+        try {
+          if (!_habitCapabilities.contains('profile-nickname-v1')) {
+            throw const S3Error('请升级服务器以同步昵称');
+          }
+          await _exchangeNickname(ticket, token, generation);
+        } on Exception {
+          nicknameError = '任务已同步，昵称同步未完成，请核对后重试';
+        }
+        _ensureSessionForToken(token, generation);
+      }
       final calendars = await ref.read(calendarGatewayProvider).afterTasks();
       _ensureSessionForToken(token, generation);
       state = state.copyWith(
@@ -752,7 +802,7 @@ class SyncController extends Notifier<SyncViewState> {
             ? '${conflicts.length} 项存在版本冲突；本地修改已保留'
             : pushed.rejections.isNotEmpty
             ? pushed.rejections.first
-            : '',
+            : nicknameError,
       );
     } on _SessionCancelledException {
       if (_isCurrentSession(generation)) {

@@ -22,10 +22,19 @@ class S3Service extends FileSyncService<S3Config> {
        });
 
   @override
-  (String, String) credentials(S3Config c, String access, String secret) {
+  (String, String) credentials(
+    S3Config c,
+    String access,
+    String secret, {
+    bool reuseSaved = true,
+  }) {
     access = access.trim();
     secret = secret.trim();
-    if (c.service == config?.service) {
+    // A provider preset may resolve to the same host as a custom endpoint.
+    // A bucket or object-key change also needs a new credential decision.
+    if (reuseSaved &&
+        c.provider == config?.provider &&
+        c.source == config?.source) {
       if (access.isEmpty) access = profile['access'];
       if (secret.isEmpty && access == profile['access']) {
         secret = profile['secret'];

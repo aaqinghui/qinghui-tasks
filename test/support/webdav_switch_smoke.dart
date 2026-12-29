@@ -2,6 +2,7 @@
 // databases, the production HTTP client and in-process object transports.
 // Every switch runs through the controller or the same confirmation contract.
 import 'dart:io';
+import 'package:qinghui_tasks/data/repositories/nickname_repository.dart';
 import '../../tool/calendar_exchange_smoke.dart';
 import 'package:qinghui_tasks/data/transfer/calendar_ports.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
@@ -222,6 +223,45 @@ void main() {
         }
 
         await enterHttp();
+        final firstName = NicknameRepository(a.repo);
+        final taskSource = a.repo.ledger.lease.source;
+        firstName.edit('春');
+        firstName.grant(taskSource, true);
+        await http.syncNickname(a.repo.ledger.lease);
+        final dbB = QhDatabase.open('${dir.path}/profile-b.db');
+        final second = ProviderContainer(
+          overrides: [
+            qhDatabaseProvider.overrideWithValue(dbB),
+            agentCredentialStoreProvider.overrideWithValue(
+              MemoryAgentCredentialStore(),
+            ),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+          ],
+        );
+        try {
+          final peer = second.read(syncControllerProvider.notifier);
+          await peer.authenticate(
+            serverUrl: url,
+            email: 'test@example.com',
+            password: 'secret123',
+            confirm: (_) async => true,
+          );
+          final name = NicknameRepository(second.read(taskRepositoryProvider));
+          name.grant(name.repo.ledger.lease.source, true);
+          await peer.syncNow();
+          expect(
+            name.value,
+            '春',
+            reason: second.read(syncControllerProvider).error,
+          );
+          name.edit('夏');
+          await peer.syncNow();
+          await http.syncNow();
+          expect(firstName.value, '夏');
+        } finally {
+          second.dispose();
+          dbB.close();
+        }
         void allow(dav.DavDevice d) {
           final source = d.repo.ledger.lease.source;
           if (!HabitExchange.enabled(d.repo.habits, source, 'core')) {
@@ -274,6 +314,17 @@ void main() {
         }
         await enterDav(a); // HTTP to DAV
         await enterDav(b);
+        expect(firstName.enabled(c.source), false);
+        final davName = NicknameRepository(b.repo);
+        firstName.grant(c.source, true);
+        davName.grant(c.source, true);
+        await a.service.syncNickname(a.repo.ledger.lease);
+        await b.service.syncNickname(b.repo.ledger.lease);
+        expect(davName.value, '夏');
+        davName.edit('秋');
+        await b.service.sync();
+        await a.service.sync();
+        expect(firstName.value, '秋');
         if (habit != null) {
           allow(a);
           allow(b);
@@ -323,6 +374,21 @@ void main() {
               MemoryAgentCredentialStore(),
             );
             await other.save(target, key, secret);
+            final peerName = NicknameRepository(other.repo);
+            expect(firstName.enabled(target.source), false);
+            firstName.grant(target.source, true);
+            peerName.grant(target.source, true);
+            await object.syncNickname(object.ledger.lease);
+            await other.syncNickname(other.ledger.lease);
+            expect(peerName.value, '秋');
+            peerName.edit('冬');
+            await other.sync();
+            await object.sync();
+            expect(firstName.value, '冬');
+            peerName.edit('');
+            await other.sync();
+            await object.sync();
+            expect(firstName.value, '');
             HabitExchange.authorize(
               other.repo.habits,
               target.source,

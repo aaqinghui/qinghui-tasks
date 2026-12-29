@@ -21,9 +21,10 @@ class SyncStoredSession {
 }
 
 class SyncSessionStore {
-  SyncSessionStore(this._credentials);
+  SyncSessionStore(this._credentials, {String key = 'sync.session.v1'})
+    : _key = key;
 
-  static const _key = 'sync.session.v1';
+  final String _key;
   final AgentCredentialStore _credentials;
 
   Future<SyncStoredSession?> read() async {

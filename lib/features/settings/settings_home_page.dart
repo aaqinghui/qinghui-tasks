@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/navigation_controller.dart';
-import '../../application/sync_controller.dart';
+import 'profile_header.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
@@ -67,10 +67,6 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final sync = ref.watch(syncControllerProvider);
-    final palette = QhPalette.of(context);
-    final account = sync.email.trim();
-    final workspace = sync.authenticated ? sync.workspaceId.trim() : '';
     final title = widget.standalone ? '设置' : '我的';
     final order = QhAppearanceScope.orderOf(context, 'settings');
     final preferenceItems = <_SettingsShortcut>[
@@ -176,63 +172,9 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
               112,
             ),
             children: [
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const ValueKey('settings-identity-row'),
-                  focusNode: _focusFor('identity'),
-                  borderRadius: BorderRadius.circular(QhRadii.md),
-                  onTap: () => _pushAndRestoreFocus('identity', '/account'),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: QhSpacing.xs,
-                      vertical: QhSpacing.md,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: QhControl.minTouch,
-                          height: QhControl.minTouch,
-                          decoration: BoxDecoration(
-                            color: palette.primarySoft,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Symbols.person_outline_rounded,
-                            color: palette.primary,
-                          ),
-                        ),
-                        const SizedBox(width: QhSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                account.isEmpty ? '本机工作区' : account,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              if (account.isNotEmpty && workspace.isNotEmpty)
-                                Text(
-                                  workspace,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(color: palette.mutedStrong),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Symbols.chevron_right_rounded,
-                          color: palette.mutedStrong,
-                          semanticLabel: '账号设置',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              ProfileHeader(
+                focus: _focusFor('identity'),
+                onSync: () => _pushAndRestoreFocus('identity', '/sync'),
               ),
               for (final slot in order) ...[
                 if (slot == 'display') ...[
@@ -240,7 +182,7 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
                   _SettingsShortcutGrid(items: preferenceItems),
                 ],
                 if (slot == 'account') ...[
-                  const QhSettingsSectionTitle('账号与数据'),
+                  const QhSettingsSectionTitle('数据与其他'),
                   _SettingsShortcutGrid(items: dataItems),
                 ],
               ],
@@ -269,12 +211,7 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
             children: [
               Text('版本 1.11.0'),
               SizedBox(height: QhSpacing.sm),
-              Text(
-                '本地优先的个人待办、日历与提醒应用。任务默认保存在本机 SQLite，'
-                '无需账号即可离线使用；登录自托管服务端后可进行多设备同步与备份。',
-              ),
-              SizedBox(height: QhSpacing.xs),
-              Text('账号令牌只保存在当前进程；助手 API Key 保存在系统安全存储，不会写入个人备份或日志。'),
+              Text('本地优先的个人待办、日历与提醒应用。'),
             ],
           ),
         ),

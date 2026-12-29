@@ -1,6 +1,6 @@
 # 我的、同步与备份改版 · 产品需求
 
-2026-12-29　｜　Flutter 三端　｜　设计已确认，已纳入八项评审修订　｜　基线 `12687486`
+2026-12-29　｜　Flutter 三端　｜　设计已确认，已纳入八项评审修订及功能分支　｜　基线 `12687486`
 
 [开发方案与复现证据](SYNC_SETTINGS_IMPLEMENTATION.md) · [原 WebDAV 需求](WEBDAV_SYNC_PRD.md) · [功能数据同步规范](SYNC_DEVELOPMENT.md)
 

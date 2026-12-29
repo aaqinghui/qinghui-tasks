@@ -74,11 +74,28 @@ void main() {
       await expectLater(
         a.test(cfg, 'fixture', 'wrong'),
         throwsA(
-          isA<S3Error>().having((e) => e.message, 'login', contains('登录')),
+          isA<S3Error>().having(
+            (e) => e.message,
+            'login',
+            contains('用户名和应用密码'),
+          ),
         ),
       );
-      await a.test(cfg, 'fixture', 'test only');
-      expect(a.directoryMissing, isTrue);
+      final gap = await a.test(cfg, 'fixture', 'test only');
+      expect(gap, 0);
+      expect(
+        await a.createDirectory(
+          cfg,
+          'test only',
+          gap!,
+          reuseSaved: false,
+          current: () => true,
+        ),
+        isTrue,
+      );
+      expect(await a.test(cfg, 'fixture', 'test only'), isNull);
+      expect(a.config, isNull);
+      expect(a.repo.ledger.lease.channel, isEmpty);
       final f = a.repo.saveProjectFolder(name: '安排');
       final p = a.repo.createProject(name: '行程', folderId: f.id);
       final t = a.repo.createTask(TaskDraft(title: '飞机', projectId: p.id));

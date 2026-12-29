@@ -11,6 +11,7 @@ import '../../data/sync/s3_wire.dart';
 import '../../data/sync/webdav_config.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/material.dart';
+import '../../design/qh_components.dart';
 
 class WebDavPage extends ConsumerStatefulWidget {
   const WebDavPage({super.key});
@@ -27,6 +28,10 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   bool dirty = false, loaded = false, hidden = true;
   String? error;
   bool stale = false;
+  int _editVersion = 0;
+  bool _reuseSaved = true;
+  bool _submitting = false;
+  bool _editing = false;
   WebDavController get controller =>
       ref.read(webDavControllerProvider.notifier);
   @override
@@ -45,6 +50,8 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     username.text = config?.username ?? '';
     directory.text = config?.directory ?? '/Qinghui/';
     password.clear();
+    _reuseSaved = true;
+    _editing = false;
     hidden = true;
     loaded = true;
     dirty = false;
@@ -64,7 +71,13 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     dirty = true;
     stale = true;
     error = null;
-    if (clear) password.clear();
+    _editVersion++;
+    if (clear) {
+      if (password.text.isNotEmpty) error = '登录信息已变更，请重新输入密码';
+      password.clear();
+      hidden = true;
+      _reuseSaved = false;
+    }
   }
 
   Future<bool> _confirm(
@@ -100,11 +113,21 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     return mounted && answer == 'ok';
   }
 
-  Future<void> _submit(bool save) async {
+  Future<void> _submit(bool save, {bool reviewPrior = false}) async {
+    if (_submitting) return;
+    _submitting = true;
+    final version = _editVersion,
+        before = ref.read(syncDestinationProvider).lease;
+    bool current() =>
+        mounted &&
+        _editVersion == version &&
+        ref.read(syncDestinationProvider).lease == before &&
+        ModalRoute.isCurrentOf(context) == true;
     FocusScope.of(context).unfocus();
     setState(() {
       error = null;
       stale = false;
+      hidden = true;
     });
     try {
       final c = WebDavConfig(
@@ -114,15 +137,45 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         provider: provider,
       );
       if (!save) {
-        await controller.test(c, c.username, password.text);
+        final gap = await controller.test(
+          c,
+          c.username,
+          password.text,
+          reuseSaved: _reuseSaved,
+        );
+        if (gap != null && current()) {
+          final parents = c.root.sublist(gap, c.root.length - 1);
+          final ok = await _confirm(
+            '创建同步目录？',
+            '未找到「${c.directory}」。要在当前网盘创建这个目录吗？${parents.isEmpty ? "" : "\\n将同时创建上级目录「${parents.join("/")}」。"}',
+            '创建并复测',
+          );
+          if (ok && current()) {
+            await controller.createDirectory(
+              c,
+              password.text,
+              gap,
+              reuseSaved: _reuseSaved,
+              current: current,
+            );
+          }
+        }
         return;
       }
+      var committed = false;
       await controller.save(
         c,
         c.username,
         password.text,
+        reuseSaved: _reuseSaved,
+        reviewPrior: reviewPrior,
+        current: current,
+        installed: () {
+          committed = true;
+          if (mounted && _editVersion == version) setState(() => _fill(c));
+        },
         confirm: (p) async {
-          if (!mounted) return false;
+          if (!current()) return false;
           final previous = ref.read(syncDestinationProvider).lease.channel;
           final from = switch (previous) {
             'http' => '清辉服务器',
@@ -143,18 +196,22 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
               if (service.config != null && service.config!.source != c.source)
                 '将替换本机保存的 WebDAV 配置，原目录中的文件保留。',
               '本机 ${p.local} 项，网盘 ${p.remote} 项。内容不同 ${p.differing} 项，远端删除记录 ${p.deleted} 项。',
-              if (p.remote == 0) '将初始化专用目录并上传本机快照。',
+              if (p.directoryGap != null) '将创建 ${c.directory} 并上传本机内容。',
               '任务会以可读文件存放在此目录，请使用私人目录。',
             ].join('\n\n'),
-            '确认并同步',
+            p.directoryGap != null ? '创建并同步' : '确认并同步',
           );
         },
       );
       if (!mounted) return;
-      final saved = ref.read(webDavControllerProvider).config;
-      if (identical(saved, c)) setState(() => _fill(saved));
+      final result = ref.read(webDavControllerProvider);
+      if (committed && result.error) {
+        setState(() => error = '已保存，同步未完成。${result.message}');
+      }
     } on S3Error catch (e) {
       if (mounted) setState(() => error = e.message);
+    } finally {
+      _submitting = false;
     }
   }
 
@@ -243,6 +300,8 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     final enabled = loaded && !view.busy;
     final same =
         saved != null &&
+        _reuseSaved &&
+        saved.provider == provider &&
         saved.base.toString() == address.text &&
         saved.directory == directory.text &&
         saved.username == username.text;
@@ -261,7 +320,10 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
         enableSuggestions: false,
         obscureText: secret && hidden,
         keyboardType: input == address ? TextInputType.url : TextInputType.text,
-        onChanged: (_) => setState(() => _edit(clear: !secret)),
+        onChanged: (_) => setState(() {
+          if (secret) _reuseSaved = false;
+          _edit(clear: input == address || input == username);
+        }),
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
@@ -307,13 +369,40 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                       active
                           ? '当前使用 · ${saved.provider.label}'
                           : here
-                          ? '同步已暂停'
+                          ? destination.phase == 'installing'
+                                ? '同步未完成'
+                                : '同步已暂停'
                           : '已保存 · ${saved.provider.label}',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
+                    if (!_editing) ...[
+                      Text(saved.username),
+                      Text(
+                        saved.target.toString(),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
                     if (view.last != null) Text('上次同步 ${_date(view.last!)}'),
                     if (review) const Text('旧快照已封存，请核对后换用新设备标识。'),
-                    if (canRun && !review)
+                    if (ref.read(webDavServiceProvider).canReviewPrior && here)
+                      TextButton(
+                        onPressed: enabled && !dirty
+                            ? () => _submit(true, reviewPrior: true)
+                            : null,
+                        child: const Text('核对原凭据'),
+                      ),
+                    if (!_editing && (!active || review))
+                      FilledButton(
+                        onPressed: enabled ? () => _submit(true) : null,
+                        child: Text(
+                          review
+                              ? '核对并更换设备标识'
+                              : here
+                              ? '恢复同步'
+                              : '切换到此位置',
+                        ),
+                      ),
+                    if (active && !review)
                       FilledButton.tonal(
                         onPressed: enabled && !dirty ? controller.sync : null,
                         child: Text(view.error ? '重试同步' : '立即同步'),
@@ -328,7 +417,9 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                     ModalRoute.isCurrentOf(context) == true &&
                     !MediaQuery.disableAnimationsOf(context))
                   const LinearProgressIndicator(),
-                if (error != null || (!stale && view.message.isNotEmpty))
+                if (saved != null &&
+                    !_editing &&
+                    (error != null || (!stale && view.message.isNotEmpty)))
                   Semantics(
                     liveRegion: true,
                     child: Padding(
@@ -345,73 +436,109 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                   ),
                 for (final conflict in view.conflicts)
                   _conflict(conflict, canRun && enabled && !dirty),
-                _card([
-                  DropdownButtonFormField<WebDavProvider>(
-                    initialValue: provider,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '服务商'),
-                    items: [
-                      for (final p in WebDavProvider.values)
-                        DropdownMenuItem(value: p, child: Text(p.label)),
-                    ],
-                    onChanged: !enabled
-                        ? null
-                        : (p) {
-                            if (p == null || p == provider) return;
-                            setState(() {
-                              if (address.text.trim().isEmpty ||
-                                  address.text == provider.example) {
-                                address.text = p == WebDavProvider.nutstore
-                                    ? p.example
-                                    : '';
-                              }
-                              provider = p;
-                              _edit(clear: true);
-                            });
-                          },
-                  ),
-                  field(
-                    'WebDAV 地址',
-                    address,
-                    hint: address.text.isEmpty ? provider.example : null,
-                  ),
-                  field(
-                    provider == WebDavProvider.nutstore ? '坚果云账号邮箱' : '用户名',
-                    username,
-                  ),
-                  field(
-                    provider == WebDavProvider.nutstore ? '应用密码' : '密码或应用密码',
-                    password,
-                    hint: same ? '留空沿用已保存值' : null,
-                    secret: true,
-                  ),
-                  field('同步目录', directory),
-                  const SizedBox(height: QhSpacing.md),
-                  OutlinedButton(
-                    onPressed: enabled ? () => _submit(false) : null,
-                    child: const Text('测试连接'),
-                  ),
-                  FilledButton(
-                    onPressed: enabled ? () => _submit(true) : null,
-                    child: Text(
-                      review
-                          ? '核对并更换设备标识'
-                          : saved == null || dirty
-                          ? '保存并同步'
-                          : active
-                          ? '核对同步位置'
-                          : '切换到此位置',
+                if (saved != null && !_editing)
+                  Card(
+                    semanticContainer: false,
+                    child: QhSettingsActionGroup(
+                      children: [
+                        QhSettingsActionRow(
+                          icon: Icons.edit_outlined,
+                          title: '编辑配置',
+                          onTap: enabled
+                              ? () => setState(() => _editing = true)
+                              : null,
+                        ),
+                        QhSettingsActionRow(
+                          icon: Icons.link,
+                          title: '测试连接',
+                          onTap: enabled ? () => _submit(false) : null,
+                        ),
+                      ],
                     ),
-                  ),
-                ]),
+                  )
+                else
+                  _card([
+                    QhChoiceField<WebDavProvider>(
+                      label: '服务商',
+                      value: provider,
+                      shortMenu: true,
+                      choices: {
+                        for (final p in WebDavProvider.values) p: p.label,
+                      },
+                      onChanged: !enabled
+                          ? null
+                          : (p) {
+                              if (p == provider) return;
+                              setState(() {
+                                if (address.text.trim().isEmpty ||
+                                    address.text == provider.example) {
+                                  address.text = p == WebDavProvider.nutstore
+                                      ? p.example
+                                      : '';
+                                }
+                                provider = p;
+                                _edit(clear: true);
+                              });
+                            },
+                    ),
+                    field(
+                      'WebDAV 地址',
+                      address,
+                      hint: address.text.isEmpty ? provider.example : null,
+                    ),
+                    field(
+                      provider == WebDavProvider.nutstore ? '坚果云账号邮箱' : '用户名',
+                      username,
+                    ),
+                    field(
+                      provider == WebDavProvider.nutstore ? '应用密码' : '密码或应用密码',
+                      password,
+                      hint: same ? '留空沿用已保存值' : null,
+                      secret: true,
+                    ),
+                    field('同步目录', directory),
+                    if (error != null ||
+                        (!stale && view.message.isNotEmpty && !view.busy))
+                      Padding(
+                        padding: const EdgeInsets.only(top: QhSpacing.sm),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error ?? view.message,
+                            style: TextStyle(
+                              color: error != null || view.error
+                                  ? Theme.of(context).colorScheme.error
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: QhSpacing.md),
+                    OutlinedButton(
+                      onPressed: enabled ? () => _submit(false) : null,
+                      child: const Text('测试连接'),
+                    ),
+                    FilledButton(
+                      onPressed: enabled ? () => _submit(true) : null,
+                      child: Text(
+                        review
+                            ? '核对并更换设备标识'
+                            : saved == null || dirty
+                            ? '保存并同步'
+                            : active
+                            ? '核对同步位置'
+                            : '切换到此位置',
+                      ),
+                    ),
+                  ]),
                 if (saved != null)
                   _card([
-                    SwitchListTile(
+                    QhSwitchTile(
                       title: const Text('前台自动同步'),
                       value: view.automatic,
-                      subtitle: Text(
-                        view.last == null ? '请先完成一次手动同步' : '打开应用、回到前台或修改后同步',
-                      ),
+                      subtitle: view.last == null
+                          ? const Text('完成首次同步后可开启')
+                          : null,
                       onChanged:
                           enabled && active && !dirty && view.last != null
                           ? controller.automatic

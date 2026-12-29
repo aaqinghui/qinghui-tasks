@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:qinghui_tasks/data/repositories/nickname_repository.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/data/backup/backup_service.dart';
@@ -9,6 +10,47 @@ import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 
 void main() {
+  test(
+    'v5 personal profile is understood independently of task file versions',
+    () {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final service = BackupService(TaskRepository(db));
+      final data = jsonDecode(service.exportJson()) as Map;
+      data['version'] = 5;
+      data['profile'] = {'nickname': '小满'};
+      expect(() => service.decode(jsonEncode(data)), returnsNormally);
+      expect(BackupService.version, 1);
+      final names = NicknameRepository(TaskRepository(db));
+      names.edit('自己的昵称');
+      final old = service.exportJson();
+      expect(old, isNot(contains('自己的昵称')));
+      for (final history in [true, false]) {
+        final raw = service.exportJson(
+          includeNickname: true,
+          includeHistory: history,
+        );
+        expect(jsonDecode(raw)['version'], 5);
+        expect(service.decode(raw).nickname, '自己的昵称');
+      }
+      service.importJson(jsonEncode(data));
+      expect(names.value, '自己的昵称');
+      service.importJson(jsonEncode(data), restoreNickname: true);
+      expect(names.value, '小满');
+      service.importJson(old, restoreNickname: true);
+      expect(names.value, '小满');
+      names.edit('');
+      expect(
+        service.decode(service.exportJson(includeNickname: true)).nickname,
+        '',
+      );
+      data['profile'] = {'nickname': 1};
+      expect(
+        () => service.decode(jsonEncode(data)),
+        throwsA(isA<BackupException>()),
+      );
+    },
+  );
   test('Markdown source survives sync serialization and backup restore', () {
     final source = QhDatabase.inMemory();
     final target = QhDatabase.inMemory();

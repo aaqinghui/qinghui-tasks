@@ -191,12 +191,33 @@ class SyncLedger {
     }
   }
 
+  /// A change of authority must never carry profile consent to a new target.
+  void revokeNickname(String source) {
+    if (source.isEmpty) return;
+    for (final k in [
+      'grant',
+      'first',
+      'pending',
+      'choice',
+      'conflict',
+      'flight',
+      'issue',
+    ]) {
+      put(source, 'nick.$k', null);
+    }
+  }
+
   void checkSwitch(String channel, String source) {
     if (channel == 'http' && httpSource.isNotEmpty && httpSource != source) {
       throw const SyncScopeException('服务器实例、账号或工作区已变化，旧数据已隔离');
     }
     if (lease.channel == channel && lease.source == source) return;
     final previous = lease.source;
+    if (get(previous, 'nick.grant') != null &&
+        (get(previous, 'nick.flight') != null ||
+            get(previous, 'nick.conflict') != null)) {
+      throw const SyncScopeException('请先核对昵称同步或关闭昵称授权');
+    }
     if (db.select("SELECT 1 FROM habit_conflicts WHERE target=? LIMIT 1", [
           previous,
         ]).isNotEmpty ||
@@ -226,6 +247,8 @@ class SyncLedger {
     }
     checkSwitch(channel, source);
     if (previous.source != source) {
+      revokeNickname(previous.source);
+      revokeNickname(source);
       final grant = get(source, 'habitGrant:journal');
       if (grant != null) {
         db.execute('DELETE FROM habit_note_grants WHERE target=?', [grant]);

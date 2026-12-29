@@ -1,6 +1,6 @@
 // Lists workspace-owned calendar feeds before any add form.
 // Only an authenticated session may change the server. After restart, the
-// bound local cache stays readable without persisting an HTTP token.
+// bound local cache is scoped to the selected subscription identity.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'calendar_sources.dart';
 import '../../application/external_calendar_controller.dart';
 import '../../application/sync_controller.dart';
+import '../../application/subscription_session.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
@@ -43,7 +44,9 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
   }
 
   Future<void> _add([String kind = 'ics']) async {
-    if (!ref.read(syncControllerProvider).authenticated) {
+    await ref.read(subscriptionLoginProvider.notifier).ready;
+    if (!mounted) return;
+    if (!ref.read(subscriptionAccessProvider).authenticated) {
       final login = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -62,8 +65,10 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
         ),
       );
       if (!mounted || login != true) return;
-      await context.push('/account');
-      if (!mounted || !ref.read(syncControllerProvider).authenticated) return;
+      await context.push('/account/subscription');
+      if (!mounted || !ref.read(subscriptionAccessProvider).authenticated) {
+        return;
+      }
     }
     final added = await showModalBottomSheet<bool>(
       context: context,
@@ -89,7 +94,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
     bool? enabled,
   }) async {
     if (_working) return;
-    final session = ref.read(syncControllerProvider);
+    final session = ref.read(subscriptionAccessProvider);
     if (enabled == null) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -113,7 +118,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
     }
     // Confirmation may outlive a session. Never apply an old ID to a new account.
     if (!session.authenticated ||
-        !_sameSession(session, ref.read(syncControllerProvider))) {
+        !_sameSession(session, ref.read(subscriptionAccessProvider))) {
       return;
     }
     setState(() => _working = true);
@@ -124,11 +129,13 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
       } else {
         await controller.setEnabled(subscription.id, enabled);
       }
-      if (mounted && _sameSession(session, ref.read(syncControllerProvider))) {
+      if (mounted &&
+          _sameSession(session, ref.read(subscriptionAccessProvider))) {
         _feedback(enabled == null ? '已删除' : '已更新');
       }
     } on Exception {
-      if (mounted && _sameSession(session, ref.read(syncControllerProvider))) {
+      if (mounted &&
+          _sameSession(session, ref.read(subscriptionAccessProvider))) {
         showQhMessage(ScaffoldMessenger.of(context), '日历操作失败，请稍后重试');
       }
     } finally {
@@ -138,11 +145,11 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sync = ref.watch(syncControllerProvider);
+    final sync = ref.watch(subscriptionAccessProvider);
     final external = ref.watch(externalEventsProvider);
     final palette = QhPalette.of(context);
     final online = sync.authenticated;
-    // Tokens are deliberately process-only. The local database is bound to
+    // The local subscription cache is bound to
     // one workspace. Never offer management controls for an offline snapshot.
     final canRead = external.cacheReadable;
     final busy = _working || external.loading;
@@ -187,6 +194,18 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
           children: [
             const CalendarSources(),
             if (busy) const LinearProgressIndicator(),
+            if (ref.watch(subscriptionLoginProvider) != null)
+              ListTile(
+                title: Text(sync.email),
+                trailing: TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => ref
+                            .read(subscriptionLoginProvider.notifier)
+                            .disconnect(),
+                  child: const Text('退出订阅账号'),
+                ),
+              ),
             QhSectionCard(
               margin: EdgeInsets.zero,
               children: [
@@ -362,11 +381,12 @@ class _AddSubscriptionState extends ConsumerState<_AddSubscription> {
   @override
   void initState() {
     super.initState();
-    _session = ref.read(syncControllerProvider);
+    _session = ref.read(subscriptionAccessProvider);
   }
 
   Future<void> _create() async {
-    if (_working || !_sameSession(_session, ref.read(syncControllerProvider))) {
+    if (_working ||
+        !_sameSession(_session, ref.read(subscriptionAccessProvider))) {
       return;
     }
     if (_name.text.trim().isEmpty || _url.text.trim().isEmpty) {
@@ -393,7 +413,7 @@ class _AddSubscriptionState extends ConsumerState<_AddSubscription> {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       Navigator.of(
         context,
-      ).pop(_sameSession(_session, ref.read(syncControllerProvider)));
+      ).pop(_sameSession(_session, ref.read(subscriptionAccessProvider)));
     } on Exception {
       if (!mounted) return;
       setState(() {
@@ -407,7 +427,7 @@ class _AddSubscriptionState extends ConsumerState<_AddSubscription> {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    if (!_sameSession(_session, ref.watch(syncControllerProvider))) {
+    if (!_sameSession(_session, ref.watch(subscriptionAccessProvider))) {
       return SafeArea(
         child: TextButton(
           onPressed: () => Navigator.pop(context),

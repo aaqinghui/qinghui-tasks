@@ -3,6 +3,7 @@
 // backups out of SQLite. Imports are additive and run in one repository transaction.
 // Never writes credentials, API keys or synchronization session state.
 import 'dart:convert';
+import '../repositories/nickname_repository.dart';
 import 'package:uuid/uuid.dart';
 import '../../domain/models/habit.dart';
 import '../repositories/habit_repository.dart';
@@ -25,6 +26,7 @@ class BackupService {
 
   static const format = 'qinghui.tasks.backup';
   static const version = 1;
+  static const profileVersion = 5;
   static const maxBytes = 25 * 1024 * 1024;
   static const maxTasks = 100000;
   static const maxFileCalendars = 256;
@@ -33,6 +35,7 @@ class BackupService {
     'taskFilters',
     'history',
     'fileCalendars',
+    'profile',
     'habitData',
     'habitNotes',
     'habitPreferences',
@@ -71,6 +74,7 @@ class BackupService {
     bool includeHistoryText = false,
     bool includeHabitNotes = false,
     bool includeHabitPreferences = false,
+    bool includeNickname = false,
   }) {
     final habits = HabitBackup.encode(
       _repository.habits,
@@ -96,13 +100,19 @@ class BackupService {
     final projectFolders = _repository.listProjectFolders();
     final legacyFolders = extras['projectFolders'];
     final legacyFilters = extras['taskFilters'];
+    final nickname = includeNickname
+        ? NicknameRepository(_repository).value
+        : null;
     final root = <String, Object?>{
       'format': format,
-      'version': _layout(
-        history: includeHistory,
-        habits: habits.isNotEmpty,
-        transfer: files.isNotEmpty || tasks.any(_requiresTransfer),
-      ),
+      if (nickname != null) 'profile': {'nickname': nickname},
+      'version': nickname != null
+          ? profileVersion
+          : _layout(
+              history: includeHistory,
+              habits: habits.isNotEmpty,
+              transfer: files.isNotEmpty || tasks.any(_requiresTransfer),
+            ),
       ...habits,
       if (includeHistory)
         'history': _repository
@@ -267,6 +277,7 @@ class BackupService {
     String raw, {
     bool save = true,
     bool restoreHabitPreferences = false,
+    bool restoreNickname = false,
   }) {
     final decoded = decode(raw, preserveTagIds: true);
     if (!save) {
@@ -281,6 +292,9 @@ class BackupService {
     return _repository.runInTransaction(() {
       final plan = _tagTargets(decoded.metadata.tags);
       final tagIds = plan.ids;
+      if (restoreNickname && decoded.nickname != null) {
+        NicknameRepository(_repository).edit(decoded.nickname!, imported: true);
+      }
       _repository.saveBackupExtras(decoded.extras);
       for (final category in decoded.metadata.categories) {
         _repository.importCategory(category);
@@ -378,12 +392,31 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        !const {version, 2, 3, 4}.contains(decoded['version'])) {
+        !const {
+          version,
+          2,
+          3,
+          4,
+          profileVersion,
+        }.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
     }
     final hasHistory = decoded.containsKey('history');
     final hasHabits = decoded.containsKey('habitData');
     final layout = decoded['version'];
+    final data = decoded['profile'];
+    String? nickname;
+    if (layout == profileVersion) {
+      if (data is! Map ||
+          data.length != 1 ||
+          data['nickname'] is! String ||
+          !NicknameRepository.valid(data['nickname'])) {
+        throw const BackupException('备份昵称无效');
+      }
+      nickname = data['nickname'];
+    } else if (decoded.containsKey('profile')) {
+      throw const BackupException('备份版本与昵称数据不匹配');
+    }
     if (!hasHabits &&
         (decoded.containsKey('habitNotes') ||
             decoded.containsKey('habitPreferences'))) {
@@ -422,12 +455,13 @@ class BackupService {
     final calendars = <Map<String, dynamic>>[];
     final rawCalendars = decoded['fileCalendars'];
     final hasFiles = decoded.containsKey('fileCalendars');
-    if (layout !=
-        _layout(
-          history: hasHistory,
-          habits: hasHabits,
-          transfer: hasFiles || tasks.any(_requiresTransfer),
-        )) {
+    if (layout != profileVersion &&
+        layout !=
+            _layout(
+              history: hasHistory,
+              habits: hasHabits,
+              transfer: hasFiles || tasks.any(_requiresTransfer),
+            )) {
       throw const BackupException('备份版本与数据分卷不一致，未导入');
     }
     if (hasFiles) {
@@ -469,6 +503,7 @@ class BackupService {
       }
     }
     return BackupDecodeResult(
+      nickname: nickname,
       history: history,
       habits: hasHabits
           ? HabitBackup.decode(decoded, _repository.habits)

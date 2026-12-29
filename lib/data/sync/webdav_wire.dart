@@ -97,6 +97,7 @@ class WebDavWire implements DirectoryStore {
       'habits/v1/core',
       'habits/v1/journal',
       'habits/v1/preferences',
+      'preferences/v1/profile',
     ].contains(path)) {
       throw invalidListing;
     }
@@ -107,7 +108,9 @@ class WebDavWire implements DirectoryStore {
     guard();
     final rows = await _find([..._habitRoot(path), 'devices'], children: true);
     if (rows == null) return [];
-    if (rows.length > 64) throw _tooLarge;
+    if (rows.length > (path == 'preferences/v1/profile' ? 512 : 64)) {
+      throw _tooLarge;
+    }
     return [
       for (final e in rows.entries)
         if (e.key.endsWith('.json') &&
@@ -193,6 +196,7 @@ class WebDavWire implements DirectoryStore {
     String? body,
   }) async {
     _guard?.call();
+    config.checkTarget(url);
     if (url.origin != config.base.origin ||
         url.scheme != 'https' ||
         url.userInfo.isNotEmpty) {
@@ -277,7 +281,7 @@ class WebDavWire implements DirectoryStore {
         status != 404 &&
         !(req.method == 'MKCOL' && status == 405)) {
       throw DavError(status, switch (status) {
-        401 => 'WebDAV 登录失效，请检查账号和应用密码',
+        401 => '请检查用户名和应用密码',
         403 =>
           req.method == 'GET' || req.method == 'PROPFIND'
               ? '没有读取权限，请检查 WebDAV 目录'
@@ -391,7 +395,14 @@ class WebDavWire implements DirectoryStore {
     final all = await _find(_path, children: true);
     _missingFrom = null;
     if (all == null) {
-      if (ledger?.get(_source, 'known') != null) throw _absent;
+      if ([
+        'known',
+        'upload',
+        'rotate',
+        'verifiedListing',
+      ].any((key) => ledger?.get(_source, key) != null)) {
+        throw _absent;
+      }
       // Never create the configured service root. A missing child must also
       // be absent from a successful listing of its closest existing parent.
       for (var i = _path.length - 1; i >= 0; i--) {
@@ -438,20 +449,43 @@ class WebDavWire implements DirectoryStore {
     return current.keys.toList()..sort();
   }
 
+  int? get missingFrom => _missingFrom;
+  int? get userGap =>
+      missing && _missingFrom! < config.root.length ? _missingFrom : null;
+
+  /// A probe grant stops at the selected folder. It cannot create sync slots.
+  Future<bool> createUserDirectory(int approved) async {
+    await list();
+    final start = userGap;
+    if (start == null) return false;
+    if (start < approved) throw _changed;
+    final created = await _create(start, config.root.length);
+    await list();
+    if (userGap != null) throw _changed;
+    return created;
+  }
+
+  Future<bool> _create(int start, int end) async {
+    var created = false;
+    if (recovery) throw _tooLarge;
+    for (var i = start + 1; i <= end; i++) {
+      final parts = _path.take(i).toList();
+      final r = await _request('MKCOL', config.uri(parts, folder: true));
+      if (r.status == 201) {
+        created = true;
+      } else if (r.status != 405) {
+        throw const S3Error('无法创建同步目录，请检查写入权限');
+      }
+      if (await _find(parts) == null) throw _changed;
+    }
+    return created;
+  }
+
   @override
   Future<void> initialize() async {
     final start = _missingFrom;
     if (start == null) return;
-    if (recovery) throw _tooLarge;
-    for (var i = start + 1; i <= _path.length; i++) {
-      final parts = _path.take(i).toList();
-      final r = await _request('MKCOL', config.uri(parts, folder: true));
-      if (r.status == 405) {
-        if (await _find(parts) == null) throw _changed;
-      } else if (r.status != 201) {
-        throw const S3Error('无法创建同步目录，请检查写入权限');
-      }
-    }
+    await _create(start, _path.length);
     if ((await _scan()).isNotEmpty || missing) throw _changed;
   }
 

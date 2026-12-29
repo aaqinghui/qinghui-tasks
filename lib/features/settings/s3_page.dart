@@ -33,6 +33,8 @@ class _S3PageState extends ConsumerState<S3Page> {
   bool hidden = true, dirty = false, loaded = false;
   String? error;
   bool allowInsecure = false;
+  bool _editing = false;
+  bool _reuseSaved = false;
   S3Controller get controller => ref.read(s3ControllerProvider.notifier);
   @override
   void initState() {
@@ -44,6 +46,8 @@ class _S3PageState extends ConsumerState<S3Page> {
 
   void _fill(S3Config? c) {
     _addresses.clear();
+    _editing = false;
+    _reuseSaved = c != null;
     provider = c?.provider ?? S3Provider.custom;
     endpoint.text = c?.origin.toString() ?? '';
     region.text = c?.region ?? '';
@@ -60,6 +64,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   }
 
   void _resetKeys() {
+    _reuseSaved = false;
     access.clear();
     secret.clear();
     hidden = true;
@@ -121,9 +126,11 @@ class _S3PageState extends ConsumerState<S3Page> {
     allowInsecure: allowInsecure,
   );
   bool _canReuse(S3Config? c) {
-    if (c == null) return false;
+    if (!_reuseSaved || c == null || provider != c.provider) return false;
     try {
-      return _draft().service == c.service && access.text.trim().isEmpty;
+      return _draft().source == c.source &&
+          access.text.isEmpty &&
+          secret.text.isEmpty;
     } catch (_) {
       return false;
     }
@@ -162,6 +169,7 @@ class _S3PageState extends ConsumerState<S3Page> {
           draft,
           access.text,
           secret.text,
+          reuseSaved: _canReuse(old),
           confirm: (preview) async {
             if (!mounted) return false;
             return reviewFileChanges(
@@ -172,7 +180,7 @@ class _S3PageState extends ConsumerState<S3Page> {
                 if (old != null) '原位置\n${location(old)}',
                 '目标位置\n${location(draft)}',
                 '本机 ${preview.local} 项，云端 ${preview.remote} 项（含删除记录 ${preview.deleted} 项），同一条目内容不同 ${preview.differing} 项。',
-                '确认后将本机数据与目标位置双向合并。',
+                '确认后将本机数据与目标位置双向合并。请使用私有桶。',
                 '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
               ].join('\n\n'),
               old == null ? '确认并同步' : '切换并同步',
@@ -183,7 +191,12 @@ class _S3PageState extends ConsumerState<S3Page> {
         final saved = ref.read(s3ControllerProvider).config;
         if (identical(saved, draft)) setState(() => _fill(saved));
       } else {
-        await controller.test(draft, access.text, secret.text);
+        await controller.test(
+          draft,
+          access.text,
+          secret.text,
+          reuseSaved: _canReuse(old),
+        );
       }
     } on S3Error catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -325,6 +338,7 @@ class _S3PageState extends ConsumerState<S3Page> {
         obscureText: sensitive && hidden,
         onChanged: (_) => setState(() {
           dirty = true;
+          _reuseSaved = false;
           if (input == endpoint) {
             allowInsecure = false;
             _resetKeys();
@@ -371,32 +385,50 @@ class _S3PageState extends ConsumerState<S3Page> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _card([
-                  if (paused) const Text('S3 同步已暂停，可测试连接或切换到此位置。'),
-                  if (!paused && view.config != null)
-                    TextButton(
-                      onPressed: enabled ? controller.pause : null,
-                      child: const Text('暂停同步'),
+                if (view.config != null && !_editing)
+                  _card([
+                    Text(
+                      view.config!.provider.label,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  if (view.busy) const LinearProgressIndicator(),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error ?? view.status,
-                      style: TextStyle(
-                        color: error != null || view.error
-                            ? Theme.of(context).colorScheme.error
-                            : null,
+                    Text(view.config!.bucket),
+                    Text(
+                      view.config!.key,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    if (paused)
+                      FilledButton(
+                        onPressed: enabled ? () => _submit(true) : null,
+                        child: Text(
+                          target.lease.source == view.config!.source
+                              ? '恢复同步'
+                              : '切换到此位置',
+                        ),
+                      ),
+                    if (!paused && view.config != null)
+                      TextButton(
+                        onPressed: enabled ? controller.pause : null,
+                        child: const Text('暂停同步'),
+                      ),
+                    if (view.busy) const LinearProgressIndicator(),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error ?? view.status,
+                        style: TextStyle(
+                          color: error != null || view.error
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                       ),
                     ),
-                  ),
-                  if (view.last != null) Text('上次同步 ${_date(view.last!)}'),
-                  if (view.config != null)
-                    FilledButton.tonal(
-                      onPressed: canSync && !dirty ? controller.sync : null,
-                      child: Text(view.error ? '重试同步' : '立即同步'),
-                    ),
-                ]),
+                    if (view.last != null) Text('上次同步 ${_date(view.last!)}'),
+                    if (!paused)
+                      FilledButton.tonal(
+                        onPressed: canSync && !dirty ? controller.sync : null,
+                        child: Text(view.error ? '重试同步' : '立即同步'),
+                      ),
+                  ]),
                 if (view.conflicts.isNotEmpty) ...[
                   Text(
                     '待处理冲突（${view.conflicts.length}）',
@@ -405,114 +437,142 @@ class _S3PageState extends ConsumerState<S3Page> {
                   for (final c in view.conflicts)
                     _conflict(c, !canSync || dirty),
                 ],
-                _card([
-                  QhChoiceField<S3Provider>(
-                    key: ValueKey(provider),
-                    value: provider,
-                    label: '存储服务商',
-                    choices: {for (final p in S3Provider.values) p: p.label},
-                    shortMenu: true,
-                    onChanged: enabled ? _selectProvider : null,
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  field(
-                    'Region',
-                    region,
-                    hint: provider.regions.firstOrNull ?? '签名地域',
-                    suffix: provider.regions.isEmpty
-                        ? null
-                        : QhMenuButton<String>(
-                            icon: const Icon(Icons.keyboard_arrow_down),
-                            tooltip: '选择常用地域',
-                            enabled: enabled,
-                            position: PopupMenuPosition.under,
-                            onSelected: (value) => setState(() {
-                              if (region.text == value) return;
-                              region.text = value;
-                              _updateRegion(value);
-                            }),
-                            itemBuilder: (_) => [
-                              for (final r in provider.regions)
-                                PopupMenuItem(value: r, child: Text(r)),
-                            ],
-                          ),
-                  ),
-                  field(
-                    'Endpoint',
-                    endpoint,
-                    readOnly: provider.regions.isNotEmpty,
-                    hint: provider.regions.isEmpty
-                        ? 'https://storage.example.org:9000'
-                        : '根据 Region 生成',
-                  ),
-                  if (endpoint.text.trim().toLowerCase().startsWith('http://'))
-                    CheckboxListTile(
-                      title: const Text('允许局域网明文传输'),
-                      subtitle: const Text('仅限受信任的内网 IP。网络中的其他人可能读取或篡改任务。'),
-                      value: allowInsecure,
-                      onChanged: !enabled
-                          ? null
-                          : (v) => setState(() {
-                              allowInsecure = v == true;
-                              dirty = true;
-                            }),
+                if (view.config != null && !_editing)
+                  Card(
+                    semanticContainer: false,
+                    child: QhSettingsActionGroup(
+                      children: [
+                        QhSettingsActionRow(
+                          icon: Icons.edit_outlined,
+                          title: '编辑配置',
+                          onTap: enabled
+                              ? () => setState(() => _editing = true)
+                              : null,
+                        ),
+                        QhSettingsActionRow(
+                          icon: Icons.link,
+                          title: '测试连接',
+                          onTap: enabled ? () => _submit(false) : null,
+                        ),
+                      ],
                     ),
-                  field(
-                    provider == S3Provider.kodo ? 'S3 空间名' : 'Bucket',
-                    bucket,
-                    hint: provider == S3Provider.cos ? '桶名-APPID' : null,
-                  ),
-                  field('对象路径', key),
-                  QhChoiceField<S3Style>(
-                    key: ValueKey(style),
-                    label: '寻址方式',
-                    value: style,
-                    shortMenu: true,
-                    choices: const {
-                      S3Style.auto: '自动',
-                      S3Style.virtual: '虚拟主机式',
-                      S3Style.path: '路径式',
-                    },
-                    onChanged: !enabled || provider.virtualOnly
-                        ? null
-                        : (v) => setState(() {
-                            style = v;
-                            dirty = true;
-                          }),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  field(
-                    'Access Key ID',
-                    access,
-                    sensitive: true,
-                    hint: reuse ? '留空沿用已保存值' : null,
-                  ),
-                  field(
-                    'Secret Access Key',
-                    secret,
-                    sensitive: true,
-                    hint: reuse ? '留空沿用已保存值' : null,
-                  ),
-                  if (view.last == null)
-                    const Text('请使用私有桶。首次同步会读取旧版备份，不会覆盖它。迁移后请停用旧版同步。'),
-                  const SizedBox(height: QhSpacing.sm),
-                  OutlinedButton(
-                    onPressed: enabled ? () => _submit(false) : null,
-                    child: const Text('测试连接'),
-                  ),
-                  FilledButton(
-                    onPressed: enabled ? () => _submit(true) : null,
-                    child: Text(paused && !dirty ? '切换到此位置' : '保存并同步'),
-                  ),
-                  if (error != null || view.message.isNotEmpty)
-                    Text(error ?? view.message),
-                ]),
+                  )
+                else
+                  _card([
+                    QhChoiceField<S3Provider>(
+                      key: ValueKey(provider),
+                      value: provider,
+                      label: '存储服务商',
+                      choices: {for (final p in S3Provider.values) p: p.label},
+                      shortMenu: true,
+                      onChanged: enabled ? _selectProvider : null,
+                    ),
+                    const SizedBox(height: QhSpacing.sm),
+                    field(
+                      'Region',
+                      region,
+                      hint: provider.regions.firstOrNull ?? '签名地域',
+                      suffix: provider.regions.isEmpty
+                          ? null
+                          : QhMenuButton<String>(
+                              icon: const Icon(Icons.keyboard_arrow_down),
+                              tooltip: '选择常用地域',
+                              enabled: enabled,
+                              position: PopupMenuPosition.under,
+                              onSelected: (value) => setState(() {
+                                if (region.text == value) return;
+                                region.text = value;
+                                _updateRegion(value);
+                              }),
+                              itemBuilder: (_) => [
+                                for (final r in provider.regions)
+                                  PopupMenuItem(value: r, child: Text(r)),
+                              ],
+                            ),
+                    ),
+                    field(
+                      'Endpoint',
+                      endpoint,
+                      readOnly: provider.regions.isNotEmpty,
+                      hint: provider.regions.isEmpty
+                          ? 'https://storage.example.org:9000'
+                          : '根据 Region 生成',
+                    ),
+                    if (endpoint.text.trim().toLowerCase().startsWith(
+                      'http://',
+                    ))
+                      CheckboxListTile(
+                        title: const Text('允许局域网明文传输'),
+                        subtitle: const Text('仅限受信任的内网 IP。网络中的其他人可能读取或篡改任务。'),
+                        value: allowInsecure,
+                        onChanged: !enabled
+                            ? null
+                            : (v) => setState(() {
+                                allowInsecure = v == true;
+                                dirty = true;
+                              }),
+                      ),
+                    field(
+                      provider == S3Provider.kodo ? 'S3 空间名' : 'Bucket',
+                      bucket,
+                      hint: provider == S3Provider.cos ? '桶名-APPID' : null,
+                    ),
+                    ExpansionTile(
+                      title: const Text('高级设置'),
+                      maintainState: true,
+                      children: [
+                        field('对象路径', key),
+                        QhChoiceField<S3Style>(
+                          key: ValueKey(style),
+                          label: '寻址方式',
+                          value: style,
+                          shortMenu: true,
+                          choices: const {
+                            S3Style.auto: '自动',
+                            S3Style.virtual: '虚拟主机式',
+                            S3Style.path: '路径式',
+                          },
+                          onChanged: !enabled || provider.virtualOnly
+                              ? null
+                              : (v) => setState(() {
+                                  style = v;
+                                  dirty = true;
+                                }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: QhSpacing.md),
+                    field(
+                      'Access Key ID',
+                      access,
+                      sensitive: true,
+                      hint: reuse ? '留空沿用已保存值' : null,
+                    ),
+                    field(
+                      'Secret Access Key',
+                      secret,
+                      sensitive: true,
+                      hint: reuse ? '留空沿用已保存值' : null,
+                    ),
+
+                    const SizedBox(height: QhSpacing.sm),
+                    OutlinedButton(
+                      onPressed: enabled ? () => _submit(false) : null,
+                      child: const Text('测试连接'),
+                    ),
+                    FilledButton(
+                      onPressed: enabled ? () => _submit(true) : null,
+                      child: Text(paused && !dirty ? '切换到此位置' : '保存并同步'),
+                    ),
+                    if (error != null || view.message.isNotEmpty)
+                      Text(error ?? view.message),
+                  ]),
                 if (view.config != null) ...[
                   QhSwitchTile(
                     title: const Text('前台自动同步'),
-                    subtitle: Text(
-                      view.last == null ? '请先完成一次手动同步' : '打开应用、回到前台或修改后同步',
-                    ),
+                    subtitle: view.last == null
+                        ? const Text('完成首次同步后可开启')
+                        : null,
                     value: view.automatic,
                     onChanged: canSync && !dirty && view.last != null
                         ? controller.automatic

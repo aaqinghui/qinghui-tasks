@@ -483,7 +483,7 @@ class S3Wire implements S3Objects {
   Future<List<String>> list() => listSlots(config.prefix);
 
   /// Only callers with a versioned layout may select another device prefix.
-  Future<List<String>> listSlots(String prefix) async {
+  Future<List<String>> listSlots(String prefix, {int maxKeys = 64}) async {
     final keys = <String>{}, tokens = <String>{};
     String? token;
     for (var page = 0; page < 100; page++) {
@@ -518,7 +518,9 @@ class S3Wire implements S3Objects {
             keys.add(key);
           }
         }
-        if (keys.length > 64) throw const S3Error('设备快照超过 64 份，请检查同步路径');
+        if (keys.length > maxKeys) {
+          throw S3Error(maxKeys == 64 ? '设备快照超过 64 份，请检查同步路径' : '昵称版本数量超过上限');
+        }
         final more = root.getElement('IsTruncated')?.innerText.trim();
         if (more == 'false') return keys.toList()..sort();
         token = root.getElement('NextContinuationToken')?.innerText;

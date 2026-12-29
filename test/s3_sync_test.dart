@@ -2,6 +2,7 @@
 // Clients only own their own device slot. Mutations during I/O stay local until
 // a subsequent upload, and failed transfers never roll back committed edits.
 import 'dart:convert';
+import 'package:qinghui_tasks/design/qh_theme.dart';
 import 'dart:math' as math;
 import '../tool/statistics_roundtrip.dart';
 import '../tool/desktop_roundtrip.dart';
@@ -91,6 +92,64 @@ final config = S3Config(
 );
 
 void main() {
+  test(
+    'R5 saved S3 keys never cross bucket, path, provider or an explicit clear',
+    () async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      var clients = 0;
+      final s = S3Service(
+        TaskRepository(db),
+        MemoryAgentCredentialStore(),
+        factory: (_, _, _) {
+          clients++;
+          return Bucket();
+        },
+      );
+      S3Config setup({
+        String bucket = 'private-bucket',
+        String key = 'tasks.json',
+        S3Provider provider = S3Provider.custom,
+      }) => S3Config(
+        endpoint: 'https://files.example.org',
+        region: 'us-east-1',
+        bucket: bucket,
+        key: key,
+        provider: provider,
+      );
+      final original = setup();
+      await s.save(original, 'fixture-access', 'fixture-value');
+      for (final next in [
+        setup(bucket: 'another-bucket'),
+        setup(key: 'elsewhere.json'),
+        setup(provider: S3Provider.minio),
+        original,
+      ]) {
+        final reuse = !identical(next, original);
+        await expectLater(
+          s.test(next, '', '', reuseSaved: reuse),
+          throwsA(isA<S3Error>()),
+        );
+        await expectLater(
+          s.saveAndSync(
+            next,
+            '',
+            '',
+            reuseSaved: reuse,
+            confirm: (_) async => true,
+          ),
+          throwsA(isA<S3Error>()),
+        );
+      }
+      await expectLater(
+        s.test(original, '', 'new-secret', reuseSaved: false),
+        throwsA(isA<S3Error>()),
+      );
+      expect(clients, 0);
+      await s.test(original, '', '');
+      expect(clients, 1);
+    },
+  );
   test(
     'A08 and F01/F03/F04/F09 reopen real SQLite replicas after S3 sync and personal backup',
     () async {
@@ -652,7 +711,7 @@ void main() {
             agentCredentialStoreProvider.overrideWithValue(store),
             s3ServiceProvider.overrideWithValue(service),
           ],
-          child: const MaterialApp(home: S3Page()),
+          child: MaterialApp(theme: QhTheme.light(), home: const S3Page()),
         ),
       );
       await tester.pumpAndSettle();
@@ -673,6 +732,12 @@ void main() {
         await tap(find.text(p.label).last);
       }
 
+      await tap(find.text('编辑配置'));
+      await tester.enterText(field('Secret Access Key'), 'temporary');
+      await tester.enterText(field('Secret Access Key'), '');
+      await tap(find.text('测试连接'));
+      expect(listings, 0);
+      expect(find.textContaining('请完整填写'), findsOneWidget);
       await tester.enterText(field('Endpoint'), 'https://manual.example.org');
       await tester.enterText(field('Secret Access Key'), 'draft-secret');
       await select(S3Provider.oss);
@@ -722,6 +787,7 @@ void main() {
       );
       expect(service.config!.origin.host, 'manual.example.org');
       expect(bucket.writes, 1);
+      await tap(find.text('编辑配置'));
       expect(value('Secret Access Key'), isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -1337,7 +1403,7 @@ void main() {
             agentCredentialStoreProvider.overrideWithValue(store),
             s3ServiceProvider.overrideWithValue(service),
           ],
-          child: MaterialApp(theme: ThemeData.dark(), home: const S3Page()),
+          child: MaterialApp(theme: QhTheme.dark(), home: const S3Page()),
         ),
       );
       await tester.pumpAndSettle();
@@ -1346,6 +1412,8 @@ void main() {
       );
       final controller = container.read(s3ControllerProvider.notifier);
       expect(find.text('fixture-value'), findsNothing);
+      expect(find.text('编辑配置'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       expect(find.text('前台自动同步'), findsOneWidget);
       await tester.ensureVisible(find.text('前台自动同步'));
       await tester.pumpAndSettle();

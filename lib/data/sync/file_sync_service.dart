@@ -15,6 +15,9 @@ import 's3_codec.dart';
 import 's3_merge.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
+import 'webdav_wire.dart';
+import 'nickname_exchange.dart';
+import 'webdav_config.dart';
 import 'habit_exchange.dart';
 import 'habit_files.dart';
 import 's3_versioned_store.dart';
@@ -40,6 +43,7 @@ class S3Preview {
   });
   final int local, remote, deleted, differing, pending, total;
   String habitSummary = '';
+  int? directoryGap;
   final List<String> sending, receiving;
   final Map<KeyId, S3Conflict> conflicts;
   final choices = <KeyId, String>{};
@@ -333,9 +337,37 @@ abstract class FileSyncService<C extends FileLocation> {
       config != null && ledger.get(config!.source, 'upload') != null;
   bool get requiresReview =>
       config != null && ledger.get(config!.source, 'rotate') != null;
-  (String, String) credentials(C c, String access, String secret);
+  (String, String) credentials(
+    C c,
+    String access,
+    String secret, {
+    bool reuseSaved = true,
+  });
   Json get profile => _profile;
-  bool directoryMissing = false;
+  Future<T> exclusiveDraft<T>(Future<T> Function() action) =>
+      _exclusive(action);
+
+  bool get canReviewPrior =>
+      config is WebDavConfig &&
+      ledger.get(_alias, 'credentialSource') == config?.source &&
+      ledger.get(_alias, 'prior') != null;
+
+  Future<String> _priorSecret(C c) async {
+    if (canReviewPrior && c is WebDavConfig && c.source == config?.source) {
+      final raw = await _store.read(ledger.get(_alias, 'prior')!);
+      if (raw != null) {
+        final data = jsonDecode(raw) as Json;
+        final old = _decodeConfig(data['config']);
+        if (old is WebDavConfig &&
+            old.provider == c.provider &&
+            old.source == c.source &&
+            data['access'] == c.username) {
+          return data['secret'] as String;
+        }
+      }
+    }
+    throw const S3Error('原凭据不可用，请重新输入');
+  }
 
   Json _profile = {};
   C? config;
@@ -417,6 +449,7 @@ abstract class FileSyncService<C extends FileLocation> {
     if (c.source != config?.source ||
         _profile['access'] != access ||
         _profile['secret'] != secret) {
+      ledger.revokeNickname(c.source);
       HabitExchange.rotateCredentials(repo.habits, c.source);
     }
     await _write({
@@ -435,11 +468,20 @@ abstract class FileSyncService<C extends FileLocation> {
     String access,
     String secret, {
     required ConfirmS3Target confirm,
+    bool reuseSaved = true,
+    bool reviewPrior = false,
+    bool Function()? current,
+    void Function()? installed,
     void Function(String)? progress,
     void Function()? onCommitted,
   }) async {
     return _exclusive(() async {
-      final (a, s) = credentials(c, access, secret);
+      final (a, s) = credentials(
+        c,
+        access,
+        reviewPrior ? await _priorSecret(c) : secret,
+        reuseSaved: reuseSaved,
+      );
       if (ledger.undoWait > 0) throw const S3Error('清除仍可撤销，请稍后再同步');
       final previous = ledger.lease;
       final revision = ledger.revision;
@@ -452,6 +494,8 @@ abstract class FileSyncService<C extends FileLocation> {
         if (client is DirectoryStore) client.bypassCache();
         if (client is VersionedStore) await client.open(confirmMigration: true);
         final before = await _preview(c, client);
+        final approvedGap = client is WebDavWire ? client.missingFrom : null;
+        if (client is WebDavWire) before.counts.directoryGap = client.userGap;
         Future<HabitComparison> checkHabits() => HabitComparison.read(
           repo.habits,
           c.channel,
@@ -496,6 +540,30 @@ abstract class FileSyncService<C extends FileLocation> {
             ledger.revision != revision ||
             ledger.lease != previous) {
           throw const S3Error('本机或云端内容已变化，请重新确认同步位置');
+        }
+        void checkCandidate() {
+          if (current?.call() == false ||
+              ledger.lease != previous ||
+              ledger.revision != revision) {
+            throw const S3Error('本机或同步位置已变化，请重新核对');
+          }
+          ledger.checkSwitch(c.channel, c.source);
+        }
+
+        if (client is WebDavWire) {
+          checkCandidate();
+          if (client.missing &&
+              (approvedGap == null || client.missingFrom! < approvedGap)) {
+            throw const S3Error('同步目录已变化，请重新核对');
+          }
+          client.setGuard(checkCandidate);
+          if (client.missing) {
+            await client.initialize();
+            if ((await checkHabits()).digest != initialHabits.digest) {
+              throw const S3Error('同步内容已变化，请重新核对');
+            }
+          }
+          checkCandidate();
         }
         after.counts.choices.addAll(before.counts.choices);
         after.counts.validate();
@@ -546,6 +614,7 @@ abstract class FileSyncService<C extends FileLocation> {
         await _store.write(staged, jsonEncode(next));
         final SyncLease ticket;
         try {
+          if (client is WebDavWire) checkCandidate();
           ticket = repo.runInTransaction(() {
             final acquired = ledger.begin(
               c.channel,
@@ -554,7 +623,21 @@ abstract class FileSyncService<C extends FileLocation> {
               revision: revision,
             );
             if (!same || _profile['access'] != a || _profile['secret'] != s) {
+              ledger.revokeNickname(c.source);
               HabitExchange.rotateCredentials(repo.habits, c.source);
+            }
+            if (c is WebDavConfig && !canReviewPrior) {
+              ledger.put(
+                _alias,
+                'credentialSource',
+                same &&
+                        config is WebDavConfig &&
+                        (config as WebDavConfig).provider == c.provider &&
+                        _profile['secret'] != s &&
+                        last != null
+                    ? c.source
+                    : null,
+              );
             }
             ledger.put(_alias, 'profile', staged);
             ledger.put(_alias, 'prior', ledger.get(_alias, 'prior') ?? oldKey);
@@ -571,30 +654,36 @@ abstract class FileSyncService<C extends FileLocation> {
         }
         _profile = next;
         config = c;
-        if (client is DirectoryStore) {
-          client.setGuard(() => ledger.guard(ticket));
-          await client.initialize();
-        }
-        final own = same && !rotate ? after.own : returning;
-        if (own != null && own.device.binding != _binding) {
-          throw const S3Error('设备身份已变化，请重新核对');
-        }
-        final result = await _apply(
-          c,
-          client,
-          incoming,
-          null,
-          own,
-          folders,
-          progress,
-          ticket,
-          revision,
-          after.counts.choices,
-          onCommitted,
-          slots,
-        );
+        installed?.call();
+        try {
+          if (client is DirectoryStore) {
+            client.setGuard(() => ledger.guard(ticket));
+            if (client is! WebDavWire) await client.initialize();
+          }
+          final own = same && !rotate ? after.own : returning;
+          if (own != null && own.device.binding != _binding) {
+            throw const S3Error('设备身份已变化，请重新核对');
+          }
+          final result = await _apply(
+            c,
+            client,
+            incoming,
+            null,
+            own,
+            folders,
+            progress,
+            ticket,
+            revision,
+            after.counts.choices,
+            onCommitted,
+            slots,
+          );
 
-        return await _withHabits(c, client, ticket, result);
+          return await _withHabits(c, client, ticket, result);
+        } on DavError catch (error) {
+          if (error.code == 401) ledger.pause(expected: ticket);
+          rethrow;
+        }
       } finally {
         client.close();
       }
@@ -620,6 +709,18 @@ abstract class FileSyncService<C extends FileLocation> {
         pushed: result.pushed + extra.pushed,
         conflicts: result.conflicts + extra.conflicts,
       );
+    }
+    if (ledger.active &&
+        ledger.lease == ticket &&
+        ledger.get(ticket.source, 'nick.grant') != null) {
+      try {
+        await NicknameExchange(repo, ticket).files(c, client);
+      } on DavError catch (error) {
+        if (error.code == 401) ledger.pause(expected: ticket);
+        throw const S3HistoryWarning('任务已同步，请核对昵称同步的访问权限');
+      } on Exception {
+        throw const S3HistoryWarning('任务已同步，昵称同步未完成，请核对后重试');
+      }
     }
     return result;
   }
@@ -837,12 +938,16 @@ abstract class FileSyncService<C extends FileLocation> {
 
   Future<void> clear() => _exclusive(() async {
     final source = config?.source;
-    if (source != null) HabitExchange.rotateCredentials(repo.habits, source);
+    if (source != null) {
+      ledger.revokeNickname(source);
+      HabitExchange.rotateCredentials(repo.habits, source);
+    }
     if (source != null && ledger.lease.source == source) ledger.pause();
     final prior = ledger.get(_alias, 'prior');
     await _store.delete(_currentKey);
     if (prior != null) await _store.delete(prior);
     ledger.put(_alias, 'profile', null);
+    ledger.put(_alias, 'credentialSource', null);
     ledger.put(_alias, 'prior', null);
     if (source != null) ledger.clearPrefix(source, 'cache:');
     _profile = {};
@@ -855,8 +960,13 @@ abstract class FileSyncService<C extends FileLocation> {
     if (last == null) throw const S3Error('请先完成一次手动同步');
     await _write({..._profile, 'automatic': value});
   });
-  Future<void> test(C c, String access, String secret) => _exclusive(() async {
-    final (a, s) = credentials(c, access, secret);
+  Future<int?> test(
+    C c,
+    String access,
+    String secret, {
+    bool reuseSaved = true,
+  }) => _exclusive(() async {
+    final (a, s) = credentials(c, access, secret, reuseSaved: reuseSaved);
     final client = _factory(c, a, s);
     try {
       if (client is VersionedStore) {
@@ -864,7 +974,22 @@ abstract class FileSyncService<C extends FileLocation> {
       } else {
         await client.list();
       }
-      directoryMissing = client is DirectoryStore && client.missing;
+      return client is WebDavWire ? client.userGap : null;
+    } finally {
+      client.close();
+    }
+  });
+  Future<void> syncNickname(SyncLease ticket) => _exclusive(() async {
+    final c = config;
+    if (c == null ||
+        c.source != ticket.source ||
+        ledger.lease != ticket ||
+        !enabled) {
+      throw const S3Error('同步目标已变化');
+    }
+    final client = _factory(c, _profile['access'], _profile['secret']);
+    try {
+      await NicknameExchange(repo, ticket).files(c, client);
     } finally {
       client.close();
     }
@@ -1414,6 +1539,7 @@ abstract class FileSyncService<C extends FileLocation> {
       if (oldKey != null && oldKey != _currentKey) {
         await _store.delete(oldKey);
         ledger.put(_alias, 'prior', null);
+        ledger.put(_alias, 'credentialSource', null);
       }
     }
     if (history.missingText || history.deferred.isNotEmpty) {

@@ -17,11 +17,20 @@ import '../../domain/models/sync_state.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import 'history_storage_page.dart';
+import 'nickname_sync_row.dart';
+import '../../application/sync_overview.dart';
+import '../../application/subscription_session.dart';
+import '../../data/sync/qinghui_sync_client.dart';
+import '../../design/qh_components.dart';
 
 class SyncPage extends ConsumerStatefulWidget {
-  const SyncPage({super.key, this.accountOnly = false});
+  const SyncPage({
+    super.key,
+    this.accountOnly = false,
+    this.subscriptionOnly = false,
+  });
 
-  final bool accountOnly;
+  final bool accountOnly, subscriptionOnly;
 
   @override
   ConsumerState<SyncPage> createState() => _SyncPageState();
@@ -49,165 +58,377 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     super.dispose();
   }
 
-  void _authenticate({required bool register}) {
+  bool _connecting = false;
+  String _connectionError = '';
+  Future<void> _authenticate({required bool register}) async {
     FocusScope.of(context).unfocus();
-    ref
-        .read(syncControllerProvider.notifier)
-        .authenticate(
-          serverUrl: _serverController.text,
-          email: _emailController.text,
-          password: _passwordController.text,
-          register: register,
-          confirm: (plan) async =>
-              mounted &&
-              await reviewHttpChanges(
-                context,
-                plan,
-                _serverController.text.trim(),
-                _emailController.text.trim(),
-              ),
-        );
+    if (_connecting) return;
+    try {
+      QinghuiSyncClient.normalizeServerUrl(_serverController.text);
+    } on SyncApiException {
+      setState(() => _connectionError = '请使用 https:// 开头的有效地址');
+      return;
+    }
+    setState(() {
+      _connectionError = '';
+      _connecting = true;
+    });
+    try {
+      if (widget.subscriptionOnly) {
+        await ref
+            .read(subscriptionLoginProvider.notifier)
+            .login(
+              address: _serverController.text,
+              email: _emailController.text,
+              password: _passwordController.text,
+              current: () => mounted && ModalRoute.isCurrentOf(context) == true,
+            );
+        if (mounted && ref.read(subscriptionLoginProvider) != null) {
+          Navigator.pop(context);
+        }
+        return;
+      }
+      await ref
+          .read(syncControllerProvider.notifier)
+          .authenticate(
+            serverUrl: _serverController.text,
+            email: _emailController.text,
+            password: _passwordController.text,
+            register: register,
+            confirm: (plan) async =>
+                mounted &&
+                await reviewHttpChanges(
+                  context,
+                  plan,
+                  _serverController.text.trim(),
+                  _emailController.text.trim(),
+                ),
+          );
+    } on SyncApiException catch (e) {
+      if (mounted) setState(() => _connectionError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _connectionError = '连接失败，请重试');
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
   }
 
+  bool _opening = false;
+  Future<void> _open(String route) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      await context.push(route);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  void _history() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const HistoryStoragePage()));
   @override
   Widget build(BuildContext context) {
     final sync = ref.watch(syncControllerProvider);
     final palette = QhPalette.of(context);
-    final target = ref.watch(syncDestinationProvider);
-    final dav = ref.watch(webDavControllerProvider);
-    final s3 = ref.watch(s3ControllerProvider);
-    String label(String channel, FileSyncView view) {
-      if (view.config == null) return view.status;
-      if (target.lease.channel != channel) return '已保存';
-      if (target.phase != 'active') return '已暂停';
-      return view.message.isEmpty ? '当前使用' : '当前使用 · ${view.message}';
+    if (widget.subscriptionOnly) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('登录日历订阅')),
+        body: ListView(
+          padding: const EdgeInsets.all(QhSpacing.md),
+          children: [_buildLogin(context, sync, palette)],
+        ),
+      );
+    }
+    if (widget.accountOnly) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('清辉服务器')),
+        body: ListView(
+          padding: const EdgeInsets.all(QhSpacing.md),
+          children: [
+            if (!sync.authenticated)
+              _buildLogin(context, sync, palette)
+            else
+              _buildSession(context, sync, palette),
+            if (sync.error.isNotEmpty || sync.message.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: QhSpacing.sm),
+                child: _FeedbackBanner(
+                  icon: sync.error.isEmpty
+                      ? Symbols.sync_rounded
+                      : Symbols.error_rounded,
+                  message: sync.error.isEmpty ? sync.message : sync.error,
+                  color: sync.error.isEmpty ? palette.green : palette.highRed,
+                  background: sync.error.isEmpty
+                      ? palette.greenSoft
+                      : palette.redSoft,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    final view = ref.watch(syncOverviewProvider),
+        dav = ref.watch(webDavControllerProvider),
+        s3 = ref.watch(s3ControllerProvider);
+    final profile = ref.watch(profileStatusProvider);
+    final file = view.channel == 'webdav'
+        ? dav
+        : view.channel == 's3'
+        ? s3
+        : null;
+    String route(String id) => id == 'http' ? '/account' : '/sync/$id';
+    Widget channel(String id, IconData icon, String name, bool saved) {
+      final current = view.channel == id;
+      final value = current
+          ? (view.active ? '使用中' : view.status)
+          : saved
+          ? '已保存'
+          : '';
+      final large =
+          MediaQuery.textScalerOf(context).scale(QhType.bodyLargeSize) >
+              QhType.bodyLargeSize * 1.35 ||
+          MediaQuery.sizeOf(context).width < 350;
+      final status = Text(
+        value,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: current && view.active
+              ? palette.primaryPressed
+              : palette.mutedStrong,
+        ),
+      );
+      final arrow = Icon(
+        Symbols.chevron_right_rounded,
+        color: palette.mutedStrong,
+      );
+      if (large) {
+        return ListTile(
+          leading: Icon(icon),
+          title: Text(name),
+          subtitle: value.isEmpty ? null : status,
+          trailing: arrow,
+          onTap: () => _open(route(id)),
+        );
+      }
+      return QhSettingsActionRow(
+        icon: icon,
+        title: name,
+        onTap: () => _open(route(id)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (current && view.active)
+              Icon(
+                Symbols.check_rounded,
+                color: palette.primaryPressed,
+                size: QhSpacing.md,
+              ),
+            if (value.isNotEmpty) ...[
+              const SizedBox(width: QhSpacing.xxs),
+              status,
+              const SizedBox(width: QhSpacing.xxs),
+            ],
+            arrow,
+          ],
+        ),
+      );
+    }
+
+    void primary() {
+      if (!view.active || view.conflicts > 0) {
+        _open(route(view.channel));
+        return;
+      }
+      ref.read(syncControllerProvider.notifier).pullToRefresh();
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-        title: Text(widget.accountOnly ? '账号设置' : '同步与备份'),
-      ),
+      appBar: AppBar(title: const Text('同步与备份')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           QhSpacing.md,
-          QhSpacing.xs,
+          0,
           QhSpacing.md,
           QhSpacing.xxl,
         ),
         children: [
-          if (!sync.authenticated)
-            _buildLogin(context, sync, palette)
-          else
-            _buildSession(context, sync, palette),
-          if (sync.error.isNotEmpty) ...[
-            const SizedBox(height: QhSpacing.sm),
-            _FeedbackBanner(
-              icon: Symbols.error_rounded,
-              message: sync.error,
-              color: palette.highRed,
-              background: palette.redSoft,
-            ),
-          ],
-          if (sync.message.isNotEmpty) ...[
-            const SizedBox(height: QhSpacing.sm),
-            _FeedbackBanner(
-              icon: Symbols.sync_rounded,
-              message: sync.message,
-              color: palette.green,
-              background: palette.greenSoft,
-            ),
-          ],
-          if (!widget.accountOnly) ...[
-            HabitSyncCard(
-              destination: switch (target.lease.channel) {
-                's3' => 'S3 · ${s3.config?.bucket ?? ''}',
-                'webdav' => 'WebDAV · ${dav.config?.base.host ?? ''}',
-                _ => '清辉服务器 · ${Uri.tryParse(sync.serverUrl)?.host ?? ''}',
-              },
-              secure: switch (target.lease.channel) {
-                's3' => s3.config?.origin.scheme == 'https',
-                'webdav' => dav.config?.base.scheme == 'https',
-                _ => Uri.tryParse(sync.serverUrl)?.scheme == 'https',
-              },
-            ),
-            const SizedBox(height: QhSpacing.sm),
-            if (sync.conflicts.isNotEmpty) ...[
-              const SizedBox(height: QhSpacing.lg),
-              Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: QhSpacing.xs),
-              for (final conflict in sync.conflicts)
-                Card(
-                  margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-                  child: ListTile(
-                    leading: Icon(
-                      Symbols.warning_rounded,
-                      color: palette.amber,
-                    ),
-                    title: Text(_conflictTitle(conflict)),
-                    subtitle: Text(
-                      '${conflict.createdAt.toLocal().month}月'
-                      '${conflict.createdAt.toLocal().day}日 '
-                      '${conflict.createdAt.toLocal().hour.toString().padLeft(2, '0')}:'
-                      '${conflict.createdAt.toLocal().minute.toString().padLeft(2, '0')}',
-                    ),
-                    onTap: () => _resolveConflict(conflict),
-                  ),
+          const QhSettingsSectionTitle('同步方式'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            semanticContainer: false,
+            child: QhSettingsActionGroup(
+              children: [
+                channel(
+                  'http',
+                  Symbols.dns_rounded,
+                  '清辉服务器',
+                  sync.authenticated,
                 ),
-              Text(
-                '冲突不会自动覆盖。冲突期间本地任务保持可用，待解决前对应修改不会再次推送。',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-              ),
-            ],
+                channel(
+                  'webdav',
+                  Symbols.folder_shared_rounded,
+                  'WebDAV',
+                  dav.config != null,
+                ),
+                channel(
+                  's3',
+                  Symbols.storage_rounded,
+                  'S3 兼容存储',
+                  s3.config != null,
+                ),
+                if (syncNames.containsKey(view.channel))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: QhSpacing.md,
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          !view.active || view.failed || view.conflicts > 0
+                              ? view.status
+                              : view.last.isEmpty
+                              ? '尚未同步'
+                              : '上次同步 ${view.last}',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: palette.mutedStrong),
+                        ),
+                        TextButton.icon(
+                          onPressed: view.busy ? null : primary,
+                          icon: const Icon(Symbols.sync_rounded),
+                          label: Text(
+                            view.busy
+                                ? '同步中…'
+                                : !view.active
+                                ? '核对连接'
+                                : view.conflicts > 0
+                                ? '查看详情'
+                                : view.failed
+                                ? '重试同步'
+                                : '立即同步',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (view.active) ...[
+            const QhSettingsSectionTitle('同步设置'),
             Card(
-              child: ListTile(
-                leading: const Icon(Symbols.cloud_sync_rounded),
-                title: const Text('S3 兼容存储'),
-                subtitle: Text(label('s3', s3)),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => context.push('/sync/s3'),
+              semanticContainer: false,
+              child: QhSettingsActionGroup(
+                children: [
+                  QhSettingsActionRow(
+                    icon: Symbols.tune_rounded,
+                    title: '同步内容',
+                    value: profile.conflict != null
+                        ? '昵称待核对'
+                        : profile.failed
+                        ? '昵称同步失败'
+                        : profile.pending
+                        ? '昵称待同步'
+                        : '',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const _SyncContentPage(),
+                      ),
+                    ),
+                  ),
+                  if (file != null)
+                    QhSwitchTile(
+                      title: const Text('前台自动同步'),
+                      value: file.automatic,
+                      subtitle: file.last == null
+                          ? const Text('完成首次同步后可开启')
+                          : null,
+                      onChanged: file.busy || file.last == null
+                          ? null
+                          : (v) {
+                              if (view.channel == 'webdav') {
+                                ref
+                                    .read(webDavControllerProvider.notifier)
+                                    .automatic(v);
+                              } else {
+                                ref
+                                    .read(s3ControllerProvider.notifier)
+                                    .automatic(v);
+                              }
+                            },
+                    ),
+                ],
               ),
             ),
+          ],
+          if (view.active && view.failed)
+            ListTile(
+              title: Text(
+                file?.transferMessage ?? sync.error,
+                style: TextStyle(color: palette.highRed),
+              ),
+              onTap: () => _open(route(view.channel)),
+            ),
+          if (dav.conflicts.isNotEmpty || s3.conflicts.isNotEmpty)
             Card(
-              child: ListTile(
-                leading: const Icon(Symbols.folder_shared_rounded),
-                title: const Text('WebDAV'),
-                subtitle: Text(label('webdav', dav)),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => context.push('/sync/webdav'),
+              child: QhSettingsActionGroup(
+                children: [
+                  if (dav.conflicts.isNotEmpty)
+                    QhSettingsActionRow(
+                      icon: Symbols.warning_rounded,
+                      title: 'WebDAV 冲突',
+                      value: '${dav.conflicts.length}',
+                      onTap: () => _open('/sync/webdav'),
+                    ),
+                  if (s3.conflicts.isNotEmpty)
+                    QhSettingsActionRow(
+                      icon: Symbols.warning_rounded,
+                      title: 'S3 冲突',
+                      value: '${s3.conflicts.length}',
+                      onTap: () => _open('/sync/s3'),
+                    ),
+                ],
               ),
             ),
+          if (sync.conflicts.isNotEmpty) ...[
             const SizedBox(height: QhSpacing.lg),
-            Card(
-              child: ListTile(
-                leading: const Icon(Symbols.history_rounded),
-                title: const Text('历史记录与存储'),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const HistoryStoragePage(),
+            Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: QhSpacing.xs),
+            for (final conflict in sync.conflicts)
+              Card(
+                margin: const EdgeInsets.only(bottom: QhSpacing.xs),
+                child: ListTile(
+                  leading: Icon(Symbols.warning_rounded, color: palette.amber),
+                  title: Text(_conflictTitle(conflict)),
+                  subtitle: Text(
+                    '${conflict.createdAt.toLocal().month}月'
+                    '${conflict.createdAt.toLocal().day}日 '
+                    '${conflict.createdAt.toLocal().hour.toString().padLeft(2, '0')}:'
+                    '${conflict.createdAt.toLocal().minute.toString().padLeft(2, '0')}',
                   ),
+                  onTap: () => _resolveConflict(conflict),
                 ),
               ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Symbols.backup_rounded),
-                title: const Text('个人备份'),
-                subtitle: const Text('导出或导入本机 JSON 文件'),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => context.push('/backup'),
-              ),
-            ),
-            const SizedBox(height: QhSpacing.xs),
-            const _InfoCard(
-              icon: Symbols.lock_rounded,
-              title: '凭据安全',
-              message: '登录令牌、S3 密钥和 WebDAV 密码仅保存在系统安全存储中，不进入个人备份。',
-            ),
           ],
+          const QhSettingsSectionTitle('数据管理'),
+          Card(
+            semanticContainer: false,
+            child: QhSettingsActionGroup(
+              children: [
+                QhSettingsActionRow(
+                  icon: Symbols.backup_rounded,
+                  title: '个人备份',
+                  onTap: () => _open('/backup'),
+                ),
+                QhSettingsActionRow(
+                  icon: Symbols.history_rounded,
+                  title: '历史记录与存储',
+                  onTap: _history,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -221,15 +442,6 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('连接你的清辉服务端', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: QhSpacing.xs),
-        Text(
-          '登录后拉取同一工作区，再推送本机待同步任务。没有账号时也可以完全离线使用。',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
-        ),
-        const SizedBox(height: QhSpacing.md),
         TextField(
           key: const ValueKey('sync-server'),
           controller: _serverController,
@@ -273,35 +485,18 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           ),
         ),
         const SizedBox(height: QhSpacing.md),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton(
-                key: const ValueKey('sync-login'),
-                onPressed: sync.syncing
-                    ? null
-                    : () => _authenticate(register: false),
-                child: Text(sync.syncing ? '正在连接…' : '登录'),
-              ),
-            ),
-            const SizedBox(width: QhSpacing.sm),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: sync.syncing
-                    ? null
-                    : () => _authenticate(register: true),
-                child: const Text('注册首个账号'),
-              ),
-            ),
-          ],
+        if (_connectionError.isNotEmpty)
+          Text(_connectionError, style: TextStyle(color: palette.highRed)),
+        FilledButton(
+          key: const ValueKey('sync-login'),
+          onPressed: _connecting ? null : () => _authenticate(register: false),
+          child: Text(_connecting ? '正在连接…' : '登录'),
         ),
-        const SizedBox(height: QhSpacing.xs),
-        Text(
-          '服务器必须使用 HTTPS；本机开发允许 http://127.0.0.1 或 Android 模拟器的 http://10.0.2.2。',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-        ),
+        if (!widget.subscriptionOnly)
+          TextButton(
+            onPressed: _connecting ? null : () => _authenticate(register: true),
+            child: const Text('注册首个账号'),
+          ),
       ],
     );
   }
@@ -444,21 +639,31 @@ class _SyncPageState extends ConsumerState<SyncPage> {
         _InfoCard(
           icon: Symbols.cloud_done_rounded,
           title: sync.email,
-          message:
-              '${sync.serverUrl}\n工作区 ${sync.workspaceId} · revision ${state.lastRevision}',
+          message: sync.serverUrl,
           color: palette.green,
         ),
-        const SizedBox(height: QhSpacing.md),
-        Text(
-          lastSync == null
-              ? '本机还没有完成过同步'
-              : '上次同步：${lastSync.year}年${lastSync.month}月${lastSync.day}日 '
-                    '${lastSync.hour.toString().padLeft(2, '0')}:'
-                    '${lastSync.minute.toString().padLeft(2, '0')}',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+        ExpansionTile(
+          title: const Text('连接详情'),
+          children: [
+            ListTile(
+              title: const Text('工作区'),
+              subtitle: Text(sync.workspaceId),
+            ),
+            ListTile(
+              title: const Text('数据版本'),
+              trailing: Text('${state.lastRevision}'),
+            ),
+          ],
         ),
+        if (lastSync != null)
+          Text(
+            '上次同步：${lastSync.year}年${lastSync.month}月${lastSync.day}日 '
+            '${lastSync.hour.toString().padLeft(2, '0')}:'
+            '${lastSync.minute.toString().padLeft(2, '0')}',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+          ),
         const SizedBox(height: QhSpacing.md),
         FilledButton.icon(
           onPressed: sync.syncing
@@ -588,6 +793,51 @@ class _InfoCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SyncContentPage extends ConsumerWidget {
+  const _SyncContentPage();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final target = ref.watch(syncDestinationProvider);
+    final sync = ref.watch(syncControllerProvider);
+    final dav = ref.watch(webDavControllerProvider);
+    final s3 = ref.watch(s3ControllerProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('同步内容')),
+      body: ListView(
+        padding: const EdgeInsets.all(QhSpacing.md),
+        children: [
+          if (target.phase != 'active')
+            const Text('同步已暂停')
+          else ...[
+            NicknameSyncRow(
+              key: ValueKey(target.lease),
+              target: switch (target.lease.channel) {
+                's3' => 'S3 · ${s3.config?.bucket ?? ''}',
+                'webdav' =>
+                  'WebDAV · ${dav.config?.base.host ?? ''}${dav.config?.directory ?? ''}',
+                _ =>
+                  '清辉服务器 · ${Uri.tryParse(sync.serverUrl)?.host ?? ''} · ${sync.email}',
+              },
+            ),
+            HabitSyncCard(
+              destination: switch (target.lease.channel) {
+                's3' => 'S3 · ${s3.config?.bucket ?? ''}',
+                'webdav' => 'WebDAV · ${dav.config?.base.host ?? ''}',
+                _ => '清辉服务器 · ${Uri.tryParse(sync.serverUrl)?.host ?? ''}',
+              },
+              secure: switch (target.lease.channel) {
+                's3' => s3.config?.origin.scheme == 'https',
+                'webdav' => dav.config?.base.scheme == 'https',
+                _ => Uri.tryParse(sync.serverUrl)?.scheme == 'https',
+              },
+            ),
+          ],
+        ],
       ),
     );
   }

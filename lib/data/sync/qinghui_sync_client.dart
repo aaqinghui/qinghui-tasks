@@ -86,7 +86,11 @@ class QinghuiSyncClient {
     },
     'X-Qinghui-Capabilities': [
       'project-folder-sync',
-      if (taskTimes) ...['task-schedule-reminder-v1', 'guarded-import-undo-v1'],
+      if (taskTimes) ...[
+        'task-schedule-reminder-v1',
+        'guarded-import-undo-v1',
+        'profile-nickname-v1',
+      ],
       if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
       if (taskTimes) 'task-time-unknown-v1',
       if (taskTimes) _historyCapabilities,
@@ -777,6 +781,22 @@ class QinghuiSyncClient {
       allowConflict: action == 'push',
     );
   }
+
+  Future<Map<String, dynamic>> profileRequest({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    Map<String, Object?>? change,
+  }) => _post(
+    Uri.parse(
+      '${normalizeServerUrl(serverUrl)}/v1/preferences/profile/${change == null ? "pull" : "push"}',
+    ),
+    change ?? const {},
+    token: token,
+    deviceId: deviceId,
+    capability: 'profile-nickname-v1',
+    allowConflict: change != null,
+  );
 
   Future<Map<String, dynamic>> _post(
     Uri uri,

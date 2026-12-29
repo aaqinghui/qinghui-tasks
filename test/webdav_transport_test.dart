@@ -32,6 +32,24 @@ String entry(
 String listing(String content) =>
     '<d:multistatus xmlns:d="DAV:">$content</d:multistatus>';
 void main() {
+  test('normalized DAV directory cannot resolve outside the supplied base', () {
+    for (final d in [
+      ' ../outside',
+      '/ .. /a',
+      'a/.. ',
+      ' %2e%2e/a',
+      '/ ./b',
+      ' /%252e%252e /a',
+    ]) {
+      expect(() => config(dir: d), throwsA(isA<S3Error>()), reason: d);
+    }
+    expect(config(dir: ' /我的 文件/ ').target.pathSegments, [
+      'proxy',
+      'data',
+      '我的 文件',
+      '',
+    ]);
+  });
   test(
     'DAV address preserves proxy path, literal spaces, plus, percent and account scope',
     () {
