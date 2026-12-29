@@ -8,6 +8,8 @@ import '../../application/transfer_controller.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -37,9 +39,13 @@ import 'external_event_detail.dart';
 import '../tasks/task_delete_confirmation.dart';
 import '../tasks/task_editor_sheet.dart';
 import '../tasks/task_row.dart';
+import '../tasks/task_transfer.dart';
+import '../../data/repositories/task_repository.dart' show TaskHistory;
 import 'calendar_scheduling_ui.dart';
 
 part 'calendar_date_strip.dart';
+part 'calendar_agenda_scroll.dart';
+part 'calendar_agenda_completion.dart';
 part 'calendar_completion.dart';
 part 'calendar_widgets.dart';
 
@@ -79,6 +85,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   bool _hasEnteredCalendar = false;
   AppPreferences? _desktopPreferences;
   late DateTime _selectedDate;
+  DateTime? _listStart;
+  DateTime get _agendaStart => _listStart ?? _selectedDate;
+  final _agendaKey = GlobalKey<_CalendarAgendaListState>();
+  final _weekListKey = GlobalKey<_CalendarAgendaListState>();
+  final _expandedDays = <(bool, DateTime)>{};
+  int _jumpRevision = 0;
+  DateTime? _resumeAgendaDay;
+  double _resumeAgendaOffset = 0;
   late DateTime _visibleMonth;
   _CalendarMode _mode = _CalendarMode.month;
   _CalendarMonthStyle _monthStyle = _CalendarMonthStyle.schedule;
@@ -200,6 +214,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     if (!_hasEnteredCalendar && (active || focused != null)) {
       _hasEnteredCalendar = true;
       final date = dateOnly(focused?.date ?? DateTime.now());
+      _listStart = null;
       _selectedDate = date;
       _visibleMonth = DateTime(date.year, date.month);
     }
@@ -210,6 +225,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         }
         setState(() {
           final requested = dateOnly(focused.date);
+          _listStart = null;
+          _jumpRevision++;
           _selectedDate = requested;
           _visibleMonth = DateTime(focused.date.year, focused.date.month);
           _expandedDate = null;
@@ -226,6 +243,15 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         ref.read(calendarFocusProvider.notifier).clear();
       });
     }
+    ref.listen(
+      appPreferencesProvider.select((p) => p.completedMode),
+      (_, _) => _expandedDays.clear(),
+    );
+    ref.listen(taskRepositoryProvider, (_, _) {
+      _expandedDays.clear();
+      _resumeAgendaDay = null;
+      _jumpRevision++;
+    });
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final rawPreferences =
@@ -276,6 +302,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       tasks: false,
     );
     final projection = ref.watch(calendarWindowProvider(visibleWindow));
+    final devices = ref.watch(deviceEventsProvider(visibleWindow));
+    final revoked = ref.watch(deviceRevokedProvider);
+    final sourcePending =
+        revoked || devices.isLoading || projection.errors.isNotEmpty;
     final files = projection.events;
     final remote = ref.watch(externalEventsProvider).events;
     // Search debouncing keys the source by identity. Rebuilding the widget
@@ -409,6 +439,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 )
               : _buildWeekList(
                   context,
+                  sourcePending: sourcePending,
                   store: store,
                   today: today,
                   tagNames: tagNames,
@@ -433,6 +464,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         ),
         _CalendarMode.agenda => _buildAgenda(
           context,
+          sourcePending: sourcePending,
           store: store,
           today: today,
           tasks: rangeTasks,
@@ -651,6 +683,19 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ],
             ),
           ),
+          if (revoked && _mode != _CalendarMode.month)
+            ListTile(
+              dense: true,
+              title: const Text('本地日历权限已关闭'),
+              trailing: TextButton(
+                onPressed: () => context.push('/external-calendars'),
+                child: const Text('管理日历'),
+              ),
+            ),
+          if (devices.isLoading &&
+              ref.watch(deviceChoicesProvider).isNotEmpty &&
+              _mode != _CalendarMode.month)
+            const LinearProgressIndicator(minHeight: 2),
           if (projection.errors.isNotEmpty)
             ListTile(
               dense: true,
@@ -661,8 +706,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ),
               trailing: TextButton(
                 onPressed: () {
-                  ref.invalidate(deviceEventsProvider(visibleWindow));
-                  ref.invalidate(fileCalendarsProvider);
+                  if (devices.hasError) {
+                    ref.invalidate(deviceEventsProvider(visibleWindow));
+                  } else {
+                    ref.invalidate(fileCalendarsProvider);
+                  }
                 },
                 child: const Text('重试'),
               ),

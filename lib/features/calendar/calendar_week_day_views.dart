@@ -6,6 +6,7 @@ part of 'calendar_page.dart';
 extension _CalendarWeekDayViews on _CalendarPageState {
   Widget _buildWeekList(
     BuildContext context, {
+    required bool sourcePending,
     required TaskStoreState store,
     required DateTime today,
     required Map<String, String> tagNames,
@@ -38,10 +39,23 @@ extension _CalendarWeekDayViews on _CalendarPageState {
           }),
           onSwipeRange: _shiftPeriod,
         ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => _weekListKey.currentState?.locate(_selectedDate),
+            icon: const Icon(Symbols.my_location_rounded, size: 18),
+            label: Text('定位到${fullWeekdayLabel(_selectedDate)}'),
+          ),
+        ),
         Expanded(
+          key: ValueKey('week-list-${isoDate(monday)}'),
           child: _CalendarAgendaList(
-            key: ValueKey('week-list-${isoDate(monday)}'),
-            expansionResetKey: isoDate(_selectedDate),
+            key: _weekListKey,
+            owner: this,
+            week: true,
+            selected: _selectedDate,
+            revision: _jumpRevision,
+            sourcePending: sourcePending,
             tasks: tasks,
             events: _events,
             rangeStart: monday,

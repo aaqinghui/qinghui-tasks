@@ -55,13 +55,14 @@ extension _CalendarYearAgendaViews on _CalendarPageState {
 
   Widget _buildAgenda(
     BuildContext context, {
+    required bool sourcePending,
     required TaskStoreState store,
     required DateTime today,
     required List<Task> tasks,
     required CompletedDisplayMode completedMode,
     required Map<String, String> tagNames,
   }) {
-    final start = dateOnly(_selectedDate);
+    final start = _agendaStart;
     final end = addCalendarDays(start, 6);
     final days = List.generate(7, (index) => addCalendarDays(start, index));
     final tasksByDate = _tasksByDate(start, end, tasks: tasks);
@@ -72,15 +73,20 @@ extension _CalendarYearAgendaViews on _CalendarPageState {
           selectedDate: _selectedDate,
           tasksByDate: tasksByDate,
           eventsOn: _eventsOn,
-          onSelect: (day) => _updateState(() {
-            _selectedDate = dateOnly(day);
-            _visibleMonth = DateTime(day.year, day.month);
-          }),
+          continuous: true,
+          onSelect: (day) {
+            _selectReadingDay(day);
+            _agendaKey.currentState?.locate(day);
+          },
           onSwipeRange: _shiftPeriod,
         ),
         Expanded(
           child: _CalendarAgendaList(
-            key: ValueKey('agenda-${isoDate(start)}'),
+            key: _agendaKey,
+            owner: this,
+            selected: _selectedDate,
+            revision: _jumpRevision,
+            sourcePending: sourcePending,
             tasks: tasks,
             events: _events,
             rangeStart: start,
