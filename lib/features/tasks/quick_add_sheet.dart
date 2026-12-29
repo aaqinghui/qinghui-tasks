@@ -39,6 +39,7 @@ Future<bool?> showQuickAddSheet(
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    sheetAnimationStyle: qhSheetMotion(context),
     useSafeArea: true,
     showDragHandle: false,
     builder: (_) => QhAppearancePage(
@@ -91,6 +92,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   bool _manualProject = false;
   bool _manualTags = false;
   bool _allowPop = false;
+  bool get _composing =>
+      !_controller.value.composing.isCollapsed ||
+      !_noteController.value.composing.isCollapsed;
   String? _error;
 
   @override
@@ -221,13 +225,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
   Future<void> _openChecklistSheet() async {
     final stamps = Map.of(_checkedAt);
-    final result = await showModalBottomSheet<List<TaskChecklistItem>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (_) =>
-          _QuickChecklistSheet(items: _checklist, checkedAt: stamps),
+    final result = await showQuickChecklistSheet(
+      context,
+      items: _checklist,
+      checkedAt: stamps,
     );
     if (result != null && mounted) {
       setState(() {
@@ -288,7 +289,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     });
   }
 
-  void _submit({
+  bool _submit({
     required QuickAddResult parsed,
     required DateTime? dueDate,
     required int? dueTime,
@@ -298,19 +299,19 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     required String categoryId,
     required List<String> labels,
   }) {
-    if (parsed.title.trim().isEmpty) return;
-    final draft = _composeDraft(
-      title: parsed.title,
-      projectId: projectId,
-      categoryId: categoryId,
-      priority: priority,
-      labels: labels,
-      dueDate: dueDate,
-      dueTime: dueTime,
-      reminder: reminder,
-      resolveLabels: widget.desktopInput == null,
-    );
+    if (_allowPop || parsed.title.trim().isEmpty || _composing) return false;
     try {
+      final draft = _composeDraft(
+        title: parsed.title,
+        projectId: projectId,
+        categoryId: categoryId,
+        priority: priority,
+        labels: labels,
+        dueDate: dueDate,
+        dueTime: dueTime,
+        reminder: reminder,
+        resolveLabels: widget.desktopInput == null,
+      );
       final desktop = widget.desktopInput;
       if (desktop == null) {
         ref.read(taskControllerProvider.notifier).createTask(draft);
@@ -322,8 +323,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         _error = null;
       });
       Navigator.of(context).pop(true);
+      return true;
     } on Exception catch (error) {
       setState(() => _error = error.toString());
+      return false;
     }
   }
 
@@ -526,15 +529,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.lg,
-                  QhSpacing.xxs,
-                  QhSpacing.lg,
-                  QhSpacing.sm,
+                padding: const EdgeInsets.only(
+                  top: QhSpacing.xxs,
+                  bottom: QhSpacing.sm,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: _QuickContent(
                   children: [
                     Center(
                       child: Container(
@@ -549,81 +548,87 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                         ),
                       ),
                     ),
-                    TextField(
-                      key: const ValueKey('quick-add-input'),
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      autofocus: false,
-                      minLines: 1,
-                      maxLines: largeFont ? 4 : 1,
-                      maxLength: 200,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontSize: 17,
-                        height: 23 / 17,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: '准备做什么？',
-                        counterText: '',
-                        filled: false,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 2,
-                          vertical: QhSpacing.xs,
-                        ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                      ),
-                      onChanged: (_) => setState(() => _error = null),
-                    ),
-                    if (recognition.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          left: 2,
-                          bottom: QhSpacing.xs,
-                        ),
-                        child: Text(
-                          '识别为 ${recognition.join(' · ')}',
-                          key: const ValueKey('quick-add-recognition'),
-                          style: textTheme.labelMedium?.copyWith(
-                            color: palette.primary,
+                    QhInputFocus(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            key: const ValueKey('quick-add-input'),
+                            controller: _controller,
+                            focusNode: _focusNode,
+                            autofocus: false,
+                            minLines: 1,
+                            maxLines: largeFont ? 4 : 1,
+                            maxLength: 200,
+                            style: textTheme.titleMedium?.copyWith(
+                              fontSize: 17,
+                              height: 23 / 17,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: '准备做什么？',
+                              counterText: '',
+                              filled: false,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                                vertical: QhSpacing.xs,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                            ),
+                            onChanged: (_) => setState(() => _error = null),
                           ),
-                        ),
-                      ),
-                    TextField(
-                      key: const ValueKey('quick-add-description'),
-                      controller: _noteController,
+                          if (recognition.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 2,
+                                bottom: QhSpacing.xs,
+                              ),
+                              child: Text(
+                                '识别为 ${recognition.join(' · ')}',
+                                key: const ValueKey('quick-add-recognition'),
+                                style: textTheme.labelMedium?.copyWith(
+                                  color: palette.primary,
+                                ),
+                              ),
+                            ),
+                          TextField(
+                            key: const ValueKey('quick-add-description'),
+                            controller: _noteController,
 
-                      minLines: 2,
-                      maxLines: 3,
-                      maxLength: 1000,
-                      style: textTheme.bodyMedium,
-                      decoration: InputDecoration(
-                        hintText: '描述',
-                        counterText: '',
-                        filled: false,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 2,
-                          vertical: QhSpacing.xs,
-                        ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
+                            minLines: 2,
+                            maxLines: 3,
+                            maxLength: 1000,
+                            style: textTheme.bodyMedium,
+                            decoration: InputDecoration(
+                              hintText: '描述',
+                              counterText: '',
+                              filled: false,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                                vertical: QhSpacing.xs,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ],
                       ),
-                      onChanged: (_) => setState(() {}),
                     ),
-                    Wrap(
-                      spacing: 2,
-                      runSpacing: QhSpacing.xxs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    QhToolStrip(
+                      key: const ValueKey('quick-add-tools'),
+                      inset: QhSpacing.lg,
                       children: [
-                        _QuickToolButton(
+                        QhToolButton(
                           icon: Symbols.calendar_month_rounded,
                           semanticLabel: scheduleValue.isEmpty
                               ? '设置日期和时间'
                               : '日程：$scheduleValue',
-                          value: scheduleValue,
                           active: scheduleValue.isNotEmpty,
                           onTap: () => _openSchedule(
                             date: effectiveDate,
@@ -655,14 +660,20 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                                             : '${option.label}优先级',
                                       ),
                                     ),
-                                    if (option == effectivePriority)
-                                      const Icon(Symbols.check_rounded),
+                                    Visibility(
+                                      visible: option == effectivePriority,
+                                      maintainSize: true,
+                                      maintainState: true,
+                                      maintainAnimation: true,
+                                      child: const Icon(Symbols.check_rounded),
+                                    ),
                                   ],
                                 ),
                               ),
                           ],
-                          child: _QuickToolIcon(
+                          child: QhToolIcon(
                             icon: Symbols.flag_rounded,
+                            showMarker: false,
                             color: qhPriorityColor(effectivePriority, palette),
                             active: effectivePriority != TaskPriority.none,
                           ),
@@ -724,7 +735,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                               child: Text('＋ 新建标签'),
                             ),
                           ],
-                          child: _QuickToolIcon(
+                          child: QhToolIcon(
                             icon: Symbols.sell_rounded,
                             active: effectiveLabels.isNotEmpty,
                           ),
@@ -759,19 +770,16 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                                 child: Text(item.name),
                               ),
                           ],
-                          child: _QuickToolIcon(
+                          child: QhToolIcon(
                             icon: Symbols.folder_open_rounded,
                             active: project.id != 'inbox',
                           ),
                         ),
-                        _QuickToolButton(
+                        QhToolButton(
                           icon: Symbols.checklist_rounded,
                           semanticLabel: _checklist.isEmpty
                               ? '添加待办'
                               : '待办，${_checklist.length}项',
-                          value: _checklist.isEmpty
-                              ? ''
-                              : '${_checklist.length}',
                           active: _checklist.isNotEmpty,
                           onTap: _openChecklistSheet,
                         ),
@@ -804,7 +812,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                               child: Text('详细设置'),
                             ),
                           ],
-                          child: const _QuickToolIcon(
+                          child: QhToolIcon(
+                            active: _categoryId != null,
                             icon: Symbols.more_vert_rounded,
                           ),
                         ),
@@ -853,26 +862,39 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                       ),
                     const SizedBox(height: QhSpacing.xs),
                     Align(
+                      key: const ValueKey('quick-add-action-slot'),
                       alignment: wideAction
                           ? Alignment.center
                           : Alignment.centerRight,
                       child: SizedBox(
                         width: wideAction ? double.infinity : null,
-                        child: FilledButton(
-                          key: const ValueKey('quick-add-submit'),
-                          onPressed: parsed.title.trim().isEmpty
-                              ? null
-                              : () => _submit(
-                                  parsed: parsed,
-                                  dueDate: effectiveDate,
-                                  dueTime: effectiveTime,
-                                  reminder: effectiveReminder,
-                                  priority: effectivePriority,
-                                  projectId: project.id,
-                                  categoryId: categoryId,
-                                  labels: effectiveLabels,
-                                ),
-                          child: const Text('添加任务'),
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _controller,
+                            _noteController,
+                          ]),
+                          builder: (context, _) => QhButtonAction(
+                            resetKey: (_controller.text, _noteController.text),
+                            onPressed: parsed.title.trim().isEmpty || _composing
+                                ? null
+                                : () => _submit(
+                                    parsed: parsed,
+                                    dueDate: effectiveDate,
+                                    dueTime: effectiveTime,
+                                    reminder: effectiveReminder,
+                                    priority: effectivePriority,
+                                    projectId: project.id,
+                                    categoryId: categoryId,
+                                    labels: effectiveLabels,
+                                  ),
+                            builder: (press, content, phase) => FilledButton(
+                              key: const ValueKey('quick-add-submit'),
+                              onPressed: press,
+                              style: qhResultStyle(context, phase),
+                              child: content,
+                            ),
+                            child: const Text('添加任务'),
+                          ),
                         ),
                       ),
                     ),

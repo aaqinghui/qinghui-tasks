@@ -243,48 +243,52 @@ class _AppShellState extends ConsumerState<AppShell> {
             : switch (activeTab) {
                 MainTab.tasks ||
                 MainTab.matrix ||
-                MainTab.calendar => FloatingActionButton(
-                  tooltip: '添加任务',
-                  shape: activeTab == MainTab.calendar && calendarFabCircle
-                      ? const CircleBorder()
-                      : RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(QhRadii.fab),
-                        ),
-                  onPressed: () {
-                    final now = DateTime.now();
-                    DateTime? initialDate;
-                    String? initialProjectId;
-                    if (activeTab == MainTab.calendar) {
-                      initialDate = ref.read(calendarSelectedDateProvider);
-                    } else if (activeTab == MainTab.tasks) {
-                      final location = ref.read(taskLocationProvider);
-                      if (location.view == TaskView.project) {
-                        initialProjectId = location.projectId;
-                      } else if (location.view == TaskView.inbox) {
-                        initialProjectId = 'inbox';
+                MainTab.calendar => QhButtonMotion(
+                  key: const ValueKey('task-add-motion'),
+                  icon: true,
+                  child: FloatingActionButton(
+                    tooltip: '添加任务',
+                    shape: activeTab == MainTab.calendar && calendarFabCircle
+                        ? const CircleBorder()
+                        : RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(QhRadii.fab),
+                          ),
+                    onPressed: () {
+                      final now = DateTime.now();
+                      DateTime? initialDate;
+                      String? initialProjectId;
+                      if (activeTab == MainTab.calendar) {
+                        initialDate = ref.read(calendarSelectedDateProvider);
+                      } else if (activeTab == MainTab.tasks) {
+                        final location = ref.read(taskLocationProvider);
+                        if (location.view == TaskView.project) {
+                          initialProjectId = location.projectId;
+                        } else if (location.view == TaskView.inbox) {
+                          initialProjectId = 'inbox';
+                        }
+                        initialDate = switch (location.view) {
+                          TaskView.today => DateTime(
+                            now.year,
+                            now.month,
+                            now.day,
+                          ),
+                          TaskView.upcoming => DateTime(
+                            now.year,
+                            now.month,
+                            now.day + 1,
+                          ),
+                          _ => null,
+                        };
                       }
-                      initialDate = switch (location.view) {
-                        TaskView.today => DateTime(
-                          now.year,
-                          now.month,
-                          now.day,
-                        ),
-                        TaskView.upcoming => DateTime(
-                          now.year,
-                          now.month,
-                          now.day + 1,
-                        ),
-                        _ => null,
-                      };
-                    }
-                    showTaskEditor(
-                      context,
-                      null,
-                      initialDate: initialDate,
-                      initialProjectId: initialProjectId,
-                    );
-                  },
-                  child: const Icon(Symbols.add_rounded),
+                      showTaskEditor(
+                        context,
+                        null,
+                        initialDate: initialDate,
+                        initialProjectId: initialProjectId,
+                      );
+                    },
+                    child: const Icon(Symbols.add_rounded),
+                  ),
                 ),
                 _ => null,
               },

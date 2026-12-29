@@ -14,6 +14,8 @@ flutter run -t tool/ui_gallery.dart
 
 [组件展示页](../tool/ui_gallery.dart)是独立的开发入口。使用内存示例，不注册正式应用路由，不连接账号、数据库或服务端。打开预览设置可改变颜色、亮度、字号、可用宽度、数据量和减少动态效果。宽度受当前窗口限制。未经用户明确要求，开发代理只运行[展示页测试](../test/ui_gallery_test.dart)，不启动设备。
 
+在「反馈 → 按钮组件」可以独立试用[工具图标、图标按钮与操作按钮](../tool/button_gallery.dart)。展示页的慢操作和失败由内存示例模拟。真实入口的工具顺序、尺寸、菜单、输入焦点与写入结果见[按钮回归](../test/button_components_test.dart)。
+
 ## 从操作找到实现
 
 | 用户意图 | 优先复用 | 例子与限制 |
@@ -31,6 +33,8 @@ flutter run -t tool/ui_gallery.dart
 | 日期、时间及重复 | [排期面板](../lib/features/tasks/task_date_time_sheet.dart)、[重复规则](../lib/features/tasks/schedule_repeat_sheet.dart) | 新增和修改共享日程对象。子面板确认只更新草稿，最外层取消不写入。 |
 | 显示结果与恢复 | [`CompletionSurface`](../lib/features/tasks/completion_feedback.dart)、[`TaskCompletionNotice`](../lib/features/tasks/completion_feedback.dart) | 列表完成、恢复共用 `showCompletion`，撤销按原任务及实例执行。展示页可试勾选和恢复，双向移动见[真实列表回归](../test/task_row_motion_test.dart)。普通提示用 [showQhMessage](../lib/design/qh_components.dart)。 |
 | 下拉刷新 | [`TaskPullRefresh`](../lib/features/tasks/task_pull_refresh.dart) | 任务列表和空态共用。拖动、手动排序和抽屉手势需要分别核对。 |
+| 按压与执行结果 | [`QhButtonMotion`](../lib/design/qh_button_feedback.dart)、[`QhButtonAction`](../lib/design/qh_button_feedback.dart) | 实心、浅底、文字、描边及图标按钮已由主题提供按压反馈。悬浮按钮单独应用。只有实际执行保存的动作才接入结果状态，开菜单和跳转不显示成功。 |
+| 单行工具与输入框 | [`QhToolStrip`](../lib/design/qh_tool_buttons.dart)、[`QhToolButton`](../lib/design/qh_tool_buttons.dart)、[`QhToolIcon`](../lib/design/qh_tool_buttons.dart)、[`QhInputFocus`](../lib/design/qh_tool_buttons.dart) | [快速添加](../lib/features/tasks/quick_add_sheet.dart)保持日期、优先级、标签、清单、待办和更多六个图标。入口名称给长按提示和读屏，选中值不挤占其他目标。 |
 | 基础动作、输入和确认 | [Material 兼容入口](../lib/design/material.dart) | 首选 `FilledButton`、`TextButton`、`TextField`、`AlertDialog`。普通表单用 `showModalBottomSheet` 与 `qhSheetMotion`，不再套一层通用壳。 |
 
 ## 两个容易选错的场景

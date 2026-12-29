@@ -135,6 +135,15 @@ abstract final class QhControl {
   static const double boardHeaderCompactWidth = 360.0;
   static const double boardTailInset = 88.0;
   static const double boardIndicator = 8.0;
+  static const double toolIcon = 22.0;
+  static const double toolFace = 42.0;
+  static const double toolMarker = 3.0;
+  static const double toolGap = 2.0;
+  static const double buttonPressScale = 0.95;
+  static const double iconPressScale = 0.9;
+  static const double buttonReleaseScale = 1.035;
+  static const double buttonFeedbackIcon = 18.0;
+  static const double inputFocusStroke = 1.5;
   static const double switchTrackWidth = 40.0;
   static const double switchDefaultWidth = 52.0;
   static const double switchHeight = 24.0;
@@ -166,6 +175,8 @@ abstract final class QhControl {
 
 abstract final class QhMotionMs {
   static const int pressMs = 100;
+  static const int buttonReleaseMs = 205;
+  static const int buttonSuccessMs = 740;
   static const int quickMs = 140;
   static const int scrimMs = 140;
   static const int standardMs = 180;

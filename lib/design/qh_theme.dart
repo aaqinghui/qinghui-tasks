@@ -6,6 +6,7 @@ import 'package:qinghui_tasks/design/material.dart';
 import '../domain/models/appearance.dart';
 import 'generated/qh_tokens.dart';
 import 'qh_appearance.dart';
+import 'qh_button_feedback.dart';
 
 enum QhPaletteName {
   qinghui('清辉蓝', QhColors.qinghuiPrimary),
@@ -381,7 +382,10 @@ abstract final class QhTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radius('input', QhRadii.input)),
-          borderSide: BorderSide(color: colors.primary, width: 1.5),
+          borderSide: BorderSide(
+            color: colors.primary,
+            width: QhControl.inputFocusStroke,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -393,7 +397,7 @@ abstract final class QhTheme {
             ),
           ),
           textStyle: textTheme.labelLarge,
-        ),
+        ).copyWith(backgroundBuilder: qhButtonLayer),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -404,7 +408,7 @@ abstract final class QhTheme {
             ),
           ),
           textStyle: textTheme.labelLarge,
-        ),
+        ).copyWith(backgroundBuilder: qhButtonLayer),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -416,13 +420,13 @@ abstract final class QhTheme {
             ),
           ),
           textStyle: textTheme.labelLarge,
-        ),
+        ).copyWith(backgroundBuilder: qhButtonLayer),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           minimumSize: const Size.square(QhControl.minTouch),
           foregroundColor: colors.ink,
-        ),
+        ).copyWith(backgroundBuilder: qhIconButtonLayer),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surface,

@@ -15,6 +15,8 @@ import 'package:qinghui_tasks/domain/services/interaction_rules.dart';
 import 'package:qinghui_tasks/features/tasks/completion_feedback.dart';
 import 'package:qinghui_tasks/features/tasks/task_row.dart';
 
+import 'button_gallery.dart';
+
 void main() => runApp(const UiGallery());
 
 /// Local examples for manual inspection and widget regression tests.
@@ -511,6 +513,14 @@ class _UiGalleryState extends State<UiGallery> {
       const SizedBox(height: QhSpacing.md),
       const LinearProgressIndicator(value: .6, semanticsLabel: '示例进度'),
       const QhEmptyState(icon: Symbols.search_off_rounded, title: '没有匹配结果'),
+      ListTile(
+        key: const ValueKey('gallery-button-samples'),
+        title: const Text('按钮组件'),
+        trailing: const Icon(Symbols.chevron_right_rounded),
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const ButtonGallery())),
+      ),
     ],
   );
 }
