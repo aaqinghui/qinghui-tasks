@@ -75,7 +75,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
 
   void _scheduleNextDay() {
     _midnight?.cancel();
-    final now = DateTime.now();
+    final now = ref.read(habitRepositoryProvider).clock();
     _midnight = Timer(
       DateTime(now.year, now.month, now.day + 1).difference(now),
       () {
@@ -164,6 +164,8 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     if (!mounted) return;
     configureSystemTimezone(zone);
     if (previousZone != systemTimezoneId()) {
+      _scheduleNextDay();
+      ref.read(habitRevisionProvider.notifier).refresh();
       ref.invalidate(externalEventsProvider);
       ref.invalidate(calendarWindowProvider);
       // Reload wall dates after the asynchronous IANA lookup, even if two

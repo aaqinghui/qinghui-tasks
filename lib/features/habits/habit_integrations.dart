@@ -63,7 +63,8 @@ class HabitSection extends ConsumerWidget {
     final list = [
       ListTile(
         title: Text(calendar ? '习惯' : '今日习惯'),
-        onTap: () => _page(context, HabitPage(initialDate: date)),
+        onTap: () =>
+            _page(context, HabitPage(initialDate: calendar ? date : null)),
         trailing: calendar
             ? null
             : IconButton(
@@ -119,7 +120,7 @@ class HabitReview extends ConsumerWidget {
       children: [
         ListTile(
           title: const Text('习惯回顾'),
-          subtitle: Text(_rates(total)),
+          subtitle: _rateText(total),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _page(
             context,
@@ -134,6 +135,11 @@ class HabitReview extends ConsumerWidget {
 HabitStats _total(Iterable<HabitStats> values) {
   final result = HabitStats();
   for (final v in values) {
+    result.hasDays |= v.hasDays;
+    result.hasWeeks |= v.hasWeeks;
+    result.upcoming |= v.upcoming;
+    result.futurePeriod |= v.futurePeriod;
+    result.exemptWeek |= v.exemptWeek;
     result.daySuccess += v.daySuccess;
     result.dayCount += v.dayCount;
     result.weekSuccess += v.weekSuccess;
@@ -174,16 +180,13 @@ class _StatsPageState extends ConsumerState<HabitStatsPage> {
       body: SafeArea(
         child: ListView(
           children: [
-            Center(
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('周')),
-                  ButtonSegment(value: 1, label: Text('月')),
-                  ButtonSegment(value: 2, label: Text('年')),
-                ],
-                selected: {period},
-                onSelectionChanged: (s) => setState(() => period = s.single),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+              child: _HabitChoices<int>(
+                values: const [0, 1, 2],
+                selected: period,
+                label: (v) => const ['周', '月', '年'][v],
+                change: (v) => setState(() => period = v),
               ),
             ),
             Row(
@@ -195,7 +198,11 @@ class _StatsPageState extends ConsumerState<HabitStatsPage> {
                 ),
                 Expanded(
                   child: Text(
-                    '${isoDate(first)} — ${isoDate(last)}',
+                    period == 2
+                        ? '${first.year}年'
+                        : period == 1
+                        ? '${first.year}年${first.month}月'
+                        : '${first.year}年${first.month}月${first.day}日 – ${last.year == first.year ? '' : '${last.year}年'}${last.month}月${last.day}日',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -214,25 +221,29 @@ class _StatsPageState extends ConsumerState<HabitStatsPage> {
                 child: const Text('读取失败，重试'),
               )
             else
-              _heading(context, '已结束的计划'),
-            if (data.hasValue)
+              _heading(context, '本期概览'),
+            if (data.hasValue && rows.isEmpty)
+              const Center(child: Text('暂无习惯'))
+            else if (data.hasValue)
               QhSectionCard(
                 children: [
                   ListTile(
-                    title: Text(_rates(total)),
+                    title: _rateText(total),
                     subtitle:
-                        rows.isNotEmpty && stats[rows.first]!.achievedDays > 0
+                        rows.isNotEmpty &&
+                            widget.id == null &&
+                            stats[rows.first]!.achievedDays > 0
                         ? Text('达标天数最多 · ${rows.first.habit.name}')
                         : null,
                   ),
                 ],
               ),
-            for (final p in rows) ...[
+            for (final p in rows.where((p) => stats[p]!.relevant)) ...[
               _heading(context, p.habit.name),
               QhSectionCard(
                 children: [
                   ListTile(
-                    title: Text(_rates(stats[p]!)),
+                    title: _rateText(stats[p]!),
                     subtitle: Text(
                       '达标 ${stats[p]!.achievedDays} 天 · ${stats[p]!.amount} ${p.habit.unit}',
                     ),
@@ -252,7 +263,7 @@ class _StatsPageState extends ConsumerState<HabitStatsPage> {
                             final value = p.periods[i + 3];
                             return ListTile(
                               title: Text(isoDate(s)),
-                              subtitle: Text(_rates(value)),
+                              subtitle: _rateText(value),
                               trailing: Text('${value.amount} ${p.habit.unit}'),
                               onTap: () => _page(
                                 context,

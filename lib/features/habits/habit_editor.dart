@@ -3,6 +3,11 @@
 // Templates create independent habits and never request permission on selection.
 part of 'habit_page.dart';
 
+// Never strip a sign or decimal separator and accidentally commit a different quantity.
+int? _positiveInput(String text) => RegExp(r'^[0-9]+$').hasMatch(text.trim())
+    ? int.tryParse(text.trim())
+    : null;
+
 const _presets = [
   HabitDraft(name: '早起', period: HabitPeriod.morning, icon: 1, color: 2),
   HabitDraft(
@@ -60,13 +65,14 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
   DateTime? end;
   late bool journal;
   late List<int> reminders;
-  bool changed = false, leaving = false, saving = false;
+  bool leaving = false, saving = false;
   bool get editing => widget.existing != null && !widget.duplicate;
-  late final String dataset;
+  late final _HabitSession session;
+  late final String baseline;
   @override
   void initState() {
     super.initState();
-    dataset = ref.read(habitRepositoryProvider).ledger.lease.dataset;
+    session = _HabitSession(ref.read(habitRepositoryProvider));
     final p = widget.existing;
     if (p != null) {
       final h = p.habit;
@@ -92,6 +98,7 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
     } else {
       fill(widget.preset ?? const HabitDraft(name: ''));
     }
+    baseline = fingerprint;
   }
 
   void fill(HabitDraft draft) {
@@ -110,7 +117,7 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
         : draft.mask > 0
         ? HabitMode.weekdays
         : HabitMode.daily;
-    start = parseIsoDate(draft.start) ?? dateOnly(DateTime.now());
+    start = parseIsoDate(draft.start) ?? dateOnly(session.repo.clock());
     end = parseIsoDate(draft.end);
     journal = draft.journal;
     reminders = [...draft.reminders];
@@ -118,22 +125,123 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
 
   @override
   void dispose() {
+    for (final node in focus.values) {
+      node.dispose();
+    }
     for (final field in [name, unit, target, step]) {
       field.dispose();
     }
     super.dispose();
   }
 
-  void update(VoidCallback action) => setState(() {
-    action();
-    changed = true;
-  });
+  String get fingerprint => jsonEncode([
+    name.text,
+    kind.index,
+    period.index,
+    mode.index,
+    if (mode == HabitMode.weekdays) mask,
+    if (mode == HabitMode.weekQuota) quota,
+    if (kind != HabitKind.check) ...[target.text, step.text],
+    if (kind == HabitKind.quantity) unit.text,
+    icon,
+    color,
+    isoDate(start),
+    if (end != null) isoDate(end!),
+    journal,
+    reminders,
+  ]);
+  bool get changed => fingerprint != baseline;
+  final cache = <HabitKind, (String, String, String)>{};
+  int generation = 0;
+  final errors = <String, String>{};
+  final focus = {
+    for (final k in ['name', 'unit', 'target', 'step', 'mode', 'dates'])
+      k: FocusNode(debugLabel: 'habit-$k'),
+  };
+  final anchors = {
+    for (final k in ['name', 'goal', 'mode', 'dates']) k: GlobalKey(),
+  };
+  void update(VoidCallback action) {
+    if (saving) return;
+    setState(() {
+      generation++;
+      errors.clear();
+      action();
+    });
+  }
+
+  void selectKind(HabitKind next) {
+    if (kind == next) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    update(() {
+      cache[kind] = (target.text, step.text, unit.text);
+      kind = next;
+      final last = cache[next] ?? ('1', '1', next.unit);
+      target.text = last.$1;
+      step.text = last.$2;
+      unit.text = last.$3;
+    });
+  }
+
+  void template(HabitDraft t) {
+    final previous = draft(), saved = Map.of(cache);
+    final raw = (
+      name.text,
+      unit.text,
+      target.text,
+      step.text,
+      mode,
+      mask,
+      quota,
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    update(() {
+      fill(t);
+      cache.clear();
+      start = parseIsoDate(previous.start)!;
+      end = parseIsoDate(previous.end);
+      journal = previous.journal;
+      reminders = [...previous.reminders];
+    });
+    final token = generation;
+    showQhMessage(
+      ScaffoldMessenger.of(context),
+      '已填入「${t.name}」',
+      actionLabel: '撤销',
+      onAction: () {
+        if (!mounted ||
+            generation != token ||
+            saving ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        update(() {
+          fill(previous);
+          cache
+            ..clear()
+            ..addAll(saved);
+          name.text = raw.$1;
+          unit.text = raw.$2;
+          target.text = raw.$3;
+          step.text = raw.$4;
+          mode = raw.$5;
+          mask = raw.$6;
+          quota = raw.$7;
+        });
+      },
+    );
+  }
+
   Future<void> leave() async {
-    if (changed && !await _confirm(context, '放弃修改？', '尚未保存本次编辑。', '放弃')) return;
-    if (mounted) {
-      setState(() => leaving = true);
-      Navigator.pop(context);
+    if (saving) return;
+    if (changed &&
+        !await _confirm(context, '放弃修改？', '尚未保存本次编辑。', '放弃', cancel: '继续编辑')) {
+      return;
     }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    setState(() => leaving = true);
+    Navigator.pop(context);
   }
 
   HabitDraft draft() => HabitDraft(
@@ -141,39 +249,111 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
     kind: kind,
     period: period,
     unit: unit.text,
-    step: kind == HabitKind.check ? 1 : int.tryParse(step.text) ?? 0,
-    target: kind == HabitKind.check ? 1 : int.tryParse(target.text) ?? 0,
+    step: kind == HabitKind.check ? 1 : _positiveInput(step.text) ?? 0,
+    target: kind == HabitKind.check ? 1 : _positiveInput(target.text) ?? 0,
     mask: mode == HabitMode.weekdays ? mask : 0,
     quota: mode == HabitMode.weekQuota ? quota : 0,
     start: isoDate(start),
     end: end == null ? null : isoDate(end!),
     journal: journal,
-    reminders: reminders,
-    color: color,
+    reminders: [...reminders],
     icon: icon,
+    color: color,
   );
+  bool validate(HabitDraft d) {
+    errors.clear();
+    final n = d.name.trim(), u = d.unit.trim();
+    if (n.isEmpty || n.characters.length > 60 || utf8.encode(n).length > 1024) {
+      errors['name'] = '习惯名称应为 1–60 个字符，最多 1024 字节';
+    }
+    if (kind == HabitKind.quantity &&
+        (u.isEmpty ||
+            u.characters.length > 12 ||
+            utf8.encode(u).length > 128)) {
+      errors['goal'] = '请填写 1–12 个字符的单位，最多 128 字节';
+    } else if (!habitAmount(d.target) || !habitAmount(d.step)) {
+      errors['goal'] =
+          '${!habitAmount(d.target) ? '每日目标' : '快捷增加'}应为 1 到 999,999 的整数';
+    }
+    if (mode == HabitMode.weekdays && mask == 0) errors['mode'] = '请至少选择一天';
+    if (end != null && end!.isBefore(start)) errors['dates'] = '结束日期不能早于开始日期';
+    if (errors.isEmpty) return true;
+    setState(() {});
+    final first = errors.keys.first;
+    final field = first != 'goal'
+        ? first
+        : kind == HabitKind.quantity &&
+              (u.isEmpty ||
+                  u.characters.length > 12 ||
+                  utf8.encode(u).length > 128)
+        ? 'unit'
+        : !habitAmount(d.target)
+        ? 'target'
+        : 'step';
+    final key = anchors[first]!;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && key.currentContext != null && errors.containsKey(first)) {
+        final node = focus[field]!;
+        node.requestFocus();
+        Scrollable.ensureVisible(
+          node.context ?? key.currentContext!,
+          alignment: .35,
+        );
+      }
+    });
+    return false;
+  }
+
   Future<void> save() async {
     if (saving) return;
-    saving = true;
+    final d = draft(), old = widget.existing;
+    if (!validate(d)) return;
+    final r = ref.read(habitRepositoryProvider);
+    final openedDay = r.today;
+    if (!identical(r, session.repo) || session.lease != r.ledger.lease) {
+      showQhMessage(ScaffoldMessenger.of(context), '数据空间或同步目标已变化，请重新打开');
+      return;
+    }
+    generation++;
+    setState(() => saving = true);
     try {
-      final r = ref.read(habitRepositoryProvider);
-      final value = draft();
-      if (mode == HabitMode.weekdays && mask == 0) {
-        showQhMessage(ScaffoldMessenger.of(context), '请至少选择一天');
-        return;
+      if (editing &&
+          old != null &&
+          openedDay != old.today &&
+          old.pending == null) {
+        final rule = old.rule(old.today);
+        final now = parseIsoDate(openedDay)!;
+        final affected =
+            d.target != rule.target ||
+            d.mask != rule.mask ||
+            d.quota != rule.quota;
+        final effective = start.isAfter(now)
+            ? start
+            : rule.weekly || d.quota > 0
+            ? addCalendarDays(habitMonday(now), 7)
+            : addCalendarDays(now, 1);
+        if (affected &&
+            !await _confirm(
+              context,
+              '日期已变化',
+              '新规则将于 ${isoDate(effective)} 起生效，仍要保存吗？',
+              '继续保存',
+            )) {
+          return;
+        }
+        if (!mounted) return;
       }
-      final old = widget.existing;
       if (r
           .rows('habit')
           .any(
             (f) =>
-                f.value['name'] == value.name.trim() &&
+                f.value['name'] == d.name.trim() &&
                 (!editing || f.id != old!.habit.id),
           )) {
         if (!await _confirm(
           context,
           '已有同名习惯',
-          '仍要保存「${value.name}」吗？',
+          '${d.name.trim()} · ${d.target} ${kind == HabitKind.quantity ? d.unit : kind.unit} · ${period.label}，仍要保存吗？',
           '继续保存',
         )) {
           return;
@@ -182,274 +362,579 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
       if (!mounted) return;
       late String id;
       if (_write(context, ref, (repo) {
-        requireHabit(dataset == repo.ledger.lease.dataset, '数据空间已切换，请重新打开');
+        session.check(repo);
+        requireHabit(openedDay == repo.today, '日期已变化，请核对后再保存');
+        if (old != null) {
+          final fresh = session.verify(repo, old, parseIsoDate(repo.today)!);
+          final nowRule = fresh.rule(repo.today), before = old.rule(old.today);
+          requireHabit(
+            !editing ||
+                before.fact.stamp == nowRule.fact.stamp &&
+                    old.pending?.fact.stamp == fresh.pending?.fact.stamp,
+            '原目标 ${before.target} 已改为 ${nowRule.target}，${nowRule.fact.day} 起生效。请重新打开核对',
+          );
+        }
         if (editing) {
           id = old!.habit.id;
           repo.edit(
             id,
-            value,
+            d,
             stamp: old.habit.fact.stamp,
             planStamp: old.rules.first.fact.stamp,
           );
         } else {
-          id = repo.create(value);
+          id = repo.create(d);
         }
       })) {
-        if (value.reminders.isNotEmpty &&
+        if (d.reminders.isNotEmpty &&
             (!editing || old!.habit.reminders.isEmpty)) {
           ref.read(habitRevisionProvider.notifier).requestReminderPermission =
               true;
         }
         leaving = true;
+        ScaffoldMessenger.of(context).removeCurrentSnackBar();
         Navigator.of(context).pop(id);
       }
     } finally {
-      saving = false;
+      if (mounted) setState(() => saving = false);
     }
   }
 
-  Widget field(
-    String label,
-    TextEditingController controller, {
-    bool numeric = false,
-    bool focus = false,
-  }) => TextField(
-    controller: controller,
-    decoration: InputDecoration(labelText: label),
-    autofocus: focus,
-    onChanged: (_) => update(() {}),
-    keyboardType: numeric ? TextInputType.number : TextInputType.text,
-  );
-  Widget options<T>(
-    List<T> values,
-    T selected,
-    String Function(T) label,
-    ValueChanged<T> onChange,
-  ) => Wrap(
-    spacing: QhSpacing.xs,
-    children: [
-      for (final item in values)
-        ChoiceChip(
-          label: Text(label(item)),
-          selected: selected == item,
-          onSelected: (_) => update(() => onChange(item)),
+  Future<void> appearance() async {
+    var draftIcon = icon, draftColor = color;
+    final choice = await showModalBottomSheet<(int, int)>(
+      isScrollControlled: true,
+      useSafeArea: true,
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, redraw) {
+          final colors = _colors(c);
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(QhSpacing.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '图标和颜色',
+                          style: Theme.of(c).textTheme.titleMedium,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            Navigator.pop(c, (draftIcon, draftColor)),
+                        child: const Text('完成'),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    children: [
+                      for (int i = 0; i < _icons.length; i++)
+                        IconButton(
+                          tooltip: const [
+                            '打卡',
+                            '太阳',
+                            '书本',
+                            '水滴',
+                            '跑步',
+                            '单词',
+                            '冥想',
+                            '月亮',
+                            '音乐',
+                            '爱心',
+                          ][i],
+                          isSelected: i == draftIcon,
+                          style: IconButton.styleFrom(
+                            backgroundColor: i == draftIcon
+                                ? QhPalette.of(c).primarySoft
+                                : null,
+                          ),
+                          onPressed: () => redraw(() => draftIcon = i),
+                          icon: Icon(
+                            _icons[i],
+                            color: i == draftIcon ? colors[draftColor] : null,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: QhSpacing.sm),
+                  Wrap(
+                    children: [
+                      for (int i = 0; i < colors.length; i++)
+                        IconButton(
+                          tooltip: const ['主题色', '绿色', '琥珀', '紫色', '红色'][i],
+                          isSelected: i == draftColor,
+                          onPressed: () => redraw(() => draftColor = i),
+                          icon: Icon(
+                            i == draftColor ? Icons.check_circle : Icons.circle,
+                            color: colors[i],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted && choice != null) {
+      update(() {
+        icon = choice.$1;
+        color = choice.$2;
+      });
+    }
+  }
+
+  Future<void> dates(bool finish) async {
+    final now = dateOnly(session.repo.clock());
+    final min = finish
+        ? (editing && start.isBefore(now) ? now : start)
+        : _firstDay;
+    final result = await _pick(
+      context,
+      finish ? (end ?? min) : start,
+      title: finish ? '结束日期' : '开始日期',
+      minimum: finish
+          ? (today) => editing && start.isBefore(today) ? today : start
+          : null,
+      clear: finish,
+    );
+    if (!mounted || result == null) return;
+    update(() {
+      if (finish) {
+        if (editing &&
+            result.day != null &&
+            result.day!.isBefore(dateOnly(session.repo.clock()))) {
+          errors['dates'] = '日期已变化，请重新选择结束日期';
+          return;
+        }
+        end = result.day;
+      } else {
+        start = result.day!;
+      }
+      if (end?.isBefore(start) == true) errors['dates'] = '结束日期不能早于开始日期';
+    });
+  }
+
+  Future<void> remind() async {
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(session.repo.clock()),
+      builder: (c, w) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
+        child: w!,
+      ),
+    );
+    if (!mounted || t == null) return;
+    final minute = t.hour * 60 + t.minute;
+    if (reminders.contains(minute)) {
+      showQhMessage(ScaffoldMessenger.of(context), '已添加该提醒时间');
+      return;
+    }
+    update(() {
+      reminders
+        ..add(minute)
+        ..sort();
+    });
+  }
+
+  Widget block(String key, List<Widget> items, {String? title}) => Padding(
+    key: anchors[key],
+    padding: const EdgeInsets.only(top: QhSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null) ...[
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: QhSpacing.xs),
+        ],
+        AnimatedSize(
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context)
+                ? 0
+                : QhMotionMs.standardMs,
+          ),
+          alignment: Alignment.topCenter,
+          curve: Curves.easeInOut,
+          child: QhSectionCard(
+            margin: EdgeInsets.zero,
+            showDividers: false,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(QhSpacing.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...items,
+                    if (errors.containsKey(key))
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.all(QhSpacing.xs),
+                          child: Text(
+                            errors[key]!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-    ],
+      ],
+    ),
   );
+  Widget chips(bool multi) {
+    final p = QhPalette.of(context);
+    return LayoutBuilder(
+      builder: (c, b) {
+        final minWidth = math.max(
+          QhControl.minTouch,
+          MediaQuery.textScalerOf(c).scale(15) + QhSpacing.md,
+        );
+        final columns = b.maxWidth >= minWidth * 7
+            ? 7
+            : b.maxWidth >= minWidth * 4
+            ? 4
+            : 3;
+        return Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            for (var i = 0; i < 7; i++)
+              Builder(
+                builder: (c) {
+                  final on = multi ? mask & (1 << i) != 0 : quota == i + 1;
+                  final label = multi ? '一二三四五六日'[i] : '${i + 1}';
+                  return SizedBox(
+                    width: b.maxWidth / columns,
+                    child: Semantics(
+                      selected: on,
+                      inMutuallyExclusiveGroup: !multi,
+                      child: Tooltip(
+                        message: multi ? '周$label' : '每周 $label 天',
+                        child: TextButton(
+                          focusNode: multi && i == 0 ? focus['mode'] : null,
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            backgroundColor: on ? p.primarySoft : null,
+                            foregroundColor: on ? p.primary : p.ink,
+                          ),
+                          onPressed: () => update(() {
+                            if (multi) {
+                              mask ^= 1 << i;
+                              if (mask == 0) errors['mode'] = '请至少选择一天';
+                            } else {
+                              quota = i + 1;
+                            }
+                          }),
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontWeight: on
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.watch(habitRevisionProvider);
+    final now = dateOnly(session.repo.clock());
     final p = widget.existing;
     final current = editing ? p!.rule(p.today) : null;
-    final now = dateOnly(DateTime.now());
+    final d = draft();
+    final actualUnit = kind == HabitKind.quantity ? unit.text : kind.unit;
     final effective = start.isAfter(now)
         ? start
         : mode == HabitMode.weekQuota || current?.weekly == true
         ? addCalendarDays(habitMonday(now), 7)
         : addCalendarDays(now, 1);
-    final d = draft();
     final planChanges =
         current != null &&
         (current.target != d.target ||
             current.mask != d.mask ||
             current.quota != d.quota);
+    final palette = QhPalette.of(context);
+    final noMatch =
+        end != null &&
+        mode == HabitMode.weekdays &&
+        mask != 0 &&
+        !List.generate(7, (i) => addCalendarDays(start, i)).any(
+          (day) => !day.isAfter(end!) && mask & (1 << (day.weekday - 1)) != 0,
+        );
     return PopScope(
-      canPop: !changed || leaving,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) leave();
+      canPop: (!changed && !saving) || leaving,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) leave();
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(editing ? '编辑习惯' : '新建习惯'),
-          actions: [TextButton(onPressed: save, child: const Text('保存'))],
+          actions: [
+            TextButton(
+              onPressed: saving ? null : save,
+              child: const Text('保存'),
+            ),
+          ],
         ),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(QhSpacing.md),
-            children: [
-              field('习惯名称', name, focus: !editing && name.text.isEmpty),
-              if (!editing)
-                Wrap(
-                  spacing: QhSpacing.xs,
-                  children: [
-                    for (final t in _presets)
-                      ActionChip(
-                        label: Text(t.name),
-                        onPressed: () => update(() => fill(t)),
-                      ),
-                  ],
-                ),
-              _heading(context, '目标'),
-              if (!editing)
-                options(HabitKind.values, kind, (k) => k.label, (k) {
-                  kind = k;
-                  target.text = '1';
-                  step.text = '1';
-                  unit.text = k.unit;
-                })
-              else
-                Text('${kind.label} · ${p!.habit.unit}'),
-              if (kind != HabitKind.check) ...[
-                if (kind == HabitKind.quantity && !editing) field('单位', unit),
-                field(
-                  '每天目标（${kind == HabitKind.quantity ? unit.text : kind.unit}）',
-                  target,
-                  numeric: true,
-                ),
-                field('快捷增加', step, numeric: true),
-              ],
-              _heading(context, '频率'),
-              options(
-                HabitMode.values,
-                mode,
-                (m) => ['每天', '指定星期', '每周任选'][m.index],
-                (m) => mode = m,
+          child: AbsorbPointer(
+            absorbing: saving,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.md,
+                0,
+                QhSpacing.md,
+                QhSpacing.xl,
               ),
-              if (mode == HabitMode.weekdays)
-                Wrap(
-                  spacing: QhSpacing.xxs,
-                  children: [
-                    for (int i = 0; i < 7; i++)
-                      FilterChip(
-                        label: Text('周${'一二三四五六日'[i]}'),
-                        selected: mask & (1 << i) != 0,
-                        onSelected: (_) => update(() => mask ^= 1 << i),
-                      ),
-                  ],
-                ),
-              if (mode == HabitMode.weekQuota) ...[
-                options(
-                  [1, 2, 3, 4, 5, 6, 7],
-                  quota,
-                  (n) => '$n 天',
-                  (n) => quota = n,
-                ),
-                if (kind != HabitKind.check)
-                  Text(
-                    '每天达到 ${target.text} ${kind == HabitKind.quantity ? unit.text : kind.unit} 算 1 天',
-                  ),
-              ],
-              if (planChanges)
-                ListTile(
-                  title: Text('${isoDate(effective)} 起生效'),
-                  subtitle: Text(
-                    '${current.frequency} · ${current.target} → ${HabitRule.from(HabitFact('rule', '', '', '', d.rule)).frequency} · ${d.target}',
-                  ),
-                ),
-              if (editing && p!.pending != null && !start.isAfter(now))
-                TextButton(
-                  onPressed: () => update(() {
-                    final r = p.rule(p.today);
-                    mode = r.mode;
-                    mask = r.mask == 0 ? 31 : r.mask;
-                    quota = r.quota == 0 ? 3 : r.quota;
-                    target.text = '${r.target}';
-                  }),
-                  child: const Text('撤回待生效调整'),
-                ),
-              _heading(context, '时间段'),
-              options(
-                HabitPeriod.values,
-                period,
-                (e) => e.label,
-                (v) => period = v,
-              ),
-              ListTile(
-                title: const Text('开始日期'),
-                subtitle: Text(isoDate(start)),
-                enabled: !editing,
-                onTap: () async {
-                  final n = await _pick(context, start);
-                  if (mounted && n != null) update(() => start = n);
-                },
-              ),
-              ListTile(
-                title: const Text('结束日期'),
-                subtitle: Text(end == null ? '长期坚持' : isoDate(end!)),
-                trailing: end == null
-                    ? null
-                    : IconButton(
-                        tooltip: '清除结束日',
-                        onPressed: () => update(() => end = null),
-                        icon: const Icon(Icons.clear),
-                      ),
-                onTap: () async {
-                  final min = editing && start.isBefore(now) ? now : start;
-                  final n = await _pick(
-                    context,
-                    end != null && !end!.isBefore(min) ? end! : min,
-                    min: min,
-                  );
-                  if (mounted && n != null) update(() => end = n);
-                },
-              ),
-              ListTile(
-                title: const Text('添加提醒'),
-                leading: const Icon(Icons.notifications_outlined),
-                enabled: reminders.length < 32,
-                onTap: () async {
-                  final t = await showTimePicker(
-                    context: context,
-                    initialTime: TimeOfDay.now(),
-                  );
-                  if (t != null && mounted) {
-                    final n = t.hour * 60 + t.minute;
-                    if (!reminders.contains(n)) {
-                      update(() {
-                        reminders.add(n);
-                        reminders.sort();
-                      });
-                    }
-                  }
-                },
-              ),
-              Wrap(
-                spacing: QhSpacing.xs,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final t in reminders)
-                    InputChip(
-                      label: Text(formatWallTime(t)),
-                      onDeleted: () => update(() => reminders.remove(t)),
+                  block('name', [
+                    Row(
+                      children: [
+                        IconButton.filledTonal(
+                          tooltip: '图标和颜色',
+                          onPressed: appearance,
+                          icon: Icon(
+                            _icons[icon],
+                            color: _colors(context)[color],
+                          ),
+                        ),
+                        const SizedBox(width: QhSpacing.xs),
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('habit-name'),
+                            focusNode: focus['name'],
+                            controller: name,
+                            autofocus: !editing && name.text.isEmpty,
+                            onChanged: (_) => update(() {}),
+                            style: Theme.of(context).textTheme.titleMedium,
+                            decoration: const InputDecoration(
+                              hintText: '习惯名称',
+                              contentPadding: EdgeInsets.symmetric(
+                                vertical: QhSpacing.sm,
+                              ),
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    if (!editing) ...[const Divider(), _Templates(template)],
+                  ]),
+                  block('goal', [
+                    if (!editing)
+                      _HabitChoices(
+                        values: HabitKind.values,
+                        selected: kind,
+                        label: (k) => k.label,
+                        change: selectKind,
+                      )
+                    else
+                      Text('${kind.label} · $actualUnit'),
+                    if (kind != HabitKind.check) ...[
+                      if (kind == HabitKind.quantity && !editing)
+                        TextField(
+                          key: const ValueKey('habit-unit'),
+                          focusNode: focus['unit'],
+                          controller: unit,
+                          onChanged: (_) => update(() {}),
+                          textAlign: TextAlign.end,
+                          decoration: const InputDecoration(
+                            prefix: Text('计量单位'),
+                            hintText: '单位',
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                          ),
+                        ),
+                      _AmountField(
+                        '每日目标',
+                        'habit-target',
+                        focus['target']!,
+                        target,
+                        actualUnit,
+                        () => update(() {}),
+                      ),
+                      const Divider(height: 1),
+                      _AmountField(
+                        '快捷增加',
+                        'habit-step',
+                        focus['step']!,
+                        step,
+                        actualUnit,
+                        () => update(() {}),
+                      ),
+                    ],
+                  ], title: '目标'),
+                  block('mode', [
+                    _HabitChoices(
+                      values: HabitMode.values,
+                      selected: mode,
+                      label: (m) => ['每天', '指定星期', '每周任选'][m.index],
+                      change: (m) => update(() => mode = m),
+                    ),
+                    if (mode != HabitMode.daily) ...[
+                      const SizedBox(height: QhSpacing.xs),
+                      chips(mode == HabitMode.weekdays),
+                    ],
+                    if (mode == HabitMode.weekQuota)
+                      Text(
+                        '每周任选 $quota 天${kind == HabitKind.check ? '' : '，每天达到 ${target.text} $actualUnit 算 1 天'}',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: palette.mutedStrong,
+                        ),
+                      ),
+                    if (planChanges &&
+                        habitAmount(d.target) &&
+                        (mode != HabitMode.weekdays || mask != 0))
+                      ListTile(
+                        title: Text('${isoDate(effective)} 起生效'),
+                        subtitle: Text(
+                          '${current.frequency} · ${current.target} $actualUnit → ${HabitRule.from(HabitFact('rule', '', '', '', d.rule)).frequency} · ${d.target} $actualUnit',
+                        ),
+                      ),
+                    if (editing &&
+                        p!.pending != null &&
+                        !start.isAfter(now) &&
+                        planChanges)
+                      TextButton(
+                        onPressed: () => update(() {
+                          final r = p.rule(p.today);
+                          mode = r.mode;
+                          mask = r.mask == 0 ? 31 : r.mask;
+                          quota = r.quota == 0 ? 3 : r.quota;
+                          target.text = '${r.target}';
+                        }),
+                        child: const Text('撤回待生效调整'),
+                      ),
+                  ], title: '频率'),
+                  block('period', [
+                    _HabitChoices(
+                      values: HabitPeriod.values,
+                      selected: period,
+                      label: (e) => e.label,
+                      change: (v) => update(() => period = v),
+                    ),
+                  ], title: '时间段'),
+                  block('dates', [
+                    _DateLine(
+                      '开始日期',
+                      start == now ? '今天' : _label(start, now),
+                      Icons.calendar_today_outlined,
+                      editing ? null : () => dates(false),
+                    ),
+                    const Divider(height: 1),
+                    _DateLine(
+                      '结束日期',
+                      end == null ? '长期坚持' : _label(end!, now),
+                      Icons.event_outlined,
+                      () => dates(true),
+                      focusNode: focus['dates'],
+                    ),
+                    if (noMatch) const Text('这段时间没有计划日，请核对星期和起止日期'),
+                    if (!editing && start.isBefore(now))
+                      Text(
+                        '从 ${isoDate(start)} 起计入历史计划',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                  ]),
+                  block('extra', [
+                    _DateLine(
+                      '添加提醒',
+                      reminders.isEmpty ? '未设置' : '${reminders.length} 个提醒',
+                      Icons.notifications_outlined,
+                      reminders.length < 32 ? remind : null,
+                    ),
+                    if (reminders.isNotEmpty)
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xxs,
+                        children: [
+                          for (final t in reminders)
+                            InputChip(
+                              label: Text(formatWallTime(t)),
+                              onDeleted: () =>
+                                  update(() => reminders.remove(t)),
+                            ),
+                        ],
+                      ),
+                    const Divider(height: 1),
+                    QhSwitchTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: QhSpacing.xs,
+                      ),
+                      title: const Text('打卡日志快捷入口'),
+                      value: journal,
+                      onChanged: (v) => update(() => journal = v),
+                    ),
+                  ]),
                 ],
               ),
-              SwitchListTile(
-                title: const Text('打卡日志快捷入口'),
-                value: journal,
-                onChanged: (v) => update(() => journal = v),
-              ),
-              _heading(context, '图标和颜色'),
-              Wrap(
-                children: [
-                  for (int i = 0; i < _icons.length; i++)
-                    IconButton.filledTonal(
-                      tooltip: '图标 ${i + 1}',
-                      isSelected: i == icon,
-                      onPressed: () => update(() => icon = i),
-                      icon: Icon(
-                        _icons[i],
-                        color: i == icon ? _colors(context)[color] : null,
-                      ),
-                    ),
-                ],
-              ),
-              Wrap(
-                children: [
-                  for (int i = 0; i < 5; i++)
-                    IconButton(
-                      tooltip: '颜色 ${i + 1}',
-                      onPressed: () => update(() => color = i),
-                      icon: Icon(
-                        color == i ? Icons.check_circle : Icons.circle,
-                        color: _colors(context)[i],
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: QhSpacing.xl),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DateLine extends StatelessWidget {
+  const _DateLine(
+    this.title,
+    this.value,
+    this.icon,
+    this.tap, {
+    this.focusNode,
+  });
+  final FocusNode? focusNode;
+  final String title, value;
+  final IconData icon;
+  final VoidCallback? tap;
+  @override
+  Widget build(BuildContext context) {
+    final p = QhPalette.of(context);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
+      enabled: tap != null,
+      focusNode: focusNode,
+      onTap: tap,
+      leading: Icon(icon, size: QhSpacing.lg),
+      title: Wrap(
+        spacing: QhSpacing.xs,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Text(title),
+          Text(
+            value,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: p.mutedStrong),
+          ),
+        ],
+      ),
+      trailing: tap == null ? null : const Icon(Icons.chevron_right),
     );
   }
 }

@@ -8,7 +8,16 @@ import 'habit_action.dart';
 
 /// Separate daily and weekly totals, excluding periods with no obligations.
 class HabitSummary extends StatelessWidget {
-  const HabitSummary({super.key, required this.days, required this.weeks});
+  const HabitSummary({
+    super.key,
+    required this.days,
+    required this.weeks,
+    this.dayLabel = '今日',
+    this.weekLabel = '本周达标',
+    this.future = false,
+  });
+  final String dayLabel, weekLabel;
+  final bool future;
   final (int, int) days, weeks;
   @override
   Widget build(BuildContext context) {
@@ -45,8 +54,12 @@ class HabitSummary extends StatelessWidget {
     }
 
     final bars = [
-      if (days.$2 > 0) progress('今日', days, palette.primary),
-      if (weeks.$2 > 0) progress('本周达标', weeks, palette.green),
+      if (days.$2 > 0)
+        if (future)
+          Text('$dayLabel ${days.$2} 项', style: text.titleSmall)
+        else
+          progress(dayLabel, days, palette.primary),
+      if (weeks.$2 > 0) progress(weekLabel, weeks, palette.green),
     ];
     if (bars.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -76,6 +89,7 @@ class HabitRow extends StatelessWidget {
     this.tint,
     this.onValue,
     this.onMenu,
+    this.dragIndex,
     this.actionLabel,
   });
   final String name, progress;
@@ -87,6 +101,7 @@ class HabitRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback? onRecord, onValue, onMenu;
   final String? actionLabel;
+  final int? dragIndex;
   @override
   Widget build(BuildContext context) {
     final p = QhPalette.of(context);
@@ -172,7 +187,7 @@ class HabitRow extends StatelessWidget {
         Expanded(
           child: InkWell(
             onTap: onOpen,
-            onLongPress: onMenu,
+            onLongPress: dragIndex == null ? onMenu : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: QhSpacing.sm,
@@ -193,11 +208,24 @@ class HabitRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          name,
-                          style: Theme.of(context).textTheme.titleMedium,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                        Builder(
+                          builder: (c) {
+                            final title = Text(
+                              name,
+                              style: Theme.of(c).textTheme.titleMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            );
+                            return dragIndex == null
+                                ? title
+                                : ReorderableDelayedDragStartListener(
+                                    index: dragIndex!,
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: title,
+                                    ),
+                                  );
+                          },
                         ),
                         if (onValue == null)
                           caption()

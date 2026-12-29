@@ -29,7 +29,8 @@ Future<void> _amountDialog(
       : entry == null
       ? ''
       : '$oldValue';
-  final editingDay = isoDate(DateTime.now());
+  final session = _HabitSession(ref.read(habitRepositoryProvider));
+  final editingDay = session.today;
   final repo = ref.read(habitRepositoryProvider);
   final lease = repo.ledger.lease;
   bool submitting = false;
@@ -98,7 +99,7 @@ Future<void> _amountDialog(
                   : () async {
                       if (submitting) return;
                       submitting = true;
-                      if (isoDate(DateTime.now()) != editingDay &&
+                      if (repo.today != editingDay &&
                           !await _confirm(
                             ctx,
                             '日期已变化',
@@ -114,6 +115,15 @@ Future<void> _amountDialog(
                           lease != repo.ledger.lease) {
                         error = '数据空间已变化，请重新打开';
                       } else if (!note && entry == null) {
+                        try {
+                          session.verify(repo, p, date, record: true);
+                        } on FormatException catch (e) {
+                          setLocal(() {
+                            submitting = false;
+                            failure = e.message;
+                          });
+                          return;
+                        }
                         error = _commitRecord(
                           c,
                           ref,
@@ -127,6 +137,7 @@ Future<void> _amountDialog(
                         try {
                           ref.read(habitRevisionProvider.notifier).run((r) {
                             if (note) {
+                              session.verify(r, p, date);
                               r.note(
                                 h.id,
                                 d.day,
@@ -134,6 +145,7 @@ Future<void> _amountDialog(
                                 stamp: old?.stamp ?? '',
                               );
                             } else {
+                              session.verify(r, p, date);
                               r.changeEntry(entry!, n);
                             }
                           });
@@ -306,87 +318,107 @@ class _DayPageState extends ConsumerState<_DayPage> {
                       (r) => r.setSkipped(id, d.day, !d.skipped),
                     ),
                   ),
-                if (seen.isNotEmpty)
-                  _entry(
-                    seen.first,
-                    ListTile(
-                      title: const Text('已打卡'),
-                      subtitle: Text(
-                        _recordTime(
-                          (p.days[d.day]!.value['checks']
-                              as HabitJson)[seen.first],
-                        ),
-                      ),
-                      trailing: can
-                          ? TextButton(
-                              onPressed: () async {
-                                if (await _confirm(
-                                      context,
-                                      '撤销当日完成？',
-                                      '撤销已看到的 ${seen.length} 次勾选，不删除日志。',
-                                      '撤销',
-                                    ) &&
-                                    context.mounted) {
-                                  _write(
-                                    context,
-                                    ref,
-                                    (r) => r.removeObserved(id, d.day, seen),
-                                  );
-                                }
-                              },
-                              child: const Text('撤销'),
-                            )
-                          : null,
-                    ),
-                  ),
-                for (final (index, e) in entries.indexed)
-                  _entry(
-                    e.id,
-                    ListTile(
-                      title: Text('${e.value['amount']} ${h.unit}'),
-                      subtitle: Text(
-                        counts[times[index]]! > 1
-                            ? '${times[index]} · 第 ${entries.length - index} 笔'
-                            : times[index],
-                      ),
-                      onTap: can
-                          ? () => _amountDialog(context, ref, p, date, entry: e)
-                          : null,
-                      trailing: can
-                          ? IconButton(
-                              tooltip: '撤销这笔',
-                              icon: const Icon(Icons.undo),
-                              onPressed: () async {
-                                if (await _confirm(
-                                      context,
-                                      '撤销这笔？',
-                                      '${e.value['amount']} ${h.unit}',
-                                      '撤销',
-                                    ) &&
-                                    context.mounted) {
-                                  if (_write(
-                                    context,
-                                    ref,
-                                    (r) => r.changeEntry(e, null),
-                                  )) {
-                                    _removed(e);
-                                  }
-                                }
-                              },
-                            )
-                          : null,
-                    ),
-                  ),
-                if (can || note.isNotEmpty)
-                  ListTile(
-                    title: Text(note.isEmpty ? '写日志' : note),
-                    leading: const Icon(Icons.edit_note),
-                    onTap: can
-                        ? () => _amountDialog(context, ref, p, date, note: true)
-                        : null,
-                  ),
               ],
             ),
+            if (seen.isNotEmpty || entries.isNotEmpty) ...[
+              _heading(context, '逐笔记录'),
+              QhSectionCard(
+                children: [
+                  if (seen.isNotEmpty)
+                    _entry(
+                      seen.first,
+                      ListTile(
+                        title: const Text('已打卡'),
+                        subtitle: Text(
+                          _recordTime(
+                            (p.days[d.day]!.value['checks']
+                                as HabitJson)[seen.first],
+                          ),
+                        ),
+                        trailing: can
+                            ? TextButton(
+                                onPressed: () async {
+                                  final authority = _HabitSession(
+                                    ref.read(habitRepositoryProvider),
+                                  );
+                                  if (await _confirm(
+                                        context,
+                                        '撤销当日完成？',
+                                        '撤销已看到的 ${seen.length} 次勾选，不删除日志。',
+                                        '撤销',
+                                      ) &&
+                                      context.mounted) {
+                                    _write(context, ref, (r) {
+                                      authority.verify(r, p, date);
+                                      r.removeObserved(id, d.day, seen);
+                                    });
+                                  }
+                                },
+                                child: const Text('撤销'),
+                              )
+                            : null,
+                      ),
+                    ),
+                  for (final (index, e) in entries.indexed)
+                    _entry(
+                      e.id,
+                      ListTile(
+                        title: Text('${e.value['amount']} ${h.unit}'),
+                        subtitle: Text(
+                          counts[times[index]]! > 1
+                              ? '${times[index]} · 第 ${entries.length - index} 笔'
+                              : times[index],
+                        ),
+                        onTap: can
+                            ? () =>
+                                  _amountDialog(context, ref, p, date, entry: e)
+                            : null,
+                        trailing: can
+                            ? IconButton(
+                                tooltip: '撤销这笔',
+                                icon: const Icon(Icons.undo),
+                                onPressed: () async {
+                                  final authority = _HabitSession(
+                                    ref.read(habitRepositoryProvider),
+                                  );
+                                  if (await _confirm(
+                                        context,
+                                        '撤销这笔？',
+                                        '${e.value['amount']} ${h.unit}',
+                                        '撤销',
+                                      ) &&
+                                      context.mounted) {
+                                    if (_write(context, ref, (r) {
+                                      authority.verify(r, p, date);
+                                      r.changeEntry(e, null);
+                                    })) {
+                                      _removed(e);
+                                    }
+                                  }
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (can || note.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: QhSpacing.md),
+                child: QhSectionCard(
+                  children: [
+                    ListTile(
+                      title: Text(note.isEmpty ? '写日志' : note),
+                      leading: const Icon(Icons.edit_note),
+                      onTap: can
+                          ? () =>
+                                _amountDialog(context, ref, p, date, note: true)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -408,11 +440,26 @@ Widget _unavailable() => Scaffold(
 );
 String _ratio(int a, int b) =>
     b == 0 ? '—' : '$a/$b · ${(a * 100 / b).round()}%';
-String _rates(HabitStats s) => [
-  if (s.dayCount > 0 || s.weekCount == 0)
-    '日达标 ${_ratio(s.daySuccess, s.dayCount)}',
-  if (s.weekCount > 0) '周达标 ${_ratio(s.weekSuccess, s.weekCount)}',
-].join('  ');
+String _rates(HabitStats s) {
+  final rates = [
+    if (s.hasDays || s.dayCount > 0) '日达标 ${_ratio(s.daySuccess, s.dayCount)}',
+    if (s.hasWeeks || s.weekCount > 0)
+      '周达标 ${_ratio(s.weekSuccess, s.weekCount)}${s.weekCount == 0 && s.exemptWeek ? ' · 免考核' : ''}',
+  ];
+  if (rates.isEmpty) return s.upcoming ? '尚未开始' : '本期没有计划';
+  return rates.join('  ') + (s.futurePeriod ? ' · 未结算' : '');
+}
+
+Widget _rateText(HabitStats stats) {
+  const hint = '达标率按已结束周期统计';
+  final value = _rates(stats);
+  if (!stats.hasDays && !stats.hasWeeks) return Text(value);
+  return Tooltip(
+    message: hint,
+    excludeFromSemantics: true,
+    child: Text(value, semanticsLabel: '$value，$hint'),
+  );
+}
 
 class HabitDetail extends ConsumerStatefulWidget {
   const HabitDetail({super.key, required this.id, required this.date});
@@ -423,7 +470,15 @@ class HabitDetail extends ConsumerStatefulWidget {
 }
 
 class _DetailState extends ConsumerState<HabitDetail> {
-  late DateTime date = widget.date;
+  DateTime get date => widget.date;
+  late DateTime month = DateTime(date.year, date.month);
+  DateTime get browseDay =>
+      month.year == date.year && month.month == date.month ? date : month;
+  void changeMonth(int delta) {
+    final next = DateTime(month.year, month.month + delta);
+    if (_within(next)) setState(() => month = next);
+  }
+
   int limit = 20;
   @override
   Widget build(BuildContext context) {
@@ -442,10 +497,7 @@ class _DetailState extends ConsumerState<HabitDetail> {
             )
             .toList()
           ..sort((a, b) => b.compareTo(a));
-    final rate = p.stats(
-      DateTime(date.year, date.month),
-      DateTime(date.year, date.month + 1, 0),
-    );
+    final rate = p.stats(month, DateTime(month.year, month.month + 1, 0));
     final palette = QhPalette.of(context);
     final can = p.state != HabitState.archived;
     return Scaffold(
@@ -520,22 +572,22 @@ class _DetailState extends ConsumerState<HabitDetail> {
               children: [
                 IconButton(
                   tooltip: '上个月',
-                  onPressed: () => setState(
-                    () => date = DateTime(date.year, date.month - 1),
-                  ),
+                  onPressed: month.isAfter(_firstDay)
+                      ? () => changeMonth(-1)
+                      : null,
                   icon: const Icon(Icons.chevron_left),
                 ),
                 Expanded(
                   child: Text(
-                    '${date.year} 年 ${date.month} 月',
+                    '${month.year} 年 ${month.month} 月',
                     textAlign: TextAlign.center,
                   ),
                 ),
                 IconButton(
                   tooltip: '下个月',
-                  onPressed: () => setState(
-                    () => date = DateTime(date.year, date.month + 1),
-                  ),
+                  onPressed: month.isBefore(_lastDay)
+                      ? () => changeMonth(1)
+                      : null,
                   icon: const Icon(Icons.chevron_right),
                 ),
               ],
@@ -543,21 +595,23 @@ class _DetailState extends ConsumerState<HabitDetail> {
             QhSectionCard(
               showDividers: false,
               children: [
-                _calendar(context, p, date),
+                _calendar(context, p, month),
                 ListTile(
-                  title: Text(_rates(rate)),
+                  title: _rateText(rate),
                   subtitle: Text('本月 ${rate.amount} ${h.unit}'),
                   trailing: const Icon(Icons.insights),
-                  onTap: () =>
-                      _page(context, HabitStatsPage(date: date, id: h.id)),
+                  onTap: () => _page(
+                    context,
+                    HabitStatsPage(date: month, id: h.id, initialPeriod: 1),
+                  ),
                 ),
               ],
             ),
-            _heading(context, '${date.year} 年热力图'),
+            _heading(context, '${month.year} 年热力图'),
             QhSectionCard(
               showDividers: false,
               children: [
-                _Heatmap(p: p, date: date),
+                _Heatmap(p: p, date: browseDay),
                 ListTile(
                   title: Text(
                     '✓ 达标　◐ 部分　× 漏打　— 跳过　休 休息',
@@ -566,8 +620,10 @@ class _DetailState extends ConsumerState<HabitDetail> {
                     ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      _page(context, HabitStatsPage(date: date, id: h.id)),
+                  onTap: () => _page(
+                    context,
+                    HabitStatsPage(date: browseDay, id: h.id, initialPeriod: 2),
+                  ),
                 ),
               ],
             ),
@@ -655,7 +711,11 @@ Widget _calendar(BuildContext c, HabitProjector p, DateTime month) {
                           minHeight: kMinInteractiveDimension,
                         ),
                         decoration: BoxDecoration(
-                          color: _dayColor(c, d).withValues(alpha: 0.17),
+                          color: d.done
+                              ? QhPalette.of(c).greenSoft
+                              : d.amount > 0
+                              ? QhPalette.of(c).amberSoft
+                              : _dayColor(c, d),
                           borderRadius: BorderRadius.circular(QhRadii.sm),
                         ),
                         child: Text(
@@ -705,8 +765,13 @@ class _HeatmapState extends State<_Heatmap> {
       final position = _horizontal.position;
       if (position.isScrollingNotifier.value) return;
       final first = habitMonday(DateTime(widget.date.year));
-      final week = calendarDayDifference(first, widget.date) ~/ 7;
-      final x = (week + .5) * QhSpacing.md;
+      final week = calendarDayDifference(first, parseIsoDate(_selected)!) ~/ 7;
+      final x =
+          (week + .5) *
+          math.max(
+            QhSpacing.lg,
+            MediaQuery.textScalerOf(context).scale(15) + QhSpacing.xxs,
+          );
       final offset = (x - position.viewportDimension / 2).clamp(
         0.0,
         position.maxScrollExtent,
@@ -731,77 +796,149 @@ class _HeatmapState extends State<_Heatmap> {
     final palette = QhPalette.of(context);
     final first = habitMonday(DateTime(year));
     final n = calendarDayDifference(first, DateTime(year + 1));
-    return SingleChildScrollView(
-      controller: _horizontal,
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (int col = 0; col < n; col += 7)
+    final cell = math.max(
+      QhSpacing.lg,
+      MediaQuery.textScalerOf(context).scale(15) + QhSpacing.xxs,
+    );
+    return Column(
+      children: [
+        TextButton.icon(
+          onPressed: () async {
+            final chosen = await _pick(
+              context,
+              parseIsoDate(_selected)!,
+              title: '查看记录',
+            );
+            if (!context.mounted || chosen?.day == null) return;
+            final day = chosen!.day!;
+            if (day.year == year) {
+              setState(() => _selected = isoDate(day));
+              _revealWeek();
+            }
+            await _daySheet(context, widget.p, day);
+          },
+          icon: const Icon(Icons.calendar_today_outlined),
+          label: Text(_selected),
+        ),
+        Row(
+          children: [
             Column(
               children: [
-                for (int i = col; i < col + 7; i++)
-                  Builder(
-                    builder: (c) {
-                      final dt = addCalendarDays(first, i);
-                      final d = p.day(dt);
-                      if (dt.year != year) {
-                        return const SizedBox.square(dimension: QhSpacing.md);
-                      }
-                      final selected = _selected == d.day;
-                      return Semantics(
-                        key: ValueKey('habit-heat-${d.day}'),
-                        selected: selected,
-                        label: '${d.day} ${d.status}',
-                        button: true,
-                        child: InkWell(
-                          onTap: () {
-                            setState(() => _selected = d.day);
-                            _daySheet(context, p, dt);
-                          },
-                          child: Container(
-                            width: QhSpacing.md,
-                            height: QhSpacing.md,
-                            foregroundDecoration: selected
-                                ? BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      QhSpacing.xxs,
-                                    ),
-                                    border: Border.all(
-                                      color: palette.primary,
-                                      width: QhControl.taskCheckStroke,
-                                    ),
-                                  )
-                                : null,
-                            padding: const EdgeInsets.all(
-                              QhControl.habitHeatInset,
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: _dayColor(c, d),
-                                borderRadius: BorderRadius.circular(
-                                  QhSpacing.xxs,
-                                ),
-                              ),
-                              child: ExcludeSemantics(
-                                child: Center(
-                                  child: FittedBox(
-                                    child: Text(
-                                      _dayMarker(d),
-                                      style: Theme.of(c).textTheme.labelSmall,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                SizedBox(height: cell),
+                for (final s in '一二三四五六日'.split(''))
+                  SizedBox(
+                    height: cell,
+                    width: cell,
+                    child: Center(
+                      child: Text(
+                        s,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
                   ),
               ],
             ),
-        ],
-      ),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _horizontal,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int col = 0; col < n; col += 7)
+                      Column(
+                        children: [
+                          SizedBox(
+                            height: cell,
+                            width: cell,
+                            child: Builder(
+                              builder: (c) {
+                                final day = addCalendarDays(first, col + 6);
+                                return Center(
+                                  child: day.year == year && day.day <= 7
+                                      ? Text(
+                                          '${day.month}',
+                                          semanticsLabel: '${day.month}月',
+                                          style: Theme.of(
+                                            c,
+                                          ).textTheme.labelSmall,
+                                        )
+                                      : null,
+                                );
+                              },
+                            ),
+                          ),
+                          for (int i = col; i < col + 7; i++)
+                            Builder(
+                              builder: (c) {
+                                final dt = addCalendarDays(first, i);
+                                final d = p.day(dt);
+                                if (dt.year != year) {
+                                  return SizedBox.square(dimension: cell);
+                                }
+                                final selected = _selected == d.day;
+                                return Semantics(
+                                  key: ValueKey('habit-heat-${d.day}'),
+                                  selected: selected,
+                                  label: '${d.day} ${d.status}',
+                                  button: true,
+                                  child: InkWell(
+                                    onTap: () {
+                                      setState(() => _selected = d.day);
+                                      _daySheet(context, p, dt);
+                                    },
+                                    child: Container(
+                                      width: cell,
+                                      height: cell,
+                                      foregroundDecoration: selected
+                                          ? BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    QhSpacing.xxs,
+                                                  ),
+                                              border: Border.all(
+                                                color: palette.primary,
+                                                width:
+                                                    QhControl.taskCheckStroke,
+                                              ),
+                                            )
+                                          : null,
+                                      padding: const EdgeInsets.all(
+                                        QhControl.habitHeatInset,
+                                      ),
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: _dayColor(c, d),
+                                          borderRadius: BorderRadius.circular(
+                                            QhSpacing.xxs,
+                                          ),
+                                        ),
+                                        child: ExcludeSemantics(
+                                          child: Center(
+                                            child: FittedBox(
+                                              child: Text(
+                                                _dayMarker(d),
+                                                style: Theme.of(
+                                                  c,
+                                                ).textTheme.labelSmall,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

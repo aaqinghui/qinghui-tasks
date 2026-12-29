@@ -134,6 +134,68 @@ void main() {
     expect(stream.conflicts, isEmpty);
   }
 
+  for (final channel in ['http', 's3', 'webdav']) {
+    test('HUI25 $channel 从指定星期到跨端补记撤销，重开保留配置和清空', () async {
+      now = DateTime(2026, 12, 29, 10);
+      final store = Target(channel);
+      const start = '2026-12-01', past = '2026-12-22';
+      const plan = HabitDraft(
+        name: '喝水',
+        kind: HabitKind.quantity,
+        unit: '毫升',
+        target: 2000,
+        step: 250,
+        mask: 10,
+        start: start,
+        reminders: [540, 960],
+        icon: 3,
+      );
+      final id = a.repo.create(plan);
+      await store.sync(a);
+      await store.sync(b);
+      b.restart();
+      final remote = b.repo.one(id);
+      expect(remote.habit.reminders, [540, 960]);
+      expect(remote.rule(past).mask, 10);
+      expect(remote.habit.step, 250);
+      expect(remote.habit.unit, '毫升');
+      b.repo.edit(
+        id,
+        const HabitDraft(
+          name: '温水',
+          kind: HabitKind.quantity,
+          unit: '毫升',
+          target: 2000,
+          step: 250,
+          mask: 10,
+          start: start,
+          icon: 3,
+        ),
+      );
+      await store.sync(b);
+      await store.sync(a);
+      expect(a.repo.one(id).habit.name, '温水');
+      expect(a.repo.one(id).habit.reminders, isEmpty);
+      a.repo.record(id, past, amount: 250);
+      await store.sync(a);
+      await store.sync(b);
+      final entry = b.repo.one(id).entries[past]!.single;
+      expect(entry.value['backfilled'], isTrue);
+      expect(entry.value['amount'], 250);
+      b.repo.changeEntry(entry, null);
+      await store.sync(b);
+      await store.sync(a);
+      for (final peer in [a, b]) {
+        peer.restart();
+        final saved = peer.repo.one(id);
+        expect(saved.day(DateTime(2026, 12, 22)).amount, 0);
+        expect(saved.rule(past).target, 2000);
+        expect(saved.habit.icon, 3);
+        expect(saved.habit.reminders, isEmpty);
+        expect(peer.stream(channel).conflicts, isEmpty);
+      }
+    });
+  }
   for (final ch in ['s3', 'webdav']) {
     for (final timing in ['prior', 'delayed', 'lost']) {
       test('C02 $ch 撤回批次授权并轮换 $timing', () async {

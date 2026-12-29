@@ -10,9 +10,12 @@ Future<void> _actions(
   DateTime date, [
   List<HabitProjector>? group,
   int index = 0,
+  ValueChanged<HabitProjector>? onCreated,
 ]) async {
   final h = p.habit;
   final d = p.day(date);
+  final session = _HabitSession(ref.read(habitRepositoryProvider));
+  final order = group == null ? null : _HabitOrder(session, date, group);
   final deleted = p.state == HabitState.deleted;
   final actions = <String, String>{
     if (!deleted) ...{
@@ -54,30 +57,57 @@ Future<void> _actions(
             ListTile(
               title: Text(h.name),
               subtitle: Text(
-                '${h.period.label} · ${d.rule.frequency} · ${h.start}',
+                '${h.period.label} · ${d.rule.frequency}${group == null ? '' : ' · ${d.day}'}',
               ),
             ),
-            for (final e in actions.entries)
+            for (final e in actions.entries) ...[
+              if (e.key == 'detail') _heading(ctx, '所选日 · ${d.day}'),
+              if (e.key ==
+                  actions.keys.firstWhere(
+                    (k) => k != 'detail' && k != 'exempt',
+                  ))
+                _heading(ctx, '整个习惯 · ${session.today}'),
               ListTile(
-                title: Text(e.value),
+                title: Text(
+                  e.value,
+                  style: TextStyle(
+                    color: e.key == 'delete'
+                        ? Theme.of(ctx).colorScheme.error
+                        : null,
+                  ),
+                ),
                 onTap: () => Navigator.pop(ctx, e.key),
               ),
+            ],
           ],
         ),
       ),
     ),
   );
   if (action == null || !c.mounted) return;
+  if (!session.accepts(c, ref, p, date, sameDay: true)) return;
   switch (action) {
     case 'up':
     case 'down':
-      _move(c, ref, group!, index, index + (action == 'up' ? -1 : 1));
+      _write(
+        c,
+        ref,
+        (r) => order!.move(r, index, index + (action == 'up' ? -1 : 1)),
+      );
       return;
     case 'detail':
       await _daySheet(c, p, date);
       return;
     case 'exempt':
-      _write(c, ref, (r) => r.setSkipped(h.id, d.day, !d.skipped));
+      _write(c, ref, (r) {
+        final fresh = session.verify(r, p, date);
+        requireHabit(
+          fresh.days[d.day]?.stamp == p.days[d.day]?.stamp &&
+              fresh.day(date).amount == 0,
+          '记录已变化，请重新查看',
+        );
+        r.setSkipped(h.id, d.day, !d.skipped);
+      });
       return;
     case 'edit':
     case 'copy':
@@ -86,14 +116,17 @@ Future<void> _actions(
         HabitEditor(existing: p, duplicate: action == 'copy'),
       );
       if (c.mounted && id != null && action == 'copy') {
-        showQhMessage(
-          ScaffoldMessenger.of(c),
-          '已创建新习惯',
-          actionLabel: '查看',
-          onAction: () {
-            if (c.mounted) _page(c, HabitDetail(id: id, date: date));
-          },
-        );
+        final r = ref.read(habitRepositoryProvider);
+        if (identical(session.repo, r) &&
+            session.lease == r.ledger.lease &&
+            r.find('habit', id) != null) {
+          final created = r.one(id, date: r.clock(), notes: false);
+          if (onCreated != null) {
+            onCreated(created);
+          } else {
+            _showCreated(c, created);
+          }
+        }
       }
       return;
   }
@@ -118,10 +151,15 @@ Future<void> _actions(
     );
     if (choice == null || !c.mounted) return;
     if (choice) {
-      final min = addCalendarDays(dateOnly(DateTime.now()), 1);
-      final picked = await _pick(c, min, min: min);
-      if (picked == null || !c.mounted) return;
-      until = isoDate(picked);
+      final now = dateOnly(session.repo.clock()), min = addCalendarDays(now, 1);
+      final picked = await _pick(
+        c,
+        min,
+        minimum: (today) => addCalendarDays(today, 1),
+        title: action == 'pause' ? '恢复日期' : '续期结束日期',
+      );
+      if (picked?.day == null || !c.mounted) return;
+      until = isoDate(picked!.day!);
     }
   }
   if (!c.mounted) return;
@@ -156,11 +194,11 @@ Future<void> _actions(
     if (!await _confirm(c, '恢复「${h.name}」？', '恢复后状态为$resulting', '恢复')) return;
   }
   if (!c.mounted) return;
-  if (!_write(
-    c,
-    ref,
-    (r) => r.lifecycle(h.id, action, until: until, stamp: h.fact.stamp),
-  )) {
+  if (!_write(c, ref, (r) {
+    session.verify(r, p, date, sameDay: true);
+    requireHabit(until == null || until.compareTo(r.today) > 0, '日期已变化，请重新选择');
+    r.lifecycle(h.id, action, until: until, stamp: h.fact.stamp);
+  })) {
     return;
   }
   final updated = ref.read(habitRepositoryProvider).find('habit', h.id)!;
@@ -173,18 +211,36 @@ Future<void> _actions(
       actionLabel: '撤销',
       onAction: () {
         try {
-          commands.run(
-            (r) => r.lifecycle(h.id, 'restore', stamp: updated.stamp),
-          );
+          commands.run((r) {
+            session.check(r);
+            r.lifecycle(h.id, 'restore', stamp: updated.stamp);
+          });
         } catch (_) {
           if (messenger.mounted) showQhMessage(messenger, '状态已变化，请从管理页核对');
         }
       },
     );
   } else {
+    final repo = ref.read(habitRepositoryProvider);
+    final state = repo.one(h.id, date: repo.clock(), notes: false).state;
+    final destination = switch (state) {
+      HabitState.active => '进行中',
+      HabitState.paused => '暂停中',
+      HabitState.archived => '已归档',
+      HabitState.future => '未开始',
+      HabitState.deleted => '最近删除',
+      HabitState.ended => '已结束',
+    };
+    final result = switch (action) {
+      'archive' => '已归档',
+      'restore' || 'unarchive' || 'resume' => '已恢复为$destination',
+      'renew' => until == null ? '已续期为长期坚持' : '已续期至 $until',
+      'pause' => until == null ? '已暂停，手动恢复' : '已暂停，$until 恢复',
+      _ => destination,
+    };
     showQhMessage(
       messenger,
-      '已更新「${h.name}」',
+      '「${h.name}」$result',
       actionLabel: '查看习惯',
       onAction: () {
         if (c.mounted) _page(c, HabitDetail(id: h.id, date: date));
@@ -203,7 +259,7 @@ class _ManagementState extends ConsumerState<HabitManagement> {
   HabitState? selected;
   @override
   Widget build(BuildContext context) {
-    final now = dateOnly(DateTime.now());
+    final now = dateOnly(ref.watch(habitRepositoryProvider).clock());
     final all = ref.watch(habitRangeProvider((now, now)));
     const titles = {
       null: '全部',
@@ -233,20 +289,42 @@ class _ManagementState extends ConsumerState<HabitManagement> {
             ),
             Padding(
               padding: const EdgeInsets.all(QhSpacing.md),
-              child: Wrap(
-                spacing: QhSpacing.xs,
-                children: [
-                  for (final item in titles.entries)
-                    ChoiceChip(
-                      label: Text(item.value),
-                      selected: selected == item.key,
-                      onSelected: (_) => setState(() => selected = item.key),
-                    ),
-                ],
+              child: _HabitChoices<HabitState?>(
+                values: titles.keys.toList(),
+                selected: selected,
+                label: (s) => titles[s]!,
+                change: (s) => setState(() => selected = s),
+                track: false,
               ),
             ),
             if (rows.isEmpty)
-              const Center(child: Text('这里还没有习惯'))
+              Column(
+                children: [
+                  Text(
+                    selected == null ? '这里还没有习惯' : '${titles[selected]}中暂无习惯',
+                  ),
+                  if (selected != null)
+                    TextButton(
+                      onPressed: () => setState(() => selected = null),
+                      child: const Text('查看全部'),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: () async {
+                        final id = await _page<String>(
+                          context,
+                          const HabitEditor(),
+                        );
+                        if (!context.mounted || id == null) return;
+                        final repo = ref.read(habitRepositoryProvider);
+                        if (repo.find('habit', id) != null) {
+                          _showCreated(context, repo.one(id));
+                        }
+                      },
+                      child: const Text('新建习惯'),
+                    ),
+                ],
+              )
             else
               QhSectionCard(
                 children: [

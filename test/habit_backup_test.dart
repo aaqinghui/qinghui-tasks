@@ -7,6 +7,43 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/habit.dart';
 
 void main() {
+  test('HUI25 两份个人备份各自导入新空库，单独授权日志与偏好', () {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final r = HabitRepository(db, clock: () => DateTime(2026, 12, 29));
+    const past = '2026-12-22';
+    final id = r.create(
+      const HabitDraft(
+        name: '饮水',
+        start: '2026-12-01',
+        kind: HabitKind.quantity,
+        target: 2000,
+        unit: '毫升',
+        step: 250,
+        mask: 10,
+      ),
+    );
+    r.record(id, past, amount: 250);
+    r.note(id, past, '补记样例');
+    r.setPreference('todayVisible', true);
+    for (final allow in [false, true]) {
+      final other = QhDatabase.inMemory();
+      addTearDown(other.close);
+      final raw = BackupService(
+        TaskRepository(db),
+      ).exportJson(includeHabitNotes: allow, includeHabitPreferences: allow);
+      final result = BackupService(
+        TaskRepository(other),
+      ).importJson(raw, restoreHabitPreferences: allow);
+      final b = HabitRepository(other, clock: () => DateTime(2026, 12, 29));
+      expect(result.importedHabits, 1);
+      expect(b.one(id).day(DateTime(2026, 12, 22)).amount, 250);
+      expect(b.one(id).notes[past]?.value['text'], allow ? '补记样例' : null);
+      expect(b.setting('todayVisible') == true, allow);
+      expect(other.raw.select('SELECT * FROM habit_note_grants'), isEmpty);
+    }
+  });
+
   test('R5 日志仅主动导出，恢复带不可外发标记，损坏引用整批拒绝', () {
     final a = QhDatabase.inMemory(), b = QhDatabase.inMemory();
     addTearDown(a.close);

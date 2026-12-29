@@ -49,9 +49,9 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(repo.load().single.habit.name, '每天拉伸');
     await tap(find.byTooltip('每天拉伸，打卡'));
-    expect(find.text('今日 1/1'), findsOneWidget);
+    expect(find.text('今日完成 1/1'), findsOneWidget);
     await tap(find.text('撤销'));
-    expect(find.text('今日 0/1'), findsOneWidget);
+    expect(find.text('今日完成 0/1'), findsOneWidget);
     await tap(find.text('每天拉伸'));
     expect(find.byType(HabitDetail), findsOneWidget);
     expect(db.raw.select('SELECT * FROM tasks'), isEmpty);
@@ -98,7 +98,8 @@ void main() {
     await tap(find.text('恢复习惯'));
     await tap(find.text('恢复'));
     expect(r.one(id).state, HabitState.active);
-    expect(find.text('这里还没有习惯'), findsOneWidget);
+    expect(find.text('最近删除中暂无习惯'), findsOneWidget);
+    expect(find.textContaining('已恢复为进行中'), findsOneWidget);
     await tap(find.byType(BackButton));
     await tap(find.byType(BackButton));
     await tap(find.text('今天').last);

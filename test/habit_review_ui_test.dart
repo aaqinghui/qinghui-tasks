@@ -123,7 +123,21 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('上一周'));
       await t.pumpAndSettle();
-      expect(find.text(prior), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.selected == true &&
+              (w.properties.label ?? '').startsWith('$prior '),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          '${parseIsoDate(prior)!.month}月${parseIsoDate(prior)!.day}日 周',
+        ),
+        findsOneWidget,
+      );
       Finder scroller() => find
           .descendant(
             of: find.byType(HabitPage),
@@ -148,7 +162,21 @@ void main() {
         box.read(mainTabProvider.notifier).select(MainTab.habits);
         await t.pumpAndSettle();
       }
-      expect(find.text(prior), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.selected == true &&
+              (w.properties.label ?? '').startsWith('$prior '),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          '${parseIsoDate(prior)!.month}月${parseIsoDate(prior)!.day}日 周',
+        ),
+        findsOneWidget,
+      );
       expect(offset(), closeTo(old, 1));
     });
   }
