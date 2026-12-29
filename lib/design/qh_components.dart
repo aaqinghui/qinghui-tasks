@@ -19,6 +19,7 @@ export 'qh_button_feedback.dart';
 export 'qh_tool_buttons.dart';
 
 part 'qh_filter_menu_components.dart';
+part 'qh_group_components.dart';
 part 'qh_selection_controls.dart';
 part 'qh_segmented.dart';
 part 'qh_task_choices.dart';
@@ -168,9 +169,9 @@ class QhSectionCard extends StatelessWidget {
       if (showDividers && dividerMode != 'none' && index > 0) {
         rows.add(
           Divider(
-            height: 1,
-            thickness: 1,
-            indent: dividerMode == 'inset' ? 64 : 0,
+            height: QhControl.sectionRuleWidth,
+            thickness: QhControl.sectionRuleWidth,
+            indent: dividerMode == 'inset' ? QhControl.sectionRuleInset : 0,
             color: palette.line,
           ),
         );
@@ -197,6 +198,7 @@ class QhGroupHeading extends StatelessWidget {
     required this.dotColor,
     this.trailing,
     this.animateCount = false,
+    this.countColor,
     this.recentTitle,
     this.actionLabel,
     this.onAction,
@@ -209,6 +211,7 @@ class QhGroupHeading extends StatelessWidget {
   final Color dotColor;
   final Widget? trailing;
   final bool animateCount;
+  final Color? countColor;
   final String? recentTitle;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -244,15 +247,14 @@ class QhGroupHeading extends StatelessWidget {
                   ? QhMotionMs.standardMs
                   : 0,
             ),
-            transitionBuilder: (child, a) => ScaleTransition(
-              scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
-              child: child,
-            ),
+            // Paint just the latest count, including during rapid changes.
+            layoutBuilder: (current, previous) => current!,
+            transitionBuilder: _countTransition,
             child: Text(
               '$count',
               key: ValueKey(count),
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: animateCount ? palette.green : palette.muted,
+                color: countColor ?? palette.mutedStrong,
               ),
             ),
           ),
@@ -296,12 +298,19 @@ class QhGroupHeading extends StatelessWidget {
                 context,
               ).textTheme.labelMedium?.copyWith(color: palette.muted),
             ),
-            Icon(
-              expanded!
-                  ? Symbols.keyboard_arrow_up_rounded
-                  : Symbols.keyboard_arrow_down_rounded,
-              size: 18,
-              color: palette.muted,
+            AnimatedRotation(
+              turns: expanded! ? -.5 : 0,
+              duration: Duration(
+                milliseconds: MediaQuery.disableAnimationsOf(context)
+                    ? 0
+                    : QhMotionMs.standardMs,
+              ),
+              curve: Curves.easeInOut,
+              child: Icon(
+                Symbols.keyboard_arrow_down_rounded,
+                size: QhControl.groupArrowSize,
+                color: palette.mutedStrong,
+              ),
             ),
           ],
           ?trailing,
@@ -310,10 +319,18 @@ class QhGroupHeading extends StatelessWidget {
     );
     return onToggle == null
         ? row
-        : InkWell(
-            onTap: onToggle,
-            borderRadius: BorderRadius.circular(QhRadii.md),
-            child: row,
+        : Semantics(
+            button: true,
+            expanded: expanded,
+            child: InkWell(
+              onTap: onToggle,
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: palette.primarySoft.withValues(
+                alpha: QhControl.rowWashOpacity,
+              ),
+              borderRadius: BorderRadius.circular(QhRadii.md),
+              child: row,
+            ),
           );
   }
 }
@@ -324,38 +341,65 @@ class QhCategoryBadge extends StatelessWidget {
     required this.label,
     required this.color,
     this.icon = '',
+    this.availableWidth = double.infinity,
   });
 
   final String label;
   final Color color;
   final String icon;
 
+  /// Width of the owning row, before its trailing slots are allocated.
+  final double availableWidth;
+
   @override
   Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final width = (availableWidth * QhControl.categoryBadgeFraction)
+        .clamp(0.0, QhControl.categoryBadgeMaxWidth)
+        .toDouble();
+    final surface = Color.alphaBlend(
+      color.withValues(alpha: QhControl.categoryBadgeTint),
+      palette.surface,
+    );
+    // User colors may be near-white or near-black. Keep the hue in the
+    // background and use the foreground ink if the mixed color is too faint.
+    final mixed = Color.lerp(color, palette.ink, QhControl.categoryBadgeInk)!;
+    final a = mixed.computeLuminance() + .05,
+        b = surface.computeLuminance() + .05;
+    final ink = (a > b ? a / b : b / a) >= 4.5 ? mixed : palette.ink;
     return Semantics(
+      container: true,
+      excludeSemantics: true,
       label: '分类 $label',
       child: Container(
-        constraints: const BoxConstraints(
-          maxWidth: QhControl.categoryBadgeMaxWidth,
+        constraints: BoxConstraints(maxWidth: width),
+        padding: const EdgeInsets.symmetric(
+          horizontal: QhControl.categoryBadgePadding,
+          vertical: QhControl.categoryBadgeGap,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.11),
+          color: surface,
           borderRadius: BorderRadius.circular(QhRadii.sm),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon.isNotEmpty) ...[
-              Text(
-                icon,
-                maxLines: 1,
-                style: const TextStyle(
-                  fontSize: QhType.captionSize,
-                  height: QhType.captionLineHeight / QhType.captionSize,
+            if (icon.isNotEmpty && width >= QhControl.minTouch) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: QhSpacing.xl),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    icon,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: QhType.captionSize,
+                      height: QhType.captionLineHeight / QhType.captionSize,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 3),
+              const SizedBox(width: QhControl.categoryBadgeGap),
             ],
             Flexible(
               child: Text(
@@ -363,7 +407,7 @@ class QhCategoryBadge extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: color,
+                  color: ink,
                   fontSize: QhType.captionSize,
                   height: QhType.captionLineHeight / QhType.captionSize,
                   fontWeight: FontWeight.w500,
@@ -507,40 +551,91 @@ class QhEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final textTheme = Theme.of(context).textTheme;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Padding(
+        constraints: const BoxConstraints(maxWidth: QhControl.emptyMaxWidth),
+        child: SingleChildScrollView(
+          primary: false,
+          key: ValueKey((icon, title)),
           padding: const EdgeInsets.all(QhSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: palette.primarySoft,
-                  borderRadius: BorderRadius.circular(36),
-                ),
-                child: Icon(icon, color: palette.primary, size: 28),
-              ),
-              const SizedBox(height: QhSpacing.sm),
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              if (message != null && message!.isNotEmpty) ...[
-                const SizedBox(height: QhSpacing.xxs),
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(reduced),
+            duration: const Duration(milliseconds: QhMotionMs.emptyEntryMs),
+            tween: Tween(begin: reduced ? 1.0 : 0.0, end: 1.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: QhSpacing.sm),
                 Text(
-                  message!,
+                  title,
                   textAlign: TextAlign.center,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+                  style: textTheme.titleMedium,
                 ),
+                if (message != null && message!.isNotEmpty) ...[
+                  const SizedBox(height: QhSpacing.xxs),
+                  Text(
+                    message!,
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.mutedStrong,
+                    ),
+                  ),
+                ],
+                if (action != null) ...[
+                  const SizedBox(height: QhSpacing.md),
+                  action!,
+                ],
               ],
-              if (action != null) ...[
-                const SizedBox(height: QhSpacing.md),
-                action!,
-              ],
-            ],
+            ),
+            builder: (_, t, body) {
+              const peak = .65;
+              final scale = t < peak
+                  ? QhControl.emptyStartScale +
+                        (QhControl.emptyPeakScale - QhControl.emptyStartScale) *
+                            Curves.easeOut.transform(t / peak)
+                  : 1 +
+                        (QhControl.emptyPeakScale - 1) *
+                            (1 -
+                                Curves.easeOut.transform(
+                                  (t - peak) / (1 - peak),
+                                ));
+              final fade = Curves.easeOut.transform(
+                (t * QhMotionMs.emptyEntryMs / QhMotionMs.quickMs).clamp(
+                  0.0,
+                  1.0,
+                ),
+              );
+              return Opacity(
+                opacity: .2 + .8 * fade,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform.scale(
+                      scale: scale,
+                      child: Opacity(
+                        opacity: .45 + .55 * t,
+                        child: Container(
+                          width: QhControl.emptyFaceSize,
+                          height: QhControl.emptyFaceSize,
+                          decoration: BoxDecoration(
+                            color: palette.primarySoft,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            icon,
+                            color: palette.primary,
+                            size: QhControl.emptyIconSize,
+                          ),
+                        ),
+                      ),
+                    ),
+                    body!,
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),

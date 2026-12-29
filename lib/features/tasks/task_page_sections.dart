@@ -111,7 +111,9 @@ extension _TaskPageSections on _TaskPageState {
       // When the last visible row leaves, the section chrome or empty state
       // changes height too. Use the last transfer's clock for those pixels.
       Animation<double>? leaving;
-      if (tasks.isNotEmpty && _transfers.isNotEmpty) {
+      if (completedExpanded != false &&
+          tasks.isNotEmpty &&
+          _transfers.isNotEmpty) {
         for (final task in tasks) {
           final move = _transfers[_taskKey(task)];
           if (move == null ||
@@ -384,7 +386,9 @@ extension _TaskPageSections on _TaskPageState {
         slot: completedSlot,
         completionGroup: true,
         title: '已完成',
-        tasks: completedExpanded ? completed : const [],
+        // Keep the same projection during a fold. The reveal drops its
+        // subtree when closed and never keeps a stale copy of task widgets.
+        tasks: completed,
         count: completed.length,
         dotColor: palette.green,
         completedExpanded: collapsible ? completedExpanded : null,

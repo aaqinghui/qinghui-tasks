@@ -16,6 +16,7 @@ import 'package:qinghui_tasks/features/tasks/completion_feedback.dart';
 import 'package:qinghui_tasks/features/tasks/task_row.dart';
 
 import 'button_gallery.dart';
+import 'card_gallery.dart';
 
 void main() => runApp(const UiGallery());
 
@@ -513,13 +514,25 @@ class _UiGalleryState extends State<UiGallery> {
       const SizedBox(height: QhSpacing.md),
       const LinearProgressIndicator(value: .6, semanticsLabel: '示例进度'),
       const QhEmptyState(icon: Symbols.search_off_rounded, title: '没有匹配结果'),
-      ListTile(
-        key: const ValueKey('gallery-button-samples'),
-        title: const Text('按钮组件'),
-        trailing: const Icon(Symbols.chevron_right_rounded),
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => const ButtonGallery())),
+      Column(
+        children: [
+          ListTile(
+            key: const ValueKey('gallery-button-samples'),
+            title: const Text('按钮组件'),
+            trailing: const Icon(Symbols.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ButtonGallery()),
+            ),
+          ),
+          ListTile(
+            key: const ValueKey('gallery-card-samples'),
+            title: const Text('分组与空状态'),
+            trailing: const Icon(Symbols.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const CardGallery()),
+            ),
+          ),
+        ],
       ),
     ],
   );

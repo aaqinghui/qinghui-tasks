@@ -66,6 +66,15 @@ class TaskRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!showCategory || onMoveColumn != null) {
+      return _row(context, double.infinity);
+    }
+    return LayoutBuilder(
+      builder: (context, box) => _row(context, box.maxWidth),
+    );
+  }
+
+  Widget _row(BuildContext context, double rowWidth) {
     final palette = QhPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
@@ -249,8 +258,10 @@ class TaskRow extends StatelessWidget {
       child: InkWell(
         // Keep the pressed overlay and the selected fill in the same hue.
         // InkWell still cancels the tap when scrolling wins the gesture.
-        splashFactory: selecting ? NoSplash.splashFactory : null,
-        highlightColor: selecting ? palette.primarySoft : null,
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: selecting
+            ? palette.primarySoft
+            : palette.primarySoft.withValues(alpha: QhControl.rowWashOpacity),
         onTap: busy ? null : onTap,
         onLongPress: busy ? null : onLongPress,
         borderRadius: BorderRadius.circular(QhRadii.input),
@@ -471,6 +482,7 @@ class TaskRow extends StatelessWidget {
                         Opacity(
                           opacity: arrived ? 0 : 1,
                           child: QhCategoryBadge(
+                            availableWidth: rowWidth,
                             label: category.name,
                             icon: category.icon,
                             color: colorFromHex(category.color),
