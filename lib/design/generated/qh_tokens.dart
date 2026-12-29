@@ -135,6 +135,17 @@ abstract final class QhControl {
   static const double boardHeaderCompactWidth = 360.0;
   static const double boardTailInset = 88.0;
   static const double boardIndicator = 8.0;
+  static const double habitActionWidth = 62.0;
+  static const double habitActionLargeWidth = 80.0;
+  static const double habitFaceWidth = 55.0;
+  static const double habitFaceHeight = 38.0;
+  static const double habitCheckSize = 28.0;
+  static const double habitPressScale = 0.92;
+  static const double habitReleaseScale = 1.05;
+  static const double habitWaveStart = 6.0;
+  static const double habitWaveEnd = 32.0;
+  static const double habitBarHeight = 6.0;
+  static const double habitHeatInset = 1.0;
   static const double toolIcon = 22.0;
   static const double toolFace = 42.0;
   static const double toolMarker = 3.0;
@@ -176,6 +187,7 @@ abstract final class QhControl {
 abstract final class QhMotionMs {
   static const int pressMs = 100;
   static const int buttonReleaseMs = 205;
+  static const int habitWaveMs = 360;
   static const int buttonSuccessMs = 740;
   static const int quickMs = 140;
   static const int scrimMs = 140;

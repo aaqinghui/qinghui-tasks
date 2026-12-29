@@ -1,10 +1,15 @@
-// Detail, heatmap and history all open the same editable day.
+// Detail, heatmap and history open a single day. Calendar rows pass
+// a read-only boundary through to the individual records.
 // Amount edits address one stamped entry, never replace the displayed total.
 // The time of recording remains independent of the selected calendar date.
 part of 'habit_page.dart';
 
-Future<void> _daySheet(BuildContext c, HabitProjector p, DateTime date) =>
-    _page<void>(c, _DayPage(id: p.habit.id, date: date));
+Future<void> _daySheet(
+  BuildContext c,
+  HabitProjector p,
+  DateTime date, {
+  bool readOnly = false,
+}) => _page<void>(c, _DayPage(id: p.habit.id, date: date, readOnly: readOnly));
 
 Future<void> _amountDialog(
   BuildContext c,
@@ -13,6 +18,8 @@ Future<void> _amountDialog(
   DateTime date, {
   HabitFact? entry,
   bool note = false,
+  ValueChanged<String>? onAdded,
+  ValueChanged<HabitFact>? onRemoved,
 }) async {
   final d = p.day(date), h = p.habit;
   final old = p.notes[d.day];
@@ -23,6 +30,10 @@ Future<void> _amountDialog(
       ? ''
       : '$oldValue';
   final editingDay = isoDate(DateTime.now());
+  final repo = ref.read(habitRepositoryProvider);
+  final lease = repo.ledger.lease;
+  bool submitting = false;
+  String? failure;
   await showDialog<void>(
     context: c,
     builder: (ctx) => StatefulBuilder(
@@ -50,12 +61,29 @@ Future<void> _amountDialog(
                 keyboardType: note
                     ? TextInputType.multiline
                     : TextInputType.number,
-                decoration: InputDecoration(labelText: note ? '日志' : h.unit),
-                onChanged: (s) => setLocal(() => text = s),
+                decoration: InputDecoration(
+                  labelText: note ? '日志' : h.unit,
+                  errorText: !note && text.trim().isNotEmpty && !habitAmount(n)
+                      ? '请输入 1 到 999,999 之间的整数'
+                      : null,
+                  errorMaxLines: 3,
+                ),
+                onChanged: (s) => setLocal(() {
+                  text = s;
+                  failure = null;
+                }),
               ),
               if (!note)
                 Text(
-                  '保存后 ${d.amount - oldValue + n}/${d.rule.target} ${h.unit}',
+                  '保存后 ${d.amount - oldValue + (habitAmount(n) ? n : 0)}/${d.rule.target} ${h.unit}',
+                ),
+              if (failure != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    failure!,
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
                 ),
             ],
           ),
@@ -65,9 +93,11 @@ Future<void> _amountDialog(
               child: const Text('取消'),
             ),
             FilledButton(
-              onPressed: !note && !habitAmount(n)
+              onPressed: submitting || !note && !habitAmount(n)
                   ? null
                   : () async {
+                      if (submitting) return;
+                      submitting = true;
                       if (isoDate(DateTime.now()) != editingDay &&
                           !await _confirm(
                             ctx,
@@ -75,23 +105,59 @@ Future<void> _amountDialog(
                             '仍要保存到 ${d.day} 吗？',
                             '保存',
                           )) {
+                        submitting = false;
                         return;
                       }
                       if (!ctx.mounted || !c.mounted) return;
-                      if (_write(c, ref, (r) {
-                        if (note) {
-                          r.note(h.id, d.day, text, stamp: old?.stamp ?? '');
-                        } else if (entry != null) {
-                          r.changeEntry(entry, n);
-                        } else {
-                          r.record(h.id, d.day, amount: n);
+                      String? error;
+                      if (!identical(repo, ref.read(habitRepositoryProvider)) ||
+                          lease != repo.ledger.lease) {
+                        error = '数据空间已变化，请重新打开';
+                      } else if (!note && entry == null) {
+                        error = _commitRecord(
+                          c,
+                          ref,
+                          p,
+                          date,
+                          amount: n,
+                          onAdded: onAdded,
+                          onRemoved: onRemoved,
+                        );
+                      } else {
+                        try {
+                          ref.read(habitRevisionProvider.notifier).run((r) {
+                            if (note) {
+                              r.note(
+                                h.id,
+                                d.day,
+                                text,
+                                stamp: old?.stamp ?? '',
+                              );
+                            } else {
+                              r.changeEntry(entry!, n);
+                            }
+                          });
+                        } on Exception catch (e) {
+                          error = e is FormatException
+                              ? e.message
+                              : '保存失败，输入已保留';
                         }
-                      })) {
+                      }
+                      if (error == null) {
                         Navigator.pop(ctx);
+                      } else {
+                        setLocal(() {
+                          submitting = false;
+                          failure = error;
+                        });
                       }
                     },
               child: Text(
-                !note && entry == null && d.day != p.today ? '补记' : '保存',
+                failure != null
+                    ? '重试'
+                    : !note && entry == null && d.day != p.today
+                    ? '补记'
+                    : '保存',
               ),
             ),
           ],
@@ -101,18 +167,101 @@ Future<void> _amountDialog(
   );
 }
 
-class _DayPage extends ConsumerWidget {
-  const _DayPage({required this.id, required this.date});
+class _DayPage extends ConsumerStatefulWidget {
+  const _DayPage({
+    required this.id,
+    required this.date,
+    required this.readOnly,
+  });
   final String id;
   final DateTime date;
+  final bool readOnly;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DayPage> createState() => _DayPageState();
+}
+
+class _DayPageState extends ConsumerState<_DayPage> {
+  // Only insertions acknowledged on this day animate. A repository refresh,
+  // remote row or reopening history must never masquerade as a new check.
+  final _local = <String, int>{};
+  // A removed row is inert for the short exit animation. Its amount has
+  // already left the committed projection and all day and week totals.
+  final _leaving = <String, HabitFact>{};
+  void _removed(HabitFact e) {
+    if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
+    setState(() => _leaving[e.id] = e);
+  }
+
+  int _sequence = 0;
+  void _added(String key) {
+    _local[key] = ++_sequence;
+  }
+
+  Widget _entry(String id, Widget child) {
+    if (_leaving.containsKey(id)) {
+      return TweenAnimationBuilder<double>(
+        key: ValueKey('habit-leaving-$id'),
+        tween: Tween(begin: 1, end: 0),
+        duration: Duration(
+          milliseconds: MediaQuery.disableAnimationsOf(context)
+              ? 0
+              : QhMotionMs.standardMs,
+        ),
+        curve: Curves.easeInOut,
+        child: ExcludeSemantics(child: IgnorePointer(child: child)),
+        builder: (_, v, row) => ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: v,
+            child: Opacity(opacity: v, child: row),
+          ),
+        ),
+        onEnd: () {
+          if (mounted) {
+            setState(() {
+              _leaving.remove(id);
+              _local.remove(id);
+            });
+          }
+        },
+      );
+    }
+    return KeyedSubtree(
+      key: ValueKey('habit-entry-$id'),
+      child: _local.containsKey(id)
+          ? _HabitArrival(id: id, child: child)
+          : child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.id, date = widget.date;
     final p = ref.watch(habitHistoryProvider(id));
     if (p == null || p.state == HabitState.deleted) return _unavailable();
     final h = p.habit, d = p.day(date);
     final seen = activeChecks(p.days[d.day]?.value);
     final note = p.notes[d.day]?.value['text'] as String? ?? '';
+    final entries = [...?p.entries[d.day], ..._leaving.values];
+    if (_local.isNotEmpty || _leaving.isNotEmpty) {
+      // The projector already sorts by instant. Only exact millisecond ties
+      // need the order of this screen's accepted taps instead of random IDs.
+      entries.sort((a, b) {
+        final byTime = (b.value['recordedAt'] as int).compareTo(
+          a.value['recordedAt'],
+        );
+        if (byTime != 0) return byTime;
+        final byTap = (_local[b.id] ?? 0).compareTo(_local[a.id] ?? 0);
+        return byTap != 0 ? byTap : a.id.compareTo(b.id);
+      });
+    }
+    final times = [for (final e in entries) _recordTime(e.value)];
+    final counts = <String, int>{};
+    for (final t in times) {
+      counts[t] = (counts[t] ?? 0) + 1;
+    }
     final can =
+        !widget.readOnly &&
         p.state != HabitState.archived &&
         !d.future &&
         !d.rest &&
@@ -138,8 +287,15 @@ class _DayPage extends ConsumerWidget {
                     leading: const Icon(Icons.add_circle_outline),
                     title: Text(d.day == p.today ? '打卡' : '补记'),
                     onTap: () => h.kind == HabitKind.check
-                        ? _record(context, ref, p, date)
-                        : _amountDialog(context, ref, p, date),
+                        ? _record(context, ref, p, date, onAdded: _added)
+                        : _amountDialog(
+                            context,
+                            ref,
+                            p,
+                            date,
+                            onAdded: _added,
+                            onRemoved: _removed,
+                          ),
                   ),
                 if (can && d.amount == 0)
                   ListTile(
@@ -151,63 +307,75 @@ class _DayPage extends ConsumerWidget {
                     ),
                   ),
                 if (seen.isNotEmpty)
-                  ListTile(
-                    title: const Text('已打卡'),
-                    subtitle: Text(
-                      _recordTime(
-                        (p.days[d.day]!.value['checks']
-                            as HabitJson)[seen.first],
+                  _entry(
+                    seen.first,
+                    ListTile(
+                      title: const Text('已打卡'),
+                      subtitle: Text(
+                        _recordTime(
+                          (p.days[d.day]!.value['checks']
+                              as HabitJson)[seen.first],
+                        ),
                       ),
+                      trailing: can
+                          ? TextButton(
+                              onPressed: () async {
+                                if (await _confirm(
+                                      context,
+                                      '撤销当日完成？',
+                                      '撤销已看到的 ${seen.length} 次勾选，不删除日志。',
+                                      '撤销',
+                                    ) &&
+                                    context.mounted) {
+                                  _write(
+                                    context,
+                                    ref,
+                                    (r) => r.removeObserved(id, d.day, seen),
+                                  );
+                                }
+                              },
+                              child: const Text('撤销'),
+                            )
+                          : null,
                     ),
-                    trailing: can
-                        ? TextButton(
-                            onPressed: () async {
-                              if (await _confirm(
-                                    context,
-                                    '撤销当日完成？',
-                                    '撤销已看到的 ${seen.length} 次勾选，不删除日志。',
-                                    '撤销',
-                                  ) &&
-                                  context.mounted) {
-                                _write(
-                                  context,
-                                  ref,
-                                  (r) => r.removeObserved(id, d.day, seen),
-                                );
-                              }
-                            },
-                            child: const Text('撤销'),
-                          )
-                        : null,
                   ),
-                for (final e in p.entries[d.day] ?? const <HabitFact>[])
-                  ListTile(
-                    title: Text('${e.value['amount']} ${h.unit}'),
-                    subtitle: Text(_recordTime(e.value)),
-                    onTap: can
-                        ? () => _amountDialog(context, ref, p, date, entry: e)
-                        : null,
-                    trailing: can
-                        ? IconButton(
-                            tooltip: '撤销这笔',
-                            icon: const Icon(Icons.undo),
-                            onPressed: () async {
-                              if (await _confirm(
+                for (final (index, e) in entries.indexed)
+                  _entry(
+                    e.id,
+                    ListTile(
+                      title: Text('${e.value['amount']} ${h.unit}'),
+                      subtitle: Text(
+                        counts[times[index]]! > 1
+                            ? '${times[index]} · 第 ${entries.length - index} 笔'
+                            : times[index],
+                      ),
+                      onTap: can
+                          ? () => _amountDialog(context, ref, p, date, entry: e)
+                          : null,
+                      trailing: can
+                          ? IconButton(
+                              tooltip: '撤销这笔',
+                              icon: const Icon(Icons.undo),
+                              onPressed: () async {
+                                if (await _confirm(
+                                      context,
+                                      '撤销这笔？',
+                                      '${e.value['amount']} ${h.unit}',
+                                      '撤销',
+                                    ) &&
+                                    context.mounted) {
+                                  if (_write(
                                     context,
-                                    '撤销这笔？',
-                                    '${e.value['amount']} ${h.unit}',
-                                    '撤销',
-                                  ) &&
-                                  context.mounted) {
-                                _write(
-                                  context,
-                                  ref,
-                                  (r) => r.changeEntry(e, null),
-                                );
-                              }
-                            },
-                          )
-                        : null,
+                                    ref,
+                                    (r) => r.changeEntry(e, null),
+                                  )) {
+                                    _removed(e);
+                                  }
+                                }
+                              },
+                            )
+                          : null,
+                    ),
                   ),
                 if (can || note.isNotEmpty)
                   ListTile(
@@ -231,7 +399,7 @@ String _recordTime(HabitJson v) {
     v['recordedAt'],
     isUtc: true,
   ).add(Duration(minutes: v['offsetMinutes']));
-  return '${v['backfilled'] == true ? '补记 · ' : ''}${t.year}-${t.month}-${t.day} ${formatWallTime(t.hour * 60 + t.minute)}';
+  return '${v['backfilled'] == true ? '补记 · ' : ''}${t.year}-${t.month}-${t.day} ${formatWallTime(t.hour * 60 + t.minute)}:${t.second.toString().padLeft(2, '0')}';
 }
 
 Widget _unavailable() => Scaffold(
@@ -307,16 +475,20 @@ class _DetailState extends ConsumerState<HabitDetail> {
                       d.writable &&
                           can &&
                           (!d.done || h.kind != HabitKind.check)
-                      ? FilledButton(
-                          onPressed: () => _record(context, ref, p, date),
-                          child: Text(
-                            d.day != p.today
-                                ? '补记'
-                                : h.kind == HabitKind.check
-                                ? '打卡'
-                                : '+${h.step}',
-                          ),
-                        )
+                      ? d.day == p.today && h.kind != HabitKind.check
+                            ? HabitAction(
+                                tooltip: '${h.name}，增加 ${h.step}',
+                                onTap: () => _record(context, ref, p, date),
+                                color: _colors(context)[h.color],
+                                done: d.done,
+                                step: h.step,
+                                water:
+                                    _icons[h.icon] == Icons.water_drop_outlined,
+                              )
+                            : FilledButton(
+                                onPressed: () => _record(context, ref, p, date),
+                                child: Text(d.day != p.today ? '补记' : '打卡'),
+                              )
                       : const Icon(Icons.chevron_right),
                 ),
                 if (h.journal && can && d.writable)
@@ -385,7 +557,7 @@ class _DetailState extends ConsumerState<HabitDetail> {
             QhSectionCard(
               showDividers: false,
               children: [
-                _Heatmap(p: p, year: date.year),
+                _Heatmap(p: p, date: date),
                 ListTile(
                   title: Text(
                     '✓ 达标　◐ 部分　× 漏打　— 跳过　休 休息',
@@ -502,15 +674,65 @@ Widget _calendar(BuildContext c, HabitProjector p, DateTime month) {
   );
 }
 
-class _Heatmap extends StatelessWidget {
-  const _Heatmap({required this.p, required this.year});
+class _Heatmap extends StatefulWidget {
+  const _Heatmap({required this.p, required this.date});
   final HabitProjector p;
-  final int year;
+  final DateTime date;
+  @override
+  State<_Heatmap> createState() => _HeatmapState();
+}
+
+class _HeatmapState extends State<_Heatmap> {
+  late String _selected = isoDate(widget.date);
+  final _horizontal = ScrollController(keepScrollOffset: false);
+  @override
+  void initState() {
+    super.initState();
+    _revealWeek();
+  }
+
+  @override
+  void dispose() {
+    _horizontal.dispose();
+    super.dispose();
+  }
+
+  // Reveal the selected week only on entry or an explicit month change.
+  // Do not move the outer detail list or override a user's horizontal drag.
+  void _revealWeek() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_horizontal.hasClients) return;
+      final position = _horizontal.position;
+      if (position.isScrollingNotifier.value) return;
+      final first = habitMonday(DateTime(widget.date.year));
+      final week = calendarDayDifference(first, widget.date) ~/ 7;
+      final x = (week + .5) * QhSpacing.md;
+      final offset = (x - position.viewportDimension / 2).clamp(
+        0.0,
+        position.maxScrollExtent,
+      );
+      if (position.pixels != offset) _horizontal.jumpTo(offset);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_Heatmap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date ||
+        oldWidget.p.habit.id != widget.p.habit.id) {
+      _selected = isoDate(widget.date);
+      _revealWeek();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final p = widget.p, year = widget.date.year;
+    final palette = QhPalette.of(context);
     final first = habitMonday(DateTime(year));
     final n = calendarDayDifference(first, DateTime(year + 1));
     return SingleChildScrollView(
+      controller: _horizontal,
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
@@ -525,15 +747,34 @@ class _Heatmap extends StatelessWidget {
                       if (dt.year != year) {
                         return const SizedBox.square(dimension: QhSpacing.md);
                       }
+                      final selected = _selected == d.day;
                       return Semantics(
+                        key: ValueKey('habit-heat-${d.day}'),
+                        selected: selected,
                         label: '${d.day} ${d.status}',
                         button: true,
                         child: InkWell(
-                          onTap: () => _daySheet(context, p, dt),
+                          onTap: () {
+                            setState(() => _selected = d.day);
+                            _daySheet(context, p, dt);
+                          },
                           child: Container(
                             width: QhSpacing.md,
                             height: QhSpacing.md,
-                            padding: const EdgeInsets.all(1),
+                            foregroundDecoration: selected
+                                ? BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      QhSpacing.xxs,
+                                    ),
+                                    border: Border.all(
+                                      color: palette.primary,
+                                      width: QhControl.taskCheckStroke,
+                                    ),
+                                  )
+                                : null,
+                            padding: const EdgeInsets.all(
+                              QhControl.habitHeatInset,
+                            ),
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 color: _dayColor(c, d),
