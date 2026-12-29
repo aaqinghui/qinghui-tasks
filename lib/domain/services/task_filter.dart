@@ -46,13 +46,17 @@ abstract final class TaskFilterProjector {
     ];
   }
 
-  /// Upcoming includes starts on the next seven local dates, excluding today.
+  /// Inclusive last local date of the seven-day window starting today.
+  static DateTime upcomingEnd(DateTime today) =>
+      addCalendarDays(dateOnly(today), 6);
+
+  /// Upcoming includes starts from today through the next six local dates.
   /// Each caller controls whether completed or cancelled rows are visible.
   static List<Task> upcoming(Iterable<Task> tasks, DateTime today) =>
       RecurrenceProjector.projectRange(
         tasks,
-        start: addCalendarDays(today, 1),
-        end: addCalendarDays(today, 7),
+        start: today,
+        end: upcomingEnd(today),
         maxPerTask: 64,
         occurrencesStartInRange: true,
       );

@@ -14,7 +14,7 @@
 | `lib/features/settings/settings_home_page.dart:72–125,217–228,295–358`、`lib/app/router.dart:33–38,60`、`lib/app/app_shell.dart:133`、`design/tokens.json:149` | 共享设置页、偏好区五项、每行三列 | 只增第六项，复用返回与焦点恢复 |
 | `design/layout-v2.json:451–458`、`lib/features/settings/appearance_page.dart:490–516` | 外观目录有 widget 页面和正文角色 | 目录并不自动使原生卡片生效，旧设置要有明确去向 |
 | `lib/domain/services/widget_snapshot.dart:11–48,117–226,322–371`、`test/widget_snapshot_test.dart:33–132` | v2 单份快照，每日到次日本地零点过期。今日最多携带 32 条，五日每天四条。无日期任务在初筛被排除 | 不能把现有今日快照再过滤成完整清单。W2 必须从完整任务集合计算 |
-| `lib/features/tasks/task_page_projection.dart:18–63`、`lib/domain/services/task_filter.dart:10–54` | 今天含每日安排、逾期及有效实例，普通清单无界查询按系列，未来七天从明天起算 | 提取共享投影，避免两套计数和误完成系列 |
+| `lib/features/tasks/task_page_projection.dart`、`lib/domain/services/task_filter.dart` | 今天含每日安排、逾期及有效实例，普通清单无界查询按系列，未来七天从今天起算 | 提取共享投影，避免两套计数和误完成系列 |
 | `lib/app/qinghui_app.dart:53–91,145–266,284–414,440–447`、`lib/platform/native_surfaces.dart:227–270` | 启动与恢复时收命令。任务变化触发提醒后再发全局快照。无文本的快速入口从当前页面推导默认值并进入编辑器 | 将组件刷新与提醒失败隔离。明确传递录入目标和日期，保留原分享与通知语义 |
 | 安卓 `AndroidManifest.xml:74–115`、`res/xml/qinghui_*_widget_info.xml`、`QinghuiWidget.kt:42–94,194–279,335–365`、`WeekCalendarWidget.kt`、`QuickAddWidget.kt` | 三种 Provider，固定行数，应用图标充当预览，今日勾选入队并标记处理中 | 保留原组件名，为 W2、W5–W8 增加 Provider、实际样式预览、实例绑定和可靠命令反馈 |
 | 鸿蒙 `module.json5:69–80`、`resources/base/profile/form_config.json`、`ets/entryformability/EntryFormAbility.ets`、`ets/widgets/TodayTasksCard.ets:60–129` | 三种 Form，按尺寸刷新。今日圆圈随行路由到详情 | 保留 form 名和尺寸，为 W2、W5–W8 新增 Form。分开详情和可执行动作 |

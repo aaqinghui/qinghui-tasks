@@ -7,11 +7,14 @@ import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/data/transfer/transfer_store.dart';
 import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:qinghui_tasks/domain/services/recurrence.dart';
+import 'package:qinghui_tasks/domain/transfer/ics_codec.dart';
+import 'package:qinghui_tasks/features/tasks/task_group_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpApp(WidgetTester tester, QhDatabase database) async {
@@ -169,7 +172,13 @@ void main() {
         ),
       );
       repo.createTask(
-        TaskDraft(title: '窗口末日', dueDate: addCalendarDays(today, 7)),
+        TaskDraft(title: '明天的安排', dueDate: addCalendarDays(today, 1)),
+      );
+      repo.createTask(
+        TaskDraft(title: '窗口末日', dueDate: addCalendarDays(today, 6)),
+      );
+      repo.createTask(
+        TaskDraft(title: '窗口外第八天', dueDate: addCalendarDays(today, 7)),
       );
       await _pumpApp(tester, db);
       final container = ProviderScope.containerOf(
@@ -185,19 +194,61 @@ void main() {
           .ancestor(of: find.text('未来 7 天'), matching: find.byType(InkWell))
           .first;
       expect(
-        find.descendant(of: row, matching: find.text('1')),
+        find.descendant(of: row, matching: find.text('4')),
         findsOneWidget,
       );
       await tester.tap(find.text('未来 7 天'));
       await tester.pumpAndSettle();
-      expect(find.text('窗口末日'), findsOneWidget);
-      expect(find.text('今天开始的跨日事项'), findsNothing);
+      void checkWindow() {
+        expect(find.text('本次高优先级'), findsOneWidget);
+        expect(find.text('今天开始的跨日事项'), findsOneWidget);
+        expect(find.text('明天的安排'), findsOneWidget);
+        expect(find.text('窗口末日'), findsOneWidget);
+        expect(find.text('窗口外第八天'), findsNothing);
+      }
+
+      checkWindow();
+      final groups = tester.widgetList<TaskGroupSection>(
+        find.byType(TaskGroupSection),
+      );
+      expect(groups.map((g) => g.title).take(2), ['今天', '明天']);
+      expect(
+        groups.first.tasks.map((t) => t.title),
+        unorderedEquals(['本次高优先级', '今天开始的跨日事项']),
+      );
       nav.select(TaskLocation.filter(future.id));
       await tester.pumpAndSettle();
-      expect(find.text('窗口末日'), findsOneWidget);
-      expect(find.text('今天开始的跨日事项'), findsNothing);
+      checkWindow();
     },
   );
+
+  testWidgets('未来 7 天的关联日程包含今天和第七天，排除第八天', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final store = TransferStore(db);
+    final today = dateOnly(DateTime.now());
+    final events = [0, 6, 7].map((offset) {
+      final day = isoDate(addCalendarDays(today, offset)).replaceAll('-', '');
+      return 'BEGIN:VEVENT\nUID:event$offset\nSUMMARY:日程$offset\n'
+          'DTSTART;VALUE=DATE:$day\nEND:VEVENT';
+    });
+    final file = IcsCodec.parse(
+      'BEGIN:VCALENDAR\nVERSION:2.0\n${events.join('\n')}\nEND:VCALENDAR',
+    );
+    store.addFile(file, '课表', 'a1234567890123');
+    store.changeFile(store.files.single, visibility: 'tasks');
+    await _pumpApp(tester, db);
+    expect(find.text('日程0'), findsOneWidget);
+    expect(find.text('日程6'), findsNothing);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('未来 7 天'));
+    await tester.pumpAndSettle();
+    expect(find.text('日程0'), findsOneWidget);
+    expect(find.text('日程6'), findsOneWidget);
+    expect(find.text('日程7'), findsNothing);
+    expect(find.text('未来没有待办'), findsNothing);
+  });
 
   testWidgets(
     'task list opens instance actions and the series editor can restore a skipped date',

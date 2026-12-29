@@ -80,8 +80,8 @@ void main() {
       final snapshot = WidgetSnapshotPlanner.build(
         [
           task('tomorrow', '明天交付', DateTime(2026, 12, 20), dueTimeMinutes: 540),
-          task('later', '本周整理', DateTime(2026, 12, 26)),
-          task('outside', '范围外', DateTime(2026, 12, 27)),
+          task('later', '本周整理', DateTime(2026, 12, 25)),
+          task('outside', '范围外', DateTime(2026, 12, 26)),
         ],
         now: now,
         dataSpaceId: 'space-1',
@@ -93,7 +93,7 @@ void main() {
       expect(snapshot.totalCount, 2);
       expect(snapshot.tasks.map((item) => item.taskId), ['tomorrow', 'later']);
       expect(snapshot.tasks.first.timeLabel, '12月20日 09:00');
-      expect(snapshot.tasks.last.timeLabel, '12月26日');
+      expect(snapshot.tasks.last.timeLabel, '12月25日');
     },
   );
 
