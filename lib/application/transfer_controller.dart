@@ -51,17 +51,27 @@ final deviceEventsProvider = FutureProvider.autoDispose
       if (sources.isEmpty) return [];
       final store = ref.watch(transferStoreProvider);
       final lease = store.tasks.ledger.lease;
-      final items = await DeviceCalendarGateway.events(
-        sources,
-        range.start,
-        range.end,
-      );
+      List<ExternalEvent> items;
+      try {
+        items = await DeviceCalendarGateway.events(
+          sources,
+          range.start,
+          range.end,
+        );
+      } on Exception {
+        // Native access may be revoked after the initial permission probe.
+        // Only a confirmed revocation may clear a user's source selection.
+        if (!ref.mounted || lease != store.tasks.ledger.lease) return [];
+        if (await DeviceCalendarGateway.allowed()) rethrow;
+        items = [];
+      }
       if (!ref.mounted || lease != store.tasks.ledger.lease) return [];
       final allowed = await DeviceCalendarGateway.allowed();
       if (!ref.mounted ||
           lease != store.tasks.ledger.lease ||
-          !identical(choices, ref.read(deviceChoicesProvider)))
+          !identical(choices, ref.read(deviceChoicesProvider))) {
         return [];
+      }
       if (!allowed) {
         store.setDevices({});
         ref.read(deviceRevokedProvider.notifier).setRevoked(true);

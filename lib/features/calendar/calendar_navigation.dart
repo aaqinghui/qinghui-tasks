@@ -23,7 +23,7 @@ extension _CalendarNavigation on _CalendarPageState {
   }
 
   void _goToday() {
-    final now = DateTime.now();
+    final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     _updateState(() {
       _resetFocus();

@@ -18,8 +18,9 @@ mixin _AgendaCompletion
       if (move.toCompleted &&
           !_held.contains(move.key) &&
           _day(move.task) == day &&
-          move.summary != null)
+          move.summary != null) {
         return move.task.title;
+      }
     }
     return null;
   }
@@ -28,7 +29,9 @@ mixin _AgendaCompletion
     for (final row in widget.tasks) {
       if (!_held.contains(taskSelectionKey(row))) yield row;
     }
-    for (final key in _held) yield _moves[key]!.task;
+    for (final key in _held) {
+      yield _moves[key]!.task;
+    }
     for (final move in _moves.values) {
       if (move.moving) yield move.task;
     }
@@ -40,7 +43,9 @@ mixin _AgendaCompletion
   }
 
   void _cancelMoves() {
-    for (final key in _moves.keys.toList()) _forget(key);
+    for (final key in _moves.keys.toList()) {
+      _forget(key);
+    }
   }
 
   @override
@@ -52,7 +57,7 @@ mixin _AgendaCompletion
   void _toggle(Task task) {
     final id = taskSelectionKey(task);
     if (_held.contains(id) || _moves[id]?.moving == true) return;
-    final scope = TaskActionScope(
+    final scope = CalendarActionScope(
       ProviderScope.containerOf(context, listen: false),
     );
     final host = completionHost(context);
@@ -101,8 +106,9 @@ mixin _AgendaCompletion
           locate(d);
           final move = _moves[id];
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!sameWindow() || move == null || !identical(_moves[id], move))
+            if (!sameWindow() || move == null || !identical(_moves[id], move)) {
               return;
+            }
             final row = move.destination.currentContext;
             if (row != null) {
               Scrollable.ensureVisible(row, alignment: .45);
@@ -168,8 +174,9 @@ mixin _AgendaCompletion
     void settled() {
       if (!active()) return;
       move.measure(header);
-      if (move.visible(_viewport))
+      if (move.visible(_viewport)) {
         move.highlight(reduced: MediaQuery.disableAnimationsOf(context));
+      }
       move.cleanup = Timer(
         Duration(
           milliseconds:

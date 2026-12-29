@@ -1,487 +1,345 @@
-// Timeline day columns, timed-block placement and task drag rendering.
-// Shares the parent library so private state and callbacks stay private.
-// Existing layout, action order and navigation semantics are preserved.
+// Place real half-open intervals first. Extremely short or narrow intervals
+// may share a visual target but never become scheduling conflicts.
+// The drag grid receives local coordinates independent of the fixed header.
 part of 'calendar_page.dart';
 
 class _TimelineDayColumn extends StatelessWidget {
   const _TimelineDayColumn({
     required this.day,
     required this.hourHeight,
-    required this.allDayHeight,
-    required this.dateHeaderHeight,
     required this.firstHour,
     required this.lastHour,
-    required this.tasks,
-    required this.events,
-    required this.today,
+    required this.entries,
+    required this.selected,
+    required this.nowMinute,
     required this.onOpenTask,
     required this.onAddSlot,
     required this.onExternalTap,
-    this.schedulingEnabled = false,
-    this.onScheduleDrop,
+    required this.onDetails,
+    required this.onScheduleDrop,
   });
-
   final DateTime day;
   final double hourHeight;
-  final double allDayHeight;
-  final double? dateHeaderHeight;
-  final int firstHour;
-  final int lastHour;
-  final List<Task> tasks;
-  final List<ExternalEvent> events;
-  final DateTime today;
+  final int firstHour, lastHour;
+  final List<_CalendarAgendaEntry> entries;
+  final bool selected;
+  final int? nowMinute;
   final ValueChanged<Task> onOpenTask;
   final void Function(DateTime date, int minutes) onAddSlot;
   final ValueChanged<ExternalEvent> onExternalTap;
-  final bool schedulingEnabled;
-  final Future<void> Function(Task task, DateTime date, int minutes)?
-  onScheduleDrop;
+  final _ShowItems onDetails;
+  final ScheduleDrop? onScheduleDrop;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
-    final theme = Theme.of(context).textTheme;
-    final hours = List.generate(
-      lastHour - firstHour + 1,
-      (index) => firstHour + index,
+    final hours = lastHour - firstHour + 1;
+    final line = BorderSide(
+      color: palette.line.withValues(alpha: .7),
+      width: .7,
     );
-    final gridHeight = hours.length * hourHeight;
-    final lineColor = palette.line.withValues(alpha: 0.4);
-    final allDayTasks = tasks
-        .where((task) => !_CalendarTimeline._isTimedOnDay(task, day))
-        .toList(growable: false);
-    final allDayEvents = events
-        .where((event) => !_CalendarTimeline._eventStartsOn(event, day))
-        .toList(growable: false);
-    final allDayItems = <_TimelineAllDayItem>[
-      for (final task in allDayTasks)
-        _TimelineAllDayItem(
-          title: task.title,
-          tint: _taskPriorityTint(task, palette),
-          onTap: () => onOpenTask(task),
-          task: task,
-        ),
-      for (final event in allDayEvents)
-        _TimelineAllDayItem(
-          title: event.title,
-          tint: colorFromHex(event.color, fallback: palette.violet),
-          onTap: () => onExternalTap(event),
-        ),
-    ];
-    final blocks = _placedBlocks();
-    final isToday = dateOnly(day) == dateOnly(today);
-    return SizedBox(
-      key: ValueKey('timeline-day-${isoDate(day)}'),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (dateHeaderHeight != null)
-            SizedBox(
-              height: dateHeaderHeight,
-              child: Center(
-                child: Text(
-                  '${day.month}/${day.day}',
-                  maxLines: 1,
-                  style: theme.labelMedium?.copyWith(
-                    color: isToday ? palette.highRed : palette.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
+    final large = MediaQuery.textScalerOf(context).scale(16) >= 22.4;
+    final height = hourHeight * hours;
+    final grid = LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth;
+        final blocks = _blocks(height, large);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Column(
+                children: [
+                  for (int h = firstHour; h <= lastHour; h++)
+                    Container(
+                      key: ValueKey('timeline-hour-${isoDate(day)}-$h'),
+                      height: hourHeight,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? palette.primary.withValues(alpha: .035)
+                            : null,
+                        border: Border(top: line, left: line),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Positioned.fill(
+              child: GestureDetector(
+                key: ValueKey('timeline-slot-${isoDate(day)}'),
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTapUp: (e) {
+                  final h = (e.localPosition.dy / hourHeight).floor().clamp(
+                    0,
+                    hours - 1,
+                  );
+                  onAddSlot(day, (firstHour + h) * 60);
+                },
+              ),
+            ),
+            for (final group in blocks)
+              ..._position(context, group, width, large, palette),
+            if (nowMinute != null)
+              Positioned(
+                top: ((nowMinute! / 60 - firstHour) * hourHeight - 3.5).clamp(
+                  0.0,
+                  height - 7,
                 ),
-              ),
-            ),
-          Container(
-            height: allDayHeight,
-            padding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.xxs,
-              vertical: 3,
-            ),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: lineColor, width: 0.7),
-                left: BorderSide(color: lineColor, width: 0.7),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final item in allDayItems.take(2))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: _allDayChip(item, largeFont),
-                  ),
-                if (allDayItems.length > 2)
-                  Text(
-                    '+${allDayItems.length - 2}',
-                    maxLines: 1,
-                    style: theme.labelSmall?.copyWith(color: palette.muted),
-                  ),
-              ],
-            ),
-          ),
-          _timelineGrid(
-            gridHeight,
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                return Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Column(
-                        children: [
-                          for (final hour in hours)
-                            Container(
-                              key: ValueKey(
-                                'timeline-hour-${isoDate(day)}-$hour',
-                              ),
-                              height: hourHeight,
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  top: BorderSide(color: lineColor, width: 0.7),
-                                  left: BorderSide(
-                                    color: lineColor,
-                                    width: 0.7,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: GestureDetector(
-                        key: ValueKey('timeline-slot-${isoDate(day)}'),
-                        behavior: HitTestBehavior.translucent,
-                        excludeFromSemantics: true,
-                        onTapUp: (details) {
-                          final totalMinutes = hours.length * 60;
-                          final raw =
-                              (details.localPosition.dy / hourHeight * 60)
-                                  .floor()
-                                  .clamp(0, totalMinutes - 1);
-                          onAddSlot(
-                            day,
-                            (firstHour * 60 + (raw ~/ 60) * 60).clamp(
-                              0,
-                              23 * 60,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    for (final block in blocks)
-                      Positioned(
-                        top:
-                            (block.visibleStart - firstHour * 60) /
-                            60 *
-                            hourHeight,
-                        left: 2 + (width - 4) * block.column / block.maxColumns,
-                        width: math.max(
-                          0,
-                          (width - 4) / block.maxColumns -
-                              (block.maxColumns > 1 ? 1 : 0),
-                        ),
-                        height:
-                            ((block.visibleEnd - block.visibleStart) /
-                                    60 *
-                                    hourHeight)
-                                .clamp(28.0, gridHeight)
-                                .toDouble(),
-                        child: _taskChip(
-                          block.task,
-                          _TimelineBlockChip(
-                            block: block,
-                            largeFont: largeFont,
-                            onTap: () => block.task != null
-                                ? onOpenTask(block.task!)
-                                : onExternalTap(block.event!),
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Semantics(
+                    label: '现在 ${formatWallTime(nowMinute!)}',
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: palette.highRed,
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _allDayChip(_TimelineAllDayItem item, bool largeFont) {
-    final chip = _TimelineAllDayChip(item: item, largeFont: largeFont);
-    final task = item.task;
-    if (task == null || !schedulingEnabled) return chip;
-    return _draggable(task, chip);
-  }
-
-  Widget _taskChip(Task? task, Widget chip) {
-    if (task == null || !schedulingEnabled) return chip;
-    return _draggable(task, chip);
-  }
-
-  Widget _draggable(Task task, Widget child) {
-    return LongPressDraggable<Task>(
-      data: task,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: CalendarScheduleDragFeedback(title: task.title),
-      childWhenDragging: Opacity(opacity: 0.35, child: child),
-      child: child,
-    );
-  }
-
-  Widget _timelineGrid(double gridHeight, Widget child) {
-    final onDrop = onScheduleDrop;
-    if (onDrop == null) return SizedBox(height: gridHeight, child: child);
-    return _TimelineDropGrid(
-      day: day,
-      hourHeight: hourHeight,
-      firstHour: firstHour,
-      lastHour: lastHour,
-      onDrop: onDrop,
-      child: child,
-    );
-  }
-
-  Color _taskPriorityTint(Task task, QhPalette palette) {
-    return switch (task.priority) {
-      TaskPriority.high => palette.highRed,
-      TaskPriority.medium => palette.amber,
-      TaskPriority.low => palette.primary,
-      TaskPriority.none => palette.green,
-    };
-  }
-
-  List<_TimelineBlock> _placedBlocks() {
-    final rangeStart = firstHour * 60;
-    final rangeEnd = (lastHour + 1) * 60;
-    final blocks = <_TimelineBlock>[];
-    for (final task in tasks) {
-      if (!_CalendarTimeline._isTimedOnDay(task, day)) continue;
-      final start = task.dueTimeMinutes!;
-      final endsOnStartDay =
-          task.endDate == null || dateOnly(task.endDate!) == day;
-      final end =
-          endsOnStartDay &&
-              task.endTimeMinutes != null &&
-              task.endTimeMinutes! > start
-          ? task.endTimeMinutes!
-          : (start + 30).clamp(start, 1440);
-      final visibleStart = math.max(start, rangeStart);
-      final visibleEnd = math.min(end, rangeEnd);
-      if (visibleEnd <= visibleStart) continue;
-      blocks.add(
-        _TimelineBlock(
-          start: start,
-          end: end,
-          visibleStart: visibleStart,
-          visibleEnd: visibleEnd,
-          title: task.title,
-          task: task,
-        ),
-      );
-    }
-    for (final event in events) {
-      if (!_CalendarTimeline._eventStartsOn(event, day)) continue;
-      final start = event.startTimeMinutes!;
-      final end = event.endTimeMinutes != null && event.endTimeMinutes! > start
-          ? event.endTimeMinutes!
-          : (start + 30).clamp(start, 1440);
-      final visibleStart = math.max(start, rangeStart);
-      final visibleEnd = math.min(end, rangeEnd);
-      if (visibleEnd <= visibleStart) continue;
-      blocks.add(
-        _TimelineBlock(
-          start: start,
-          end: end,
-          visibleStart: visibleStart,
-          visibleEnd: visibleEnd,
-          title: event.title,
-          event: event,
-        ),
-      );
-    }
-    blocks.sort((left, right) {
-      final start = left.visibleStart.compareTo(right.visibleStart);
-      if (start != 0) return start;
-      final end = right.visibleEnd.compareTo(left.visibleEnd);
-      return end != 0 ? end : left.title.compareTo(right.title);
-    });
-    var cursor = 0;
-    while (cursor < blocks.length) {
-      final clusterStart = cursor;
-      var clusterEnd = blocks[cursor].visibleEnd;
-      cursor++;
-      while (cursor < blocks.length &&
-          blocks[cursor].visibleStart < clusterEnd) {
-        if (blocks[cursor].visibleEnd > clusterEnd) {
-          clusterEnd = blocks[cursor].visibleEnd;
-        }
-        cursor++;
-      }
-      final cluster = blocks.sublist(clusterStart, cursor);
-      final columnEnds = <int>[];
-      var maxColumns = 1;
-      for (final block in cluster) {
-        var column = 0;
-        while (column < columnEnds.length &&
-            columnEnds[column] > block.visibleStart) {
-          column++;
-        }
-        if (column == columnEnds.length) {
-          columnEnds.add(block.visibleEnd);
-        } else {
-          columnEnds[column] = block.visibleEnd;
-        }
-        block.column = column;
-        maxColumns = maxColumns < column + 1 ? column + 1 : maxColumns;
-      }
-      for (final block in cluster) {
-        block.maxColumns = maxColumns;
-      }
-    }
-    return blocks;
-  }
-}
-
-class _TimelineAllDayItem {
-  const _TimelineAllDayItem({
-    required this.title,
-    required this.tint,
-    required this.onTap,
-    this.task,
-  });
-
-  final String title;
-  final Color tint;
-  final VoidCallback onTap;
-  final Task? task;
-}
-
-class _TimelineAllDayChip extends StatelessWidget {
-  const _TimelineAllDayChip({required this.item, required this.largeFont});
-
-  final _TimelineAllDayItem item;
-  final bool largeFont;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final background = Color.alphaBlend(
-      item.tint.withValues(alpha: 0.14),
-      palette.surface,
-    );
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(5),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: item.onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: item.tint, width: 2)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
-            child: Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: palette.ink,
-                fontSize: largeFont ? 12 : 11,
-                fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Container(height: 1.5, color: palette.highRed),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
+          ],
+        );
+      },
+    );
+    return SizedBox(
+      key: ValueKey('timeline-day-${isoDate(day)}'),
+      height: height,
+      child: onScheduleDrop == null
+          ? grid
+          : _TimelineDropGrid(
+              day: day,
+              hourHeight: hourHeight,
+              firstHour: firstHour,
+              lastHour: lastHour,
+              onDrop: onScheduleDrop!,
+              child: grid,
             ),
-          ),
-        ),
-      ),
     );
   }
-}
 
-class _TimelineBlockChip extends StatelessWidget {
-  const _TimelineBlockChip({
-    required this.block,
-    required this.largeFont,
-    required this.onTap,
-  });
-
-  final _TimelineBlock block;
-  final bool largeFont;
-  final VoidCallback onTap;
-
-  Color _tint(QhPalette palette) {
-    final task = block.task;
-    if (task != null) {
-      return switch (task.priority) {
-        TaskPriority.high => palette.highRed,
-        TaskPriority.medium => palette.amber,
-        TaskPriority.low => palette.primary,
-        TaskPriority.none => palette.green,
-      };
+  List<List<_TimedItem>> _blocks(double height, bool large) {
+    final items = <_TimedItem>[];
+    for (final entry in entries) {
+      final piece = entry.segment(day);
+      if (piece == null) continue;
+      final start = math.max(piece.start, firstHour * 60);
+      final end = math.min(piece.end, (lastHour + 1) * 60);
+      if (end <= start) continue;
+      final h = math.max(large ? 42.0 : 28.0, (end - start) * hourHeight / 60);
+      final top = math.min(
+        height - h,
+        (start - firstHour * 60) * hourHeight / 60,
+      );
+      items.add(_TimedItem(entry, start, end, piece.label, top, h));
     }
-    return colorFromHex(block.event?.color ?? '', fallback: palette.violet);
+    items.sort((a, b) {
+      final time = a.top.compareTo(b.top);
+      if (time != 0) return time;
+      final duration = b.height.compareTo(a.height);
+      return duration != 0 ? duration : a.entry.key.compareTo(b.entry.key);
+    });
+    final groups = <List<_TimedItem>>[];
+    var bottom = -1.0;
+    for (final item in items) {
+      if (item.top >= bottom) groups.add([]);
+      groups.last.add(item);
+      bottom = math.max(bottom, item.top + item.height);
+    }
+    return groups;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final tint = _tint(palette);
-    final background = Color.alphaBlend(
-      tint.withValues(alpha: 0.14),
-      palette.surface,
-    );
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(5),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: tint, width: 2)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(5, 4, 5, 4),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Text(
-                block.title,
-                maxLines: largeFont ? 4 : 1,
-                overflow: largeFont ? TextOverflow.clip : TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: palette.ink,
-                  fontSize: largeFont ? 12 : 11,
-                  height: largeFont ? 16 / 12 : 13 / 11,
+  Iterable<Widget> _position(
+    BuildContext context,
+    List<_TimedItem> group,
+    double width,
+    bool large,
+    QhPalette palette,
+  ) sync* {
+    final slots = <double>[];
+    for (final item in group) {
+      int column = slots.indexWhere((end) => end <= item.top);
+      if (column < 0) {
+        column = slots.length;
+        slots.add(0);
+      }
+      item.column = column;
+      slots[column] = item.top + item.height;
+    }
+    final col = (width - 4) / slots.length;
+    if (slots.length > 1 && (col < (large ? 112 : 74) || slots.length > 2)) {
+      final first = group.first;
+      yield Positioned(
+        top: first.top,
+        left: 2,
+        right: 2,
+        height: slots.reduce(math.max) - first.top - 1,
+        child: Material(
+          color: palette.primarySoft,
+          borderRadius: BorderRadius.circular(QhRadii.sm),
+          child: InkWell(
+            key: ValueKey('timeline-stack-${isoDate(day)}-${first.start}'),
+            onTap: () => onDetails(day, group.map((x) => x.entry).toList()),
+            child: Center(
+              child: Semantics(
+                label: '${first.label}，${group.length} 项，查看全部',
+                child: Text(
+                  width < 44 || large ? '${group.length}' : '${group.length} 项',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.primary),
                 ),
               ),
             ),
           ),
         ),
+      );
+      return;
+    }
+    for (final item in group) {
+      final task = item.entry.task;
+      final chip = _block(context, item, col, palette);
+      yield Positioned(
+        top: item.top,
+        left: 2 + item.column * col,
+        width: math.max(0.0, col - 1),
+        height: item.height - 1,
+        child: task != null && onScheduleDrop != null
+            ? calendarScheduleDraggable(context, task, chip)
+            : chip,
+      );
+    }
+  }
+
+  Widget _block(
+    BuildContext context,
+    _TimedItem item,
+    double width,
+    QhPalette palette,
+  ) {
+    final entry = item.entry;
+    final task = entry.task;
+    final tint = task == null
+        ? colorFromHex(entry.event!.color, fallback: palette.violet)
+        : switch (task.priority) {
+            TaskPriority.high => palette.highRed,
+            TaskPriority.medium => palette.amber,
+            TaskPriority.low => palette.primary,
+            TaskPriority.none => palette.green,
+          };
+    final tight = width < 78;
+    final scale = MediaQuery.textScalerOf(context);
+    final font = tight
+        ? 12.0
+        : width < 130
+        ? 13.0
+        : 15.0;
+    final line = scale.scale(font) * 1.3;
+    final showTime =
+        item.height - 7 >= line + scale.scale(11) * 1.35 && width >= 42;
+    final lines =
+        ((item.height - 6 - (showTime ? scale.scale(11) * 1.35 : 0)) / line)
+            .floor()
+            .clamp(1, 3);
+    final color = Color.alphaBlend(
+      tint.withValues(alpha: task?.completed == true ? .075 : .14),
+      palette.surface,
+    );
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(5),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: true,
+        label: '${entry.title}，${item.label}${task == null ? '，只读外部日程' : ''}',
+        child: InkWell(
+          onTap: () =>
+              task == null ? onExternalTap(entry.event!) : onOpenTask(task),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: tint, width: 2)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tight ? 2 : 6,
+                vertical: 2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  Flexible(
+                    child: Text(
+                      entry.title,
+                      maxLines: lines,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: font,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        decoration: task?.completed == true
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                  ),
+                  if (showTime)
+                    Row(
+                      children: [
+                        if (task == null && !tight)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 2),
+                            child: Icon(Symbols.lock_rounded, size: 12),
+                          ),
+                        Expanded(
+                          child: Text(
+                            tight ? formatWallTime(item.start) : item.label,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.3,
+                              color: palette.mutedStrong,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _TimelineBlock {
-  _TimelineBlock({
-    required this.start,
-    required this.end,
-    required this.visibleStart,
-    required this.visibleEnd,
-    required this.title,
-    this.task,
-    this.event,
-  });
-
-  final int start;
-  final int end;
-  final int visibleStart;
-  final int visibleEnd;
-  final String title;
-  final Task? task;
-  final ExternalEvent? event;
+class _TimedItem {
+  _TimedItem(
+    this.entry,
+    this.start,
+    this.end,
+    this.label,
+    this.top,
+    this.height,
+  );
+  final _CalendarAgendaEntry entry;
+  final int start, end;
+  final String label;
+  final double top, height;
   int column = 0;
-  int maxColumns = 1;
 }

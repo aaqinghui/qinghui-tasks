@@ -180,6 +180,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await gesture.moveTo(target);
     await tester.pump(const Duration(milliseconds: 100));
+    final preview = find.byKey(const ValueKey('calendar-drop-preview'));
+    expect(preview, findsOneWidget);
+    expect(
+      find.descendant(of: preview, matching: find.textContaining('12:00')),
+      findsOneWidget,
+    );
+    expect(repository.findById(task.id)!.dueTimeMinutes, isNull);
     await gesture.up();
     await tester.pumpAndSettle();
 

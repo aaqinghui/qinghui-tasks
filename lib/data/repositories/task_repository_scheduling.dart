@@ -23,6 +23,7 @@ class TaskScheduleUndo {
     this.originalEndDateOverride,
     this.originalOccurrenceOverride,
     this.afterOrganizationSignature = '',
+    this.afterTask,
   });
 
   final String taskId;
@@ -37,6 +38,7 @@ class TaskScheduleUndo {
   final Object? originalEndDateOverride;
   final Map<String, Object?>? originalOccurrenceOverride;
   final String afterOrganizationSignature;
+  final Task? afterTask;
 }
 
 extension TaskRepositoryScheduling on TaskRepository {
@@ -46,6 +48,7 @@ extension TaskRepositoryScheduling on TaskRepository {
   /// signature so a later edit or sync cannot be silently rolled back.
   ({Task task, TaskScheduleUndo undo})? scheduleTaskInterval({
     required String taskId,
+    Task? expected,
     String? occurrenceDate,
     required DateTime start,
     required int durationMinutes,
@@ -68,6 +71,11 @@ extension TaskRepositoryScheduling on TaskRepository {
     return _database.transaction(() {
       final current = findById(taskId);
       if (current == null || current.deleted || current.purged) return null;
+      if (expected != null &&
+          (expected.id != taskId ||
+              !_sameTaskRevision(current, expected, occurrenceDate))) {
+        return null;
+      }
       if (occurrenceDate != null && occurrenceDate.isNotEmpty) {
         if (!current.repeats) return null;
         final originalDate = parseIsoDate(occurrenceDate);
@@ -90,6 +98,7 @@ extension TaskRepositoryScheduling on TaskRepository {
             taskId: taskId,
             occurrenceDate: occurrenceDate,
             originalOccurrenceOverride: original,
+            afterTask: expected == null ? null : updated,
             afterOrganizationSignature: _organizationSignature(updated),
           ),
         );
@@ -112,6 +121,7 @@ extension TaskRepositoryScheduling on TaskRepository {
           dueTimeMinutes: before.dueTimeMinutes,
           endDate: before.endDate,
           endTimeMinutes: before.endTimeMinutes,
+          afterTask: expected == null ? null : updated,
           afterOrganizationSignature: _organizationSignature(updated),
         ),
       );

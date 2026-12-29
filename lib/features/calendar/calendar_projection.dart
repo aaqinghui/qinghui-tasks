@@ -114,13 +114,14 @@ extension _CalendarProjection on _CalendarPageState {
     DateTime rangeStart,
     DateTime rangeEnd, {
     required List<Task> tasks,
+    bool exclusiveMidnight = false,
   }) {
     final start = dateOnly(rangeStart);
     final end = dateOnly(rangeEnd);
     final listKey = _projectedListKeys[tasks];
     final cacheKey = listKey == null
         ? null
-        : '$listKey|${isoDate(start)}|${isoDate(end)}';
+        : '$listKey|${isoDate(start)}|${isoDate(end)}|$exclusiveMidnight';
     final cached = cacheKey == null ? null : _tasksByDateCache[cacheKey];
     if (cached != null) return cached;
     final map = <DateTime, List<Task>>{};
@@ -128,7 +129,9 @@ extension _CalendarProjection on _CalendarPageState {
       final rawStart = task.dueDate ?? task.endDate;
       if (rawStart == null) continue;
       final first = dateOnly(rawStart);
-      final rawEnd = task.endDate == null ? first : dateOnly(task.endDate!);
+      final rawEnd = exclusiveMidnight
+          ? (_lastCalendarDay(task) ?? first)
+          : (task.endDate == null ? first : dateOnly(task.endDate!));
       final last = rawEnd.isBefore(first) ? first : rawEnd;
       var day = first.isBefore(start) ? start : first;
       final stop = last.isAfter(end) ? end : last;

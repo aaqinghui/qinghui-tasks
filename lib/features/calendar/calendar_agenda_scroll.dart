@@ -15,8 +15,9 @@ mixin _AgendaScroll on ConsumerState<_CalendarAgendaList> {
   DateTime? _requested;
   double _extent(DateTime day) {
     final box = _sections[day]?.currentContext?.findRenderObject();
-    if (box is RenderSliver && box.attached)
+    if (box is RenderSliver && box.attached) {
       return box.geometry?.scrollExtent ?? 0;
+    }
     return 0;
   }
 
@@ -35,8 +36,9 @@ mixin _AgendaScroll on ConsumerState<_CalendarAgendaList> {
         widget.week ||
         _seeking ||
         !_scroll.hasClients ||
-        _dates.isEmpty)
+        _dates.isEmpty) {
       return;
+    }
     final pos = _scroll.offset.clamp(0.0, _scroll.position.maxScrollExtent);
     var top = 0.0;
     var result = _dates.first;
@@ -128,8 +130,9 @@ mixin _AgendaScroll on ConsumerState<_CalendarAgendaList> {
                 (t) =>
                     (t.dueDate ?? t.endDate ?? first).isBefore(first) &&
                     !(t.endDate ?? t.dueDate ?? first).isBefore(first),
-              )))
+              ))) {
         within = 0;
+      }
     }
     locate(
       widget.week ? widget.rangeStart : d,

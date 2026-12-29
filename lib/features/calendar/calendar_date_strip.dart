@@ -6,6 +6,7 @@ part of 'calendar_page.dart';
 class _CalendarDateStrip extends StatefulWidget {
   const _CalendarDateStrip({
     required this.days,
+    required this.today,
     required this.selectedDate,
     required this.tasksByDate,
     required this.onSelect,
@@ -16,6 +17,7 @@ class _CalendarDateStrip extends StatefulWidget {
   });
 
   final List<DateTime> days;
+  final DateTime today;
   final DateTime selectedDate;
   final Map<DateTime, List<Task>> tasksByDate;
   final ValueChanged<DateTime> onSelect;
@@ -83,7 +85,7 @@ class _CalendarDateStripState extends State<_CalendarDateStrip>
     );
     Widget cell(DateTime date) {
       final selected = date == widget.selectedDate;
-      final today = date == dateOnly(DateTime.now());
+      final today = date == dateOnly(widget.today);
       final marked =
           (widget.tasksByDate[date]?.isNotEmpty ?? false) ||
           (widget.eventsOn?.call(date).isNotEmpty ?? false);
@@ -175,6 +177,13 @@ class _CalendarDateStripState extends State<_CalendarDateStrip>
           child: LayoutBuilder(
             builder: (context, box) {
               final width = box.maxWidth / count;
+              if (!widget.continuous) {
+                return Row(
+                  children: [
+                    for (final day in widget.days) Expanded(child: cell(day)),
+                  ],
+                );
+              }
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 dragStartBehavior: DragStartBehavior.down,
@@ -186,20 +195,13 @@ class _CalendarDateStripState extends State<_CalendarDateStrip>
                 },
                 onHorizontalDragUpdate: (details) {
                   _travel += details.primaryDelta ?? 0;
-                  if (widget.continuous)
+                  if (widget.continuous) {
                     _shift.value = _origin + _travel / width;
+                  }
                 },
                 onHorizontalDragCancel: () => _settle(0),
                 onHorizontalDragEnd: (details) {
                   final speed = details.primaryVelocity ?? 0;
-                  if (!widget.continuous) {
-                    _settle(
-                      _travel.abs() >= QhControl.calendarSwipe
-                          ? (_travel < 0 ? 1 : -1)
-                          : 0,
-                    );
-                    return;
-                  }
                   final carry = _travel.abs() > width * .35 && speed.abs() > 650
                       ? (speed * .095 / width).clamp(-7.0, 7.0)
                       : 0.0;

@@ -3,13 +3,59 @@
 // TaskController through calendar_scheduling.dart conflict projections.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
+
+import '../../application/task_action_scope.dart';
+import '../../data/database/sync_ledger.dart';
 
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/calendar_scheduling.dart';
 import '../../domain/services/local_date.dart';
+
+/// In addition to the account, invalidate a pending command when the same
+/// SQLite database is rebound to a different destination or generation.
+class CalendarActionScope extends TaskActionScope {
+  CalendarActionScope(super.container) {
+    _lease = repository.ledger.lease;
+  }
+  late final SyncLease _lease;
+
+  @override
+  bool get current => super.current && repository.ledger.lease == _lease;
+}
+
+/// Session and source snapshot belonging to the actual pointer-down task.
+class CalendarScheduleDrag {
+  CalendarScheduleDrag(this.task);
+  final Task task;
+  late TaskActionScope scope;
+}
+
+/// A drag is only accepted by the data space in which the gesture began.
+typedef ScheduleDrop =
+    Future<void> Function(CalendarScheduleDrag drag, DateTime day, int minutes);
+
+Widget calendarScheduleDraggable(
+  BuildContext context,
+  Task task,
+  Widget child,
+) {
+  final drag = CalendarScheduleDrag(task);
+  return LongPressDraggable<CalendarScheduleDrag>(
+    data: drag,
+    maxSimultaneousDrags: 1,
+    dragAnchorStrategy: pointerDragAnchorStrategy,
+    onDragStarted: () => drag.scope = CalendarActionScope(
+      ProviderScope.containerOf(context, listen: false),
+    ),
+    feedback: CalendarScheduleDragFeedback(title: task.title),
+    childWhenDragging: Opacity(opacity: .35, child: child),
+    child: child,
+  );
+}
 
 /// Result returned by the scheduling slot picker.
 class CalendarSchedulePickerResult {
@@ -187,13 +233,7 @@ class _CalendarSchedulingControlsState
                       ),
                       onPressed: () => widget.onChoose(task),
                     );
-                    return LongPressDraggable<Task>(
-                      data: task,
-                      dragAnchorStrategy: pointerDragAnchorStrategy,
-                      feedback: CalendarScheduleDragFeedback(title: task.title),
-                      childWhenDragging: Opacity(opacity: 0.35, child: chip),
-                      child: chip,
-                    );
+                    return calendarScheduleDraggable(context, task, chip);
                   },
                 ),
               ),

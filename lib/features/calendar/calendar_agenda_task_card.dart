@@ -12,7 +12,7 @@ class _CalendarAgendaEntry {
 
   String get key => task != null
       ? 'task-${task!.id}-${task!.occurrenceDate ?? ''}'
-      : 'event-${event!.id}';
+      : 'event-${event!.subscriptionId}-${event!.id}';
   int get timeMinutes =>
       task?.dueTimeMinutes ??
       task?.endTimeMinutes ??
@@ -57,8 +57,10 @@ class _CalendarAgendaList extends ConsumerStatefulWidget {
     required this.emptyMessage,
     this.week = false,
     this.sourcePending = false,
+    this.onOpen,
   });
   final _CalendarPageState owner;
+  final ValueChanged<Task>? onOpen;
   final DateTime selected;
   final int revision;
   final bool week, sourcePending;
@@ -100,8 +102,9 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
     super.didUpdateWidget(old);
     if (old.rangeStart != widget.rangeStart ||
         old.revision != widget.revision ||
-        old.completedMode != widget.completedMode)
+        old.completedMode != widget.completedMode) {
       _cancelMoves();
+    }
     _restoreWindow(old);
   }
 
@@ -118,8 +121,9 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
       if (last.isBefore(start) || first.isAfter(end)) return;
       final group = result.putIfAbsent(first, _AgendaDay.new);
       if (item.task?.completed == true) {
-        if (widget.completedMode != CompletedDisplayMode.hide)
+        if (widget.completedMode != CompletedDisplayMode.hide) {
           group.completed.add(item);
+        }
         return;
       }
       group.rows.add(item);
@@ -134,18 +138,7 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
 
     for (final task in _agendaTasks()) {
       final raw = task.dueDate ?? task.endDate;
-      final last = task.endDate;
-      final midnight =
-          raw != null &&
-          last != null &&
-          last.isAfter(raw) &&
-          task.dueTimeMinutes != null &&
-          task.endTimeMinutes == 0;
-      put(
-        _CalendarAgendaEntry.task(task),
-        raw,
-        midnight ? addCalendarDays(last, -1) : last,
-      );
+      put(_CalendarAgendaEntry.task(task), raw, _lastCalendarDay(task));
     }
     for (final event in widget.events) {
       put(_CalendarAgendaEntry.event(event), event.startDate, event.endDate);
@@ -336,7 +329,9 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
       showDate: true,
       groupDate: date == null ? null : isoDate(date),
       tagNames: widget.tagNames,
-      onTap: () => showTaskEntry(context, task),
+      onTap: () => widget.onOpen != null
+          ? widget.onOpen!(task)
+          : showTaskEntry(context, task),
       onLongPress: () => showTaskEntry(context, task),
       onToggle: () => _toggle(task),
       completing: source && !task.completed,
