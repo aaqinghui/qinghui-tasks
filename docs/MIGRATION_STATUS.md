@@ -9,6 +9,11 @@
 - [日期边界](../test/local_task_projection_test.dart)、[侧栏和日程](../test/occurrence_ui_test.dart)、[桌面快照](../test/widget_snapshot_test.dart)共 4 项回归先失败，修正后通过。另覆盖[桌面卡片跨日](../test/desktop_projection_test.dart)。
 - 71 项定向测试通过。`./scripts/check.sh` 和 `./scripts/check-ohos.sh` 通过，官方 Flutter 和鸿蒙 CPF 静态分析均无问题，各通过 1,240 项主机测试。未配置密钥，跳过助手在线测试。未打包、安装或启动设备。
 
+## 12 月 29 日 矩阵个人规则与助手调优设计
+
+- 基于 `12687486` 编写[产品需求](MATRIX_RULES_PRD.md)和[实施方案](MATRIX_RULES_IMPLEMENTATION.md)。以八条合成任务约定默认、截止优先和助手草稿的归属与换格结果，覆盖多方案、例外、长短期、预览、解释、恢复、个人同步及备份。
+- 仅交付设计。现有矩阵仍按中高优先级和排期提前 3 天判断，未增加工具或改动任务。文档列出的实现、三通道往返和设备验收均待执行。
+
 ## 12 月 29 日 简约月历圆点
 
 - 需求与基线。只改简约月历，上方看哪些天有安排，选日后在下方查看明细。基线 `7a469801` 的 `calendar_month_view.dart:82` 复用了日程月历的标记，`calendar_month_grid.dart:579` 空间充足时画条，空间不足时只取前三项，会漏掉排在连续同色事项之后的其他颜色。
