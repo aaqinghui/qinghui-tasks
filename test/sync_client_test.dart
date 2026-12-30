@@ -214,6 +214,10 @@ void main() {
   );
 
   test('reads expanded read-only external events', () async {
+    // The fixture is 09:00 in Shanghai. Pin the viewer independently of
+    // the machine running the tests, then check the same instant in UTC.
+    addTearDown(resetSystemTimezoneForTesting);
+    configureSystemTimezone('Asia/Shanghai');
     late Uri captured;
     final client = QinghuiSyncClient(
       client: MockClient((request) async {
@@ -268,7 +272,7 @@ void main() {
       'to': '2027-01-02',
       'startUtc': DateTime(2026, 12, 1).toUtc().toIso8601String(),
       'endUtc': DateTime(2027, 1, 1).toUtc().toIso8601String(),
-      'viewerZone': systemTimezoneId(),
+      'viewerZone': 'Asia/Shanghai',
     });
     expect(events.single.title, '评审');
     expect(events.single.covers(DateTime(2026, 12, 20)), isTrue);
@@ -282,6 +286,24 @@ void main() {
     expect(events.single.url, 'https://calendar.example.com/event-1');
     expect(events.single.sourceName, '项目团队');
     expect(events.single.recurring, isTrue);
+    expect(events.single.endTimeMinutes, 10 * 60);
+    expect(events.single.startUtc, DateTime.utc(2026, 12, 20, 1));
+    expect(events.single.endUtc, DateTime.utc(2026, 12, 20, 2));
+
+    configureSystemTimezone('Etc/UTC');
+    final utc = await client.fetchExternalEvents(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+    expect(captured.queryParameters['viewerZone'], 'Etc/UTC');
+    expect(utc.single.startUtc, events.single.startUtc);
+    expect(utc.single.endUtc, events.single.endUtc);
+    expect(utc.single.startTimeMinutes, 60);
+    expect(utc.single.endTimeMinutes, 2 * 60);
+    expect(utc.single.timezone, 'Asia/Shanghai');
   });
 
   test(
