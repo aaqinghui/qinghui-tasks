@@ -4,7 +4,7 @@
 
 ## Flutter 应用
 
-从干净的 `main` 准备候选版本。在 `pubspec.yaml` 设置递增版本，核对每个平台的应用身份、签名、版本号和现有数据的升级路径。旧 Android 包与 Flutter 包可能同名且数据库不同，必须先做可恢复备份和升级验收。运行 `./scripts/check-all.sh` 后使用 `./scripts/package-flutter.sh` 构建 Android 和鸿蒙候选包，iOS 依照 [CocoaPods 约定](adr/0004-ios-cocoapods.md)。验证真机安装、签名和校验值后再决定发布。原生历史版本见 [Releases](https://github.com/aaqinghui/qinghui-tasks/releases)。
+从干净的 `main` 准备候选版本。在 `pubspec.yaml` 设置递增版本，同步“关于清辉清单”、鸿蒙 `ohos/AppScope/app.json5` 及 iOS 分享和小组件扩展的三套配置。Android 与 iOS 主应用跟随 Flutter 版本，鸿蒙版本码单独递增。核对每个平台的应用身份和签名。原生 Android 1.11.0 与当前 Flutter 包名相同且数据库不同，必须先做[可恢复备份和升级验收](HANDOFF.md)。运行 `./scripts/check-all.sh` 后使用 `./scripts/package-flutter.sh` 构建 Android 和鸿蒙候选包，iOS 依照 [CocoaPods 约定](adr/0004-ios-cocoapods.md)。验证真机安装、签名和校验值后再决定发布。原生历史版本见 [Releases](https://github.com/aaqinghui/qinghui-tasks/releases)。
 
 ## 服务端、CLI 与 Skill
 
