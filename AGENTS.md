@@ -2,11 +2,17 @@
 
 本文件是常驻规则。实现或审查前先判断任务是否涉及 UI、数据、原生能力或工具链，只读对应文档。
 
+## 从一句需求开始
+
+- 先辨清用户要的是解释、调研、原型、方案、实现还是合并。问原因只解释，只读请求不改文件。已授权的连续工作做到约定终点，无需逐阶段再请示。推送、发布、安装和破坏性操作分别确认授权。
+- 新能力、行为含糊或跨模块变更先用 [产品规划技能](.agents/skills/qinghui-product-planning/SKILL.md)。明确小改动直接执行，缺陷先复现，延续任务先看最新交接。详见[工作流与验收示例](docs/AI_DEVELOPMENT.md)。不支持技能自动加载的客户端直接按链接读 Markdown 即可。
+- 默认自行决定可逆且符合既有约定的细节。主流程分歧、不可恢复的数据影响或隐私授权不清时，先查证，再一次问清真正影响结果的选择，附推荐理由。其余独立工作继续。
+
 ## 1. 工作方式
 
-- 每次新增或修改功能时，先按[功能数据同步开发规范](docs/SYNC_DEVELOPMENT.md)识别持久化数据和操作。即使需求未提同步，也在同一变更内实现 HTTP 与 S3 双向同步、检查个人备份兼容并验证另一端结果。隐私资料按授权分组处理，设备专属或纯显示项记录排除理由。缺一端不能报完工。
+- 每次新增或修改功能时，先按[功能数据同步开发规范](docs/SYNC_DEVELOPMENT.md)识别持久化数据和操作。即使需求未提同步，也对可跨端业务数据在同一变更内实现 HTTP、S3 与 WebDAV 双向同步、检查个人备份兼容并验证另一端结果。隐私资料按授权分组处理，设备专属或纯显示项记录排除理由。缺一端不能报完工。
 
-- 连续实现默认直接推进，范围不清或涉及不可逆删除时再询问。调研、评审只读；实现才改文件。
+- 连续实现默认直接推进，遇到影响交付范围的歧义或不可逆删除时再询问。调研、评审只读；实现才改文件。
 - 每个独立变更形成一个逻辑提交。提交信息使用英文 Conventional Commits，例如 `feat(tasks): 支持左滑删除`、`fix(android): 修复提醒恢复`、`docs: 更新迁移记录`、`test(data): 覆盖事务重放`。类型和 scope 用英文，冒号后的描述可用中文；不要用“修复：”“文档：”作为类型。
 - 不提交凭据、个人任务、截图、签名材料、构建产物或 `.dart_tool`。不推送、不改写已有提交。
 - 修改前核对 `pwd`、`git status --short --branch`、`git worktree list`。主检出只用于合并和发布，不直接在 `main` 改动；从最新 `main` 用 `python3 tools/agent_worktree.py start "<type>/<slug>"` 创建独立 worktree（默认位于仓库同级 `../worktree/<repo>/<slug>`，不依赖 Codex），进入后运行 `python3 tools/agent_worktree.py check`。已在合规独立树（含宿主托管的外部树）则直接沿用，不覆盖用户已有修改。见 [docs/BRANCHING.md](docs/BRANCHING.md)。
@@ -53,10 +59,12 @@
 - 助手运行包源码在 `tools/agent-runtime/`；改动后运行 `./scripts/fetch-agent-runtime.sh` 重新生成并提交 `assets/agent/index.html`，`./scripts/check.sh` 与 `./scripts/package-flutter.sh` 会自动构建。不要手改压缩产物。
 - 共享规则修改顺序：先改 `design/tokens.json`、`design/parity/control-policy.json`、`behavior-vectors.json`、`interaction-rules.json`，再运行对应 Dart 生成器或测试，不手改生成文件。测试样例不得通过删减数量、跳过或用弱断言绕过；行为向量文件保持完整共享契约，修改须经明确评审并同步更新校验摘要。
 - 凭据、`.env`、数据库、签名材料、安装包不得入库；`scripts/check_privacy.sh` 依赖缺失或扫描失败会直接失败，修复工具链而不是忽略错误。
-- 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。
+- 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。仅要求提交不等于批准派遣外部评审。若缺授权或审查者，先完成实现和自查，标为待审。已有同一任务的独审结果时核实修复并复验，不循环派审。
 - 完成状态写 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)，明确区分源码、自动测试、构建和设备证据。
 
 ## 5. AI 开发工具
+
+- 在仓库根运行 `python3 tools/ai_change_plan.py --base main` 预查累积差异与主干交叉点。工具只列建议。授权验证后可按[执行与接续](docs/AI_DEVELOPMENT.md#run)运行适用检查并记录进度。检查通过仍需按用户行为验收。主干已前移时按[合并流程](docs/AI_DEVELOPMENT.md#integration)核对实际组合树。
 
 - Codex 项目配置位于 `.codex/config.toml`，启用内置 Dart/Flutter MCP（分析、测试、诊断、运行状态和 Widget 检查）。客户端通用配置位于 `.mcp.json`。
 - 项目技能位于 `.agents/skills/`。先读任务对应技能，不把所有规则重复加载。
