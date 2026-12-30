@@ -163,9 +163,11 @@ def verify(args, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="main")
-    parser.add_argument("--intent", choices=("auto", "explain", "design", "fix", "feature"),
+    parser.add_argument("--intent", choices=("auto", "explain", "design", "fix", "feature", "strategy"),
                         default="auto")
     parser.add_argument("--through", choices=("verify", "commit", "merge"), default="verify")
+    parser.add_argument("--decision", help="Check a decision JSON file or - before proceeding")
+    parser.add_argument("--previous", help="Previous decision JSON for a change of assumptions")
     parser.add_argument("--cross-module", action="store_true")
     parser.add_argument("--review", action="store_true", help="Reflect explicit review permission")
     parser.add_argument("--allow-image", action="store_true")
@@ -176,17 +178,50 @@ def main():
     active = args.run or args.resume or args.tls_only
     if args.intent in ("explain", "design") and active:
         parser.error("只读或方案阶段不启动检查")
+    machine = args.json or args.summary
+    # A previous green check must never stand in for this decision record.
+    if args.intent == "strategy" and not args.decision:
+        if machine:
+            print(json.dumps({"decision_structure": "missing", "status": "blocked",
+                              "next": "compare"}))
+        if machine or active or args.previous is not None:
+            parser.error("重要选型先用 --decision 核对目标、约束、现有路径和备选依据")
+        print("NEXT compare 先查现有能力与不改的结果，再用相同标准比较路线。")
+        return 0
+    if args.previous is not None and args.decision is None:
+        parser.error("--previous 需要 --decision")
     try:
+        decision = None
+        if args.decision is not None:
+            from ai_decision import check
+            decision = check(args.decision, args.previous)
+            if not machine:
+                print("DECISION", decision, "仅核对结构，未确认事实、授权或实现")
+        if args.intent == "strategy" and not active:
+            if not machine:
+                print("NEXT assess 核实证据和反例，说明会改变结论的条件。授权范围不变。")
+                return 0
+            # A pre-project assessment needs neither Git nor a checkout. Inside
+            # one, preserve the full schema and surface real errors (bad refs,
+            # inaccessible repositories) instead of masking them as success.
+            cwd = Path.cwd()
+            if not os.environ.get("GIT_DIR") and not any(
+                    (p / ".git").exists() for p in (cwd, *cwd.parents)):
+                print(json.dumps({"scope": "decision-only", "decision_structure": decision,
+                                  "next": "assess", "status": "not-run"}))
+                return 0
+        if args.intent in ("explain", "design") and not machine:
+            print("NEXT", args.intent, "只读核对现状，交付解释或方案，不执行变更。")
+            return 0
         os.chdir(os.fsdecode(git("rev-parse", "--show-toplevel").strip()))
         if args.tls_only:
             return tls()
         result = plan(args.base, args.cross_module)
-        if args.json or args.summary:
+        if machine:
             data = summary(result) if args.summary else result
+            if decision:
+                data["decision_structure"] = decision
             print(json.dumps(data, ensure_ascii=True, indent=2))
-            return 0
-        if args.intent in ("explain", "design"):
-            print("NEXT", args.intent, "只读核对现状，交付解释或方案，不执行变更。")
             return 0
         print(f"改动 {result['count']} 个路径，交叉 {len(result['overlap'])} 个。")
         for name in result["overlap"]:

@@ -47,7 +47,7 @@ fi
         r = subprocess.run([sys.executable, "-B", str(RUN), *args], cwd=self.root,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
-        return r.stdout
+        return r.stdout + r.stderr if code else r.stdout
 
     def test_read_only_and_plan_do_not_launch_checks(self):
         for intent in ("explain", "design"):
@@ -128,6 +128,34 @@ fi
     def test_deployment_needs_explicit_execution(self):
         self.write("Dockerfile", "FROM scratch\n")
         self.assertIn("NEXT image-pending", self.invoke("--run", code=4))
+
+    def test_strategy_machine_modes_cannot_replay_passing_checks_without_a_record(self):
+        self.invoke("--run")
+        before = (self.root / "log").read_bytes()
+        for flag in ("--summary", "--json"):
+            with self.subTest(flag=flag):
+                args = [sys.executable, "-B", str(RUN), "--intent", "strategy", flag]
+                r = subprocess.run(args, cwd=self.root, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn("--decision", r.stderr)
+                blocked = json.loads(r.stdout)
+                self.assertEqual(blocked["decision_structure"], "missing")
+                self.assertEqual(blocked["status"], "blocked")
+                self.assertNotIn("passed", blocked)
+                sample = RUN.parent.parent / ".agents/skills/qinghui-product-planning/references/decision.example.json"
+                result = json.loads(self.invoke("--intent", "strategy", flag, "--decision", str(sample)))
+                self.assertEqual(result["decision_structure"], "compared")
+                self.assertIn("passed" if flag == "--summary" else "checks", result)
+        self.assertEqual((self.root / "log").read_bytes(), before)
+        self.assertEqual(json.loads(self.invoke("--summary"))["status"], "passed")
+
+    def test_resume_cannot_bypass_a_missing_route_comparison(self):
+        self.invoke("--run")
+        self.write("docs/premise.json", json.dumps({"mode": "open", "goal": "test"}))
+        output = self.invoke("--resume", "--intent", "strategy",
+                             "--decision", "docs/premise.json", code=2)
+        self.assertIn("proposal", output)
+        self.assertEqual((self.root / "log").read_text().count("check_privacy.sh"), 1)
 
     def test_empty_work_does_not_claim_delivery(self):
         (self.root / "lib/new.dart").unlink()

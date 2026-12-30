@@ -53,7 +53,8 @@ def areas_for(path):
         word in p for word in ("sync", "backup", "migration", "preferences", "database")
     ):
         areas.add("data")
-    if p in ("tools/ai_change_plan.py", "tools/test_ai_change_plan.py",
+    if p in ("tools/ai_decision.py", "tools/test_ai_decision.py",
+             "tools/ai_change_plan.py", "tools/test_ai_change_plan.py",
              "tools/ai_delivery.py", "tools/test_ai_delivery.py"):
         areas.add("workflow")
     if p.startswith(("tools/webdav-test-server/", "tool/webdav_tls_smoke_test.dart",
@@ -102,7 +103,8 @@ def plan(base, cross_module=False):
                        f"git diff --check {fork} HEAD", "./scripts/check_privacy.sh"])
     if "workflow" in areas:
         checks.extend(["python3 -B tools/test_ai_change_plan.py",
-                       "python3 -B tools/test_ai_delivery.py"])
+                       "python3 -B tools/test_ai_delivery.py",
+                       "python3 -B tools/test_ai_decision.py"])
     modules = set(areas) & {"app", "server", "admin", "cli"}
     if cross_module or len(modules) > 1 or "scripts/check-all.sh" in ours:
         checks.append("./scripts/check-all.sh")
