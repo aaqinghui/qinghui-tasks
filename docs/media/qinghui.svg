@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-labelledby="name desc">
+  <title id="name">清辉清单 · Qinghui Tasks</title>
+  <desc id="desc">一艘小帆船驶过清晨的湖面。记下待办，安排每一天。</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1=".7" x2=".95" y2="0">
+      <stop stop-color="#eff6ff"/><stop offset=".45" stop-color="#e4f1ff"/><stop offset="1" stop-color="#a7cefa"/>
+    </linearGradient>
+    <radialGradient id="dawn" cx=".75" cy=".59" r=".42" gradientTransform="translate(0 -.55) scale(1 2)">
+      <stop stop-color="#ffe5be"/><stop offset=".28" stop-color="#fff3dc"/><stop offset=".72" stop-color="#fffaf2" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="water" x1="0" x2=".1" y1="0" y2="1">
+      <stop stop-color="#c6e5ff"/><stop offset="1" stop-color="#85b3ef"/>
+    </linearGradient>
+    <linearGradient id="haze"><stop stop-color="#f2f7ff"/><stop offset=".28" stop-color="#eff6ff" stop-opacity=".96"/><stop offset=".57" stop-color="#edf5ff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ridge" x1=".1" x2="1" y1=".55" y2=".4">
+      <stop stop-color="#b5ceef"/><stop offset="1" stop-color="#5a88d1"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff8d9"/><stop offset="1" stop-color="#ffce8a"/></linearGradient>
+    <clipPath id="edge"><rect width="1280" height="420" rx="24"/></clipPath>
+    <path id="pine" d="M0 0l-5 14 3-2-6 12 4-2-6 13 8-2v6h4v-6l8 2-6-13 4 2-6-12 3 2Z"/>
+    <path id="bird" d="M0 0q10-2 16 5 5-10 18-12-12 4-17 16Q10 2 0 0Z"/>
+  </defs>
+  <g clip-path="url(#edge)">
+    <path fill="url(#sky)" d="M0 0h1280v420H0z"/>
+    <path fill="url(#dawn)" d="M0 0h1280v420H0z"/>
+    <circle cx="971" cy="178" r="103" fill="#fff8e7" opacity=".26"/>
+    <circle cx="971" cy="178" r="79" fill="#fff6d8" opacity=".4"/>
+    <circle cx="971" cy="178" r="61" fill="url(#sun)"/>
+    <g fill="#fff" opacity=".7">
+      <path d="M526 145q32-5 62-6 28-21 54-11 23-4 39 7l79 8Z"/>
+      <path d="M1038 104q41-6 65-5 19-18 48-8 17-2 30 7l55 6Z"/>
+      <path d="M853 195q39-5 75-5l63 4Z"/>
+    </g>
+    <path fill="#bed5ed" d="M345 253l166-33 61-22 29 4 51-16 39 13 29-6 56 26 84-13 43 10 26 10 58-2 67-28 45-9 53-26 86 24 42-7v132H345Z"/>
+    <path fill="url(#ridge)" d="M266 270l151-42 75 4 39-9 89 17 95-31 62 8 97 31 81 15 68-19 66-21 63-39 30-5 64-32 34-5v156H266Z"/>
+    <path fill="#6692d3" d="M340 251q109-27 217-5l77 9 66 15 87 7 56 17H340Z"/>
+    <path fill="#4777b9" d="M952 285q48-28 109-29t107-19l112-52v106Z"/>
+    <path fill="url(#water)" d="M0 281H1280V420H0z"/>
+    <path fill="#ffeac8" opacity=".75" d="M934 281h85l-24 8 40 4-93 5 52 3-84 5 41-7-37-4 49-4-45-3Z"/>
+    <g fill="none" stroke="#fff" stroke-linecap="round" opacity=".7">
+      <path d="M509 292h226m34-1h44m321 1h116M619 327h94m54 31h62m315-37h46m-95 46h117M508 379h153m49 12h41m174 10h62" stroke-width="2"/>
+      <path d="M864 313h107m21 1h51m-135 12h58m-134 53h136m-86 7h22m80-9h47" stroke-width="3"/>
+    </g>
+    <path fill="#92b6e5" d="M0 283h318l145-14 71 14 68 8 88 22-120-8-66 6-117-12H0Z"/>
+    <path fill="#638ccd" d="M0 344q166-44 321-19l103 7 62 16 67 11 42 18-138 13-146 30H0Z"/>
+    <path fill="#3c64a9" d="M1280 266l-58 16-34 20-95 8 66 9 121-3Z"/>
+    <g fill="#3c64a9">
+      <use href="#pine" transform="translate(1176 277) scale(.7)"/><use href="#pine" transform="translate(1191 262)"/><use href="#pine" transform="translate(1209 248) scale(1.2)"/><use href="#pine" transform="translate(1222 262) scale(.85)"/><use href="#pine" transform="translate(1240 229) scale(1.5)"/><use href="#pine" transform="translate(1269 200) scale(2.2)"/>
+    </g>
+    <path fill="#32558d" d="M1280 334l-52 22-61 18-77 32-49 14h239Z"/>
+    <g fill="#fff" opacity=".68">
+      <path d="M855 354l61-7 78 5-58 5Z"/><path d="M900 362l58-1 19 3-63 2Z"/>
+    </g>
+    <g transform="translate(883 230)">
+      <path d="M53 0v105" stroke="#2c4c88" stroke-width="3"/>
+      <path fill="#fff" d="M48 9L2 99q19-9 46-5Z"/>
+      <path fill="#dceaff" d="M48 9L30 95l18-1Z"/>
+      <path fill="#fff9ed" d="M58 29q21 22 37 71L58 95Z"/>
+      <path fill="#f59061" d="M54-1l-27 7 27 5Z"/>
+      <path fill="#294e91" d="M-8 103q44 7 117-2l-15 16q-23 5-83 1Z"/>
+      <path fill="#5479d4" d="M-8 103l60 5-12 11-29-1Z"/>
+      <path fill="#4e80c7" opacity=".5" d="M17 132l75-1-31 6-16-1-23 6 6-6Z"/>
+    </g>
+    <g fill="#365c99">
+      <use href="#bird" transform="translate(713 102) rotate(-7) scale(1.2)"/>
+      <use href="#bird" transform="translate(772 79) rotate(13) scale(.8)"/>
+      <use href="#bird" transform="translate(779 127) rotate(5) scale(.58)"/>
+    </g>
+    <path fill="url(#haze)" d="M0 0h1280v420H0z"/>
+    <g transform="translate(86 71)">
+      <rect width="60" height="60" rx="16" fill="#5479d4"/>
+      <g transform="scale(.555556)">
+        <rect x="22" y="20" width="64" height="68" rx="10" fill="white"/>
+        <path d="M34 54l11 11 26-27" fill="none" stroke="#5479d4" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"/>
+        <path d="M34 77h40" stroke="#b7c5e4" stroke-linecap="round" stroke-width="4"/>
+      </g>
+    </g>
+    <text x="168" y="109" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#4364ac" letter-spacing="4.2">QINGHUI TASKS</text>
+    <g transform="translate(420 82)">
+      <rect width="108" height="38" rx="10" fill="#dce9ff"/>
+      <text x="54" y="26" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="600" fill="#395997">v1.12.0</text>
+    </g>
+    <g font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+      <text x="81" y="235" font-size="88" font-weight="700" fill="#193967" letter-spacing="5">清辉清单</text>
+      <text x="86" y="306" font-size="34" fill="#39587e" letter-spacing="1">记下待办，安排每一天。</text>
+    </g>
+  </g>
+</svg>
