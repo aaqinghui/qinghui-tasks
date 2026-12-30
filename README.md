@@ -4,7 +4,7 @@
 
 **1.12.0 客户端发布准备中** · [更新日志](docs/releases/v1.12.0.md) · [升级与备份](docs/HANDOFF.md) · [发布前审查](docs/releases/v1.12.0-review.md)
 
-[历史发布包](https://github.com/aaqinghui/qinghui-tasks/releases)中的 Android 1.11.0 与当前 Flutter 客户端包名相同，数据库不同。请先保留旧端原始数据和应用外备份。旧版恢复路径未经验证前，请勿直接覆盖安装、卸载或清除数据。
+[历史发布包](https://github.com/aaqinghui/qinghui-tasks/releases)中的 Android 1.11.0 与当前 Flutter 客户端包名相同，数据库不同。1.12.0 增加旧库识别、应用内安全副本和首次迁移核对。真实签名覆盖安装尚未验证，请先保留原安装与应用外备份，不要卸载或清除数据。
 
 ## 产品与工具
 

@@ -64,6 +64,14 @@ class MainActivity : FlutterActivity() {
         DesktopBackground.attach(surfaceChannel!!)
         surfaceChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
+                // Only return sandbox locations. Native surfaces must not
+                // open either database or decide whether to merge accounts.
+                "nativeUpgradePaths" -> result.success(
+                    listOf(
+                        noBackupFilesDir.resolve("native-upgrade").absolutePath,
+                        getDatabasePath("qinghui_tasks.db").absolutePath,
+                    ),
+                )
                 "supportsHabitReminders" -> result.success(true)
                 "syncReminders" -> {
                     val plan = call.argument<String>("plan") ?: "[]"

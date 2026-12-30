@@ -280,6 +280,14 @@ class BackupService {
         continue;
       }
       final candidates = byName[name] ?? const <TaskTag>[];
+      // Deleted and re-created tags in the same backup are distinct ids.
+      // A tombstone never claims the active tag's name or revives its links.
+      if (tag.deleted &&
+          candidates.every((t) => sourceOwners[t.id] == tag.projectId)) {
+        mapping[tag.id] = tag.id;
+        byId[tag.id] = tag;
+        continue;
+      }
       final live = candidates.where((t) => !t.deleted).toList();
       if (candidates.isNotEmpty) {
         if (live.length != 1 || tag.deleted) {
@@ -849,15 +857,25 @@ class BackupService {
               : '$id:backup:checklist:$index',
           title: itemTitle,
           completed:
-              value['completed'] == true ||
-              value['isCompleted'] == true ||
-              value['status'] == 'completed',
+              (value['completed'] ??
+                  value['isCompleted'] ??
+                  const {
+                    'completed',
+                    'done',
+                  }.contains(value['status']?.toString().toLowerCase())) ==
+              true,
           sortOrder: index,
         ),
       );
     }
     final labels = <String>[];
-    for (final value in _decodeJsonArray(json['tagIdsJson'])) {
+    for (final entry in _decodeJsonArray(json['tagIdsJson'])) {
+      final value =
+          entry is Map &&
+              entry['id'] is String &&
+              (entry['id'] as String).trim().isNotEmpty
+          ? entry['id']
+          : entry;
       if (value is String && value.trim().isNotEmpty) {
         final raw = value.trim();
         labels.add(tagNames['$projectId\u0000$raw'] ?? raw);
@@ -879,7 +897,10 @@ class BackupService {
       throw const BackupException('提醒关联格式错误');
     }
     for (var index = 0; index < rawReminders.length; index++) {
-      final minutes = _parseWallTime(rawReminders[index]);
+      final reminder = rawReminders[index];
+      final minutes = _parseWallTime(
+        reminder is Map ? reminder['time'] : reminder,
+      );
       if (minutes == null) continue;
       reminders.add(
         TaskReminder(
@@ -1000,6 +1021,7 @@ class BackupService {
           name: name,
           color: data['color'] as String? ?? '#4D6EF5',
           icon: data['icon'] as String? ?? '',
+          sortOrder: _intValue(data['sortOrder']) ?? 0,
           version: _intValue(data['version']) ?? 1,
           updatedAt: _intValue(data['updatedAt']) ?? 0,
           deletedAt: _intValue(data['deletedAt']),
@@ -1137,6 +1159,17 @@ class BackupService {
     try {
       final value = raw is String ? jsonDecode(raw) : raw;
       if (value == null) return const {};
+      // Native exports may wrap a clock in {time: ...}. Convert the
+      // representation before validation, never discard a bad override.
+      if (value is Map && value['instances'] is Map) {
+        for (final entry in (value['instances'] as Map).values) {
+          if (entry is! Map || entry['reminderTimes'] is! List) continue;
+          entry['reminderTimes'] = [
+            for (final clock in entry['reminderTimes'] as List)
+              clock is Map ? clock['time'] : clock,
+          ];
+        }
+      }
       if (value is Map<String, dynamic> &&
           TaskRepeatKind.validRuleShape(value, wire: true) &&
           TaskRepeatKind.supportsConfig(value)) {

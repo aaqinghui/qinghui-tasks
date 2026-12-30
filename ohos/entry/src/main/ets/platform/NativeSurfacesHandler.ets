@@ -301,6 +301,17 @@ export class NativeSurfacesHandler {
 
   private onMethodCall(call: MethodCall, result: MethodResult): void {
     switch (call.method) {
+      case 'nativeUpgradePaths': {
+        // Never call getRdbStore here: it could create a missing legacy file.
+        const root: string = this.context.databaseDir;
+        const paths: string[] = [
+          root + '/native-upgrade',
+          root + '/rdb/qinghui_tasks.db',
+          root + '/qinghui_tasks.db'
+        ];
+        result.success(paths);
+        return;
+      }
       case 'supportsHabitReminders': {
         result.success(true);
         return;
