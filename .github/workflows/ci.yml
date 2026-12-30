@@ -27,6 +27,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
+      - name: Install ripgrep for the privacy scan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ripgrep
+          rg --version
       - name: Run repository gate
         run: ./scripts/check.sh
 
