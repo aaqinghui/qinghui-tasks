@@ -33,6 +33,27 @@
 3. 填写 **Access Key ID** 和 **Secret Access Key**。建议使用仅能访问专用同步位置的凭据，不要用公开读写的桶。
 4. 点「测试连接」，再点「保存并同步」。核对目标，确认后等待第一次同步结束。测试成功只说明连接检查通过，仍要看同步结果。
 
+<a id="tencent-cos"></a>
+### 腾讯云 COS 新桶提示 PathStyleDomainForbidden
+
+看到 HTTP 403 和 `PathStyleDomainForbidden` 时，先检查寻址方式。按[腾讯云的说明](https://cloud.tencent.com/document/faq/436/102489)，2024 年 1 月 1 日后创建的桶不支持路径式访问。清辉清单 1.12.0 已提供「腾讯云 COS」预设，自动使用虚拟主机式寻址。
+
+如果还在使用旧版，先把个人备份导出到应用之外，再按[升级说明](backup.md)升级。请勿卸载或清除数据。打开「我的 → 同步与备份 → S3 兼容存储」，以上海地域为例填写以下内容。
+
+| 设置项 | 填写方式 |
+| --- | --- |
+| 存储服务商 | 选择「腾讯云 COS」 |
+| Region | `ap-shanghai`，其他地域按桶的实际值填写 |
+| Endpoint | 随 Region 自动生成 `https://cos.ap-shanghai.myqcloud.com`，不用加桶名或对象路径 |
+| Bucket | 完整桶名，含末尾的数字 APPID，例如 `qinghui-demo-1234567890` |
+| 高级设置 → 对象路径 | 例如 `qinghui/tasks.json`。已有同步数据时请沿用原路径 |
+| 高级设置 → 寻址方式 | 预设固定为「虚拟主机式」，无需手动切换 |
+| Access Key ID / Secret Access Key | 分别填入有权访问该私有桶的 SecretId 和 SecretKey |
+
+用上面的示例读取对象时，请求主机是 `qinghui-demo-1234567890.cos.ap-shanghai.myqcloud.com`，路径是 `/qinghui/tasks.json`。桶名只在主机名中出现一次。同步还会列举和读写该位置下的相关对象。
+
+先点「测试连接」，通过后再点「保存并同步」并核对位置。若仍有 403，请区分具体错误码，再核对地域和凭据权限。公开反馈时只提供应用版本、地域、操作步骤和脱敏后的错误码，请勿附带访问密钥、签名、完整桶名或个人备份。
+
 <a id="server"></a>
 ## 清辉服务器
 
