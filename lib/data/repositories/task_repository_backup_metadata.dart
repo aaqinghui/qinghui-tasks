@@ -173,6 +173,8 @@ extension _TaskBackupMetadata on TaskRepository {
     final duplicate = listTags(projectId: tag.projectId, includeDeleted: true)
         .any(
           (existing) =>
+              !tag.deleted &&
+              !existing.deleted &&
               existing.id != tag.id &&
               existing.name.toLowerCase() == tag.name.trim().toLowerCase(),
         );

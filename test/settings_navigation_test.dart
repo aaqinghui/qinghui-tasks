@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:qinghui_tasks/features/assistant/assistant_page.dart';
 import 'package:qinghui_tasks/application/desktop_controller.dart';
 import 'package:qinghui_tasks/domain/models/desktop_widget.dart';
@@ -403,6 +404,34 @@ void main() {
       expect(_bottomTab('我的'), findsOneWidget);
     },
   );
+
+  testWidgets('关于清辉清单显示当前客户端版本', (tester) async {
+    final manifest = File('pubspec.yaml').readAsStringSync();
+    final version = RegExp(
+      r'^version:\s*([^+\s]+)\+\d+',
+      multiLine: true,
+    ).firstMatch(manifest)!.group(1)!;
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    await _pumpApp(tester, db);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    final about = find.byKey(const ValueKey('settings-shortcut-about'));
+    await tester.ensureVisible(about);
+    await tester.pumpAndSettle();
+    await tester.tap(about);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('版本 $version'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
 
   testWidgets('我的可进入八种桌面小组件并预览，取消不添加', (tester) async {
     final database = QhDatabase.inMemory();

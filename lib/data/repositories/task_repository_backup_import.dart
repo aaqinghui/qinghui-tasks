@@ -69,6 +69,29 @@ extension _TaskBackupImport on TaskRepository {
         for (final row in _db.select('SELECT id FROM tasks'))
           row['id'] as String,
       };
+      // The native assistant only guaranteed uniqueness within a list.
+      // Remap collisions before recording the task AND its outgoing mutation.
+      final occupied = {
+        for (final row in _db.select('SELECT id FROM checklist_items'))
+          row['id'] as String,
+      };
+      TaskChecklistItem claim(String taskId, TaskChecklistItem item) {
+        if (occupied.add(item.id)) return item;
+        var attempt = 0;
+        String id;
+        do {
+          final key = jsonEncode([taskId, item.id, attempt++]);
+          id =
+              'step_${sha256.convert(utf8.encode(key)).toString().substring(0, 32)}';
+        } while (!occupied.add(id));
+        return TaskChecklistItem(
+          id: id,
+          title: item.title,
+          completed: item.completed,
+          sortOrder: item.sortOrder,
+        );
+      }
+
       final projects = <String>{};
       final pendingParents = <Task>[];
       final importedTasks = <Task>[];
@@ -111,7 +134,10 @@ extension _TaskBackupImport on TaskRepository {
           version: 1,
           dirty: true,
           labels: _cleanLabels(source.labels),
-          checklistItems: _cleanChecklist(source.checklistItems),
+          checklistItems: [
+            for (final item in _cleanChecklist(source.checklistItems))
+              claim(source.id, item),
+          ],
           scheduleReminderEnabled: source.scheduleReminderEnabled,
           reminders: source.reminders,
           url: source.url,

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_preferences.dart';
+import 'app/legacy_startup.dart';
 import 'data/repositories/navigation_repository.dart';
 import 'features/assistant/assistant_page.dart';
 import 'app/qinghui_app.dart';
@@ -68,9 +69,14 @@ Future<void> main() async {
   final dbFile = File(p.join(support.path, 'qinghui_tasks.sqlite'));
   final freshNavigation =
       !await dbFile.exists() && preferences.getKeys().isEmpty;
+  final zone = await readSystemTimezone();
+  configureSystemTimezone(zone);
+  if (Platform.isAndroid || Platform.operatingSystem == 'ohos') {
+    await prepareLegacy(dbFile.path, zone);
+  }
   final QhDatabase database;
   try {
-    database = QhDatabase.open(p.join(support.path, 'qinghui_tasks.sqlite'));
+    database = QhDatabase.open(dbFile.path);
   } on NewerTaskDatabase catch (error) {
     // Never downgrade a newer store or start background writers against it.
     runApp(
@@ -96,7 +102,6 @@ Future<void> main() async {
     );
     return;
   }
-  configureSystemTimezone(await readSystemTimezone());
   initializeNavigation(
     NavigationRepository(database),
     preferences,
