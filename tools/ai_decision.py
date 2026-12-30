@@ -42,8 +42,7 @@ def validate(data, *, historical=False):
     require(isinstance(options, dict) and all(map(filled, options)),
             "options 应按方案名称列出")
     names = {name.strip().casefold() for name in options}
-    require(len(names) == len(options) and (historical or len(names) >= 2),
-            "对照现有能力，补充实质不同的可行路径或不改的基线")
+    require(len(names) == len(options), "路线名称不能重复")
     require(data["proposal"] in options and data["recommend"] in options,
             "用户建议和推荐路线都要进入比较")
     existing = False
@@ -53,15 +52,18 @@ def validate(data, *, historical=False):
         tradeoffs = option.get("tradeoffs")
         fields(tradeoffs, *priorities)
         require(set(tradeoffs) == set(priorities), "对所有路线使用同一组比较标准")
-    complete = existing and len(names) >= 2
-    require(complete or historical, "缺少现有工程、现有入口或维持原状的对照")
-    return complete
+    # Both the proposal and recommendation must name a listed option, so
+    # with one entry they must coincide. It still needs evidence and tradeoffs.
+    require(existing or historical, "缺少现有工程、现有入口或维持原状的对照")
+    return existing
 
 
 def compare(data, previous=None):
     validate(data)
     if previous is None:
-        return "fixed" if data["mode"] == "fixed" else "compared"
+        if data["mode"] == "fixed":
+            return "fixed"
+        return "single-existing" if len(data["options"]) == 1 else "compared"
     # A real earlier shortlist may have omitted the very alternative now
     # being added. Never fabricate a retrospective comparison for that record.
     if not validate(previous, historical=True):
@@ -80,8 +82,14 @@ def compare(data, previous=None):
     changed = basis(data) != basis(previous)
     if data["recommend"] != previous["recommend"]:
         require(changed, "推荐改变但没有新依据。核对事实或补充原判断遗漏的证据")
-    if changed or data.get("options") != previous.get("options"):
-        require(filled(data.get("reassessment")), "依据或标准已变，说明重评后维持或改变结论的原因")
+    # Moving the threshold requires an explanation but provides no evidence
+    # for switching winners. Keep it separate from the basis above.
+    threshold_changed = data.get("reconsider_if") != previous.get("reconsider_if")
+    if changed or threshold_changed or data.get("options") != previous.get("options"):
+        note = data.get("reassessment")
+        require(filled(note), "依据、标准或改判条件已变，说明重评后维持或改变结论的原因")
+        if threshold_changed and filled(previous.get("reassessment")):
+            require(note.strip() != previous["reassessment"].strip(), "改判条件已变，需更新重评说明")
         return "reassessed"
     return "unchanged"
 

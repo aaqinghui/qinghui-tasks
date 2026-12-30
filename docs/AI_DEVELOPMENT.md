@@ -57,9 +57,11 @@ python3 -B tools/ai_delivery.py --intent strategy
 python3 -B tools/ai_delivery.py --intent strategy --decision .agents/skills/qinghui-product-planning/references/decision.example.json
 ```
 
-- `open` 按重要性排列 `priorities`，每个选项交代依据和相同维度的代价。至少一项 `approach` 为 `existing`，表示在现有基础上扩展或维持原状。即使确实只能新建，也应写清现状为什么做不到。列明 `assumption`、推荐理由、改判条件和最小实验。
+- `open` 按重要性排列 `priorities`，每个选项交代依据和相同维度的代价。至少一项 `approach` 为 `existing`，表示在现有基础上扩展或维持原状。如果只剩一个有意义的选项，且原提议和推荐都指向同一条 `existing` 路径，可以只列这一条。保留证据、同一组取舍和验证办法，首次检查会标为 `single-existing`。不能删掉用户提出的其他路线来凑单选。若确实只能新建，仍应写清现状为什么做不到。列明 `assumption`、推荐理由、改判条件和最小实验。
 - `fixed` 仅适用于明确指定，不需要凑方案。保留 `goal`、`proposal`、`constraint`、`recommend`、`reason` 和 `experiment`，推荐须在指定路线内。不可行时直接说明限制，不能虚构验证通过。
-- 需要重评时在 `--decision 新文件` 后加 `--previous 旧文件`，改变依据时提供 `reassessment`，原硬约束被解除时说明 `released_by`。可用 `-` 从标准输入读一份。若旧的开放选型只有一条路线或遗漏现状，照实保留并说明本次补查内容，工具会报告 `repaired`。不得为了通过检查伪造当时已有的证据。仅在已授权实现和运行检查时才附加 `--run` 或 `--resume`。重要选型模式缺少记录或结构不完整时先停，普通工作流不变。
+- 需要重评时在 `--decision 新文件` 后加 `--previous 旧文件`，改变依据时提供 `reassessment`，原硬约束被解除时说明 `released_by`。即使推荐不变，只改 `reconsider_if` 也要更新重评说明，不能照搬上次的理由。改动这一条件本身不足以支持改变推荐。可用 `-` 从标准输入读一份。若旧的开放选型遗漏了现有路径，照实保留并说明本次补查内容，工具会报告 `repaired`。不得为了通过检查伪造当时已有的证据。仅在已授权实现和运行检查时才附加 `--run` 或 `--resume`。重要选型模式缺少记录或结构不完整时先停，普通工作流不变。
+- `--intent strategy` 不带记录时，交互预览提示 `NEXT compare`。机器接口 `--summary`、`--json` 缺记录时输出 `status=blocked`、`decision_structure=missing`、`next=compare` 并退出 2，不能用之前的检查结果代替当前记录。调用方先看退出码，再读取字段。
+- 提供有效记录后，在仓库内照常返回计划或检查摘要，另附 `decision_structure`。仓库外仅核对决策，输出 `scope=decision-only`、`status=not-run` 和 `next=assess`，不需要安装 Git。此时退出 0 只代表记录通过结构检查。仓库内无效的基线仍报错。
 - 脚本检查遗漏、对比口径和前后变化，不理解自然语言，也不判断证据真假、决策优劣或用户是否真的授权。每项结论仍要对照原始要求、实际入口和可核实来源。不会自动保存输入、调用模型或切换路线。
 
 <a id="brief"></a>

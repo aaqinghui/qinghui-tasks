@@ -147,6 +147,61 @@ class DecisionTest(unittest.TestCase):
                     self.assertIn(expected, r.stdout + r.stderr)
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_missing_decision_blocks_machine_output_before_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for flag in ("--summary", "--json"):
+                with self.subTest(flag=flag):
+                    r = subprocess.run([sys.executable, "-B", str(RUN), "--intent", "strategy", flag],
+                                       cwd=tmp, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 2)
+                    self.assertIn("--decision", r.stderr)
+                    self.assertNotIn("fatal:", r.stderr)
+                    result = json.loads(r.stdout)
+                    self.assertEqual(result["decision_structure"], "missing")
+                    self.assertEqual(result["next"], "compare")
+                    self.assertNotIn("passed", result)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_valid_machine_output_outside_git_only_assesses_decision(self):
+        for flag in ("--json", "--summary"):
+            with self.subTest(flag=flag):
+                out = self.invoke(desktop(), args=("--intent", "strategy", flag), integrated=True)
+                self.assertEqual(json.loads(out), {
+                    "scope": "decision-only", "decision_structure": "compared",
+                    "next": "assess", "status": "not-run",
+                })
+
+    def test_only_existing_proposal_can_stand_alone(self):
+        d = desktop()
+        name = "扩展现有工程"
+        d.update(proposal=name, recommend=name, options={name: d["options"][name]},
+                 reason="现有方案满足全部硬约束，没有必要引入第二个客户端")
+        self.assertIn("single-existing", self.invoke(d))
+        self.assertIn("unchanged", self.invoke(d, d))
+        for key in ("proposal", "recommend"):
+            self.invoke(dict(d, **{key: "遗漏的方法"}), code=2)
+        d["options"][name]["evidence"] = ""
+        self.invoke(d, code=2)
+        ext = desktop()
+        del ext["options"][name]
+        self.assertIn("现有", self.invoke(ext, code=2))
+
+    def test_changing_only_reconsideration_needs_a_reason_not_a_new_winner(self):
+        old = desktop()
+        new = dict(old, reconsider_if="改成仅在用户要求时重新比较")
+        self.assertIn("重评", self.invoke(new, old, code=2))
+        new["reassessment"] = "重新核实实验成本，延后第二轮验证"
+        self.assertIn("reassessed", self.invoke(new, old))
+        new["recommend"] = "扩展现有工程"
+        self.assertIn("依据", self.invoke(new, old, code=2))
+
+    def test_previous_explanation_does_not_cover_a_new_threshold(self):
+        old = dict(desktop(), reassessment="上次根据成本变化重评")
+        new = dict(old, reconsider_if="等桌面失败才考虑")
+        self.assertIn("重评", self.invoke(new, old, code=2))
+        new["reassessment"] = "现已满足成本上限，改由桌面验收失败触发"
+        self.assertIn("reassessed", self.invoke(new, old))
+
     def test_duplicate_keys_do_not_silently_discard_a_route(self):
         r = subprocess.run([sys.executable, "-B", str(CHECK), "--decision", "-"],
                            text=True, input='{"goal":"one","goal":"two"}', capture_output=True)

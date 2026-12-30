@@ -129,6 +129,26 @@ fi
         self.write("Dockerfile", "FROM scratch\n")
         self.assertIn("NEXT image-pending", self.invoke("--run", code=4))
 
+    def test_strategy_machine_modes_cannot_replay_passing_checks_without_a_record(self):
+        self.invoke("--run")
+        before = (self.root / "log").read_bytes()
+        for flag in ("--summary", "--json"):
+            with self.subTest(flag=flag):
+                args = [sys.executable, "-B", str(RUN), "--intent", "strategy", flag]
+                r = subprocess.run(args, cwd=self.root, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn("--decision", r.stderr)
+                blocked = json.loads(r.stdout)
+                self.assertEqual(blocked["decision_structure"], "missing")
+                self.assertEqual(blocked["status"], "blocked")
+                self.assertNotIn("passed", blocked)
+                sample = RUN.parent.parent / ".agents/skills/qinghui-product-planning/references/decision.example.json"
+                result = json.loads(self.invoke("--intent", "strategy", flag, "--decision", str(sample)))
+                self.assertEqual(result["decision_structure"], "compared")
+                self.assertIn("passed" if flag == "--summary" else "checks", result)
+        self.assertEqual((self.root / "log").read_bytes(), before)
+        self.assertEqual(json.loads(self.invoke("--summary"))["status"], "passed")
+
     def test_resume_cannot_bypass_a_missing_route_comparison(self):
         self.invoke("--run")
         self.write("docs/premise.json", json.dumps({"mode": "open", "goal": "test"}))
