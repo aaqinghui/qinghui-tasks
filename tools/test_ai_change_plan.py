@@ -103,6 +103,12 @@ class PlanTest(unittest.TestCase):
         self.write("tools/agent-runtime/src/main.mjs", "change runtime")
         self.assertIn("./scripts/check.sh", self.plan()["checks"])
 
+    def test_decision_script_alone_selects_its_regressions(self):
+        self.write("tools/ai_decision.py", "change")
+        result = self.plan()
+        self.assertIn("workflow", result["areas"])
+        self.assertIn("python3 -B tools/test_ai_decision.py", result["checks"])
+
     def test_other_branch_and_target_are_not_included_as_our_work(self):
         self.git("switch", "-q", "main")
         self.write("lib/data/backup/base.dart", "their change")

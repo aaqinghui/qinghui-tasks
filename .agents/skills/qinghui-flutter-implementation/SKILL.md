@@ -5,7 +5,7 @@ description: 清辉清单 Flutter 功能开发、缺陷修复和架构实现的�
 
 # 实施流程
 
-已有方案先核对范围、最新基线与未验证项，按[交接约定](../../../docs/AI_DEVELOPMENT.md#resume)恢复。未确定的新功能先用[产品规划](../qinghui-product-planning/SKILL.md)。只读请求不转成实现。
+已有方案先核对范围、最新基线与未验证项，按[交接约定](../../../docs/AI_DEVELOPMENT.md#resume)恢复。未确定的新功能先用[产品规划](../qinghui-product-planning/SKILL.md)。只读请求不转成实现。涉及平台扩展、技术栈或主流程选择时，开工前复核[决策前提](../../../docs/AI_DEVELOPMENT.md#decision)。新增证据会推翻已选路线时，先说明影响与建议，继续不依赖该选择的部分。已批准且前提不变的方案直接继续。
 
 只要用户能看到或操作这次变化，即使需求只提业务功能，也先使用 [qinghui-ui-parity](../qinghui-ui-parity/SKILL.md)。在现有实施记录中写明所选组件、动作前后位置与一个容易破坏的体验。让测试同时检查业务结果和用户看见的结果。
 

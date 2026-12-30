@@ -47,7 +47,7 @@ fi
         r = subprocess.run([sys.executable, "-B", str(RUN), *args], cwd=self.root,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
-        return r.stdout
+        return r.stdout + r.stderr if code else r.stdout
 
     def test_read_only_and_plan_do_not_launch_checks(self):
         for intent in ("explain", "design"):
@@ -128,6 +128,14 @@ fi
     def test_deployment_needs_explicit_execution(self):
         self.write("Dockerfile", "FROM scratch\n")
         self.assertIn("NEXT image-pending", self.invoke("--run", code=4))
+
+    def test_resume_cannot_bypass_a_missing_route_comparison(self):
+        self.invoke("--run")
+        self.write("docs/premise.json", json.dumps({"mode": "open", "goal": "test"}))
+        output = self.invoke("--resume", "--intent", "strategy",
+                             "--decision", "docs/premise.json", code=2)
+        self.assertIn("proposal", output)
+        self.assertEqual((self.root / "log").read_text().count("check_privacy.sh"), 1)
 
     def test_empty_work_does_not_claim_delivery(self):
         (self.root / "lib/new.dart").unlink()
