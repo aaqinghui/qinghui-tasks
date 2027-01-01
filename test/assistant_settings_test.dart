@@ -1311,7 +1311,12 @@ void main() {
     await _openMoreMenuItem(tester, '历史记录');
     expect(find.text('今天'), findsOneWidget);
     expect(find.text('昨天'), findsOneWidget);
-    expect(find.text('${older.month} 月 ${older.day} 日'), findsOneWidget);
+    // Five calendar days ago can be in the previous year in early January.
+    final monthDay = '${older.month} 月 ${older.day} 日';
+    final olderLabel = older.year == now.year
+        ? monthDay
+        : '${older.year} 年 $monthDay';
+    expect(find.text(olderLabel), findsOneWidget);
     expect(find.text('整理本周日程与提醒'), findsOneWidget);
     expect(find.text('安排下周健身计划'), findsOneWidget);
     expect(find.text('整理工作标签'), findsOneWidget);

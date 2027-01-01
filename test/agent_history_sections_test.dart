@@ -43,6 +43,20 @@ void main() {
     expect(sections[4].entries.single.timeLabel, '未知时间');
   });
 
+  test('New Year keeps yesterday relative and dates older history by year', () {
+    final sections = groupAgentHistory([
+      _conversation('today', DateTime(2027, 1, 1, 8)),
+      _conversation('yesterday', DateTime(2026, 12, 31, 21, 16)),
+      _conversation('older', DateTime(2026, 12, 27, 12)),
+    ], now: DateTime(2027, 1, 1, 9));
+
+    expect(sections.map((section) => section.label), [
+      '今天',
+      '昨天',
+      '2026 年 12 月 27 日',
+    ]);
+  });
+
   test('same timestamp keeps id order and does not mutate input', () {
     final at = DateTime(2026, 12, 25, 9);
     final input = [_conversation('b', at), _conversation('a', at)];
